@@ -1,17 +1,40 @@
+#!/usr/bin/env bash
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-printf '按 S 跳过构建，5 秒后将自动开始构建...\n'
+NO_BUILD=false
+for arg in "$@"; do
+  case "$arg" in
+    --no-build)
+      NO_BUILD=true
+      ;;
+    -h|--help)
+      printf 'Usage: %s [--no-build]\n' "$0"
+      exit 0
+      ;;
+    *)
+      printf 'Unknown option: %s\n' "$arg" >&2
+      exit 1
+      ;;
+  esac
+done
 
-if IFS= read -r -t 5 -n 1 choice && [[ "$choice" =~ ^[sS]$ ]]; then
-  printf '\n已跳过构建。\n'
+if [ "$NO_BUILD" = true ]; then
+  printf 'Skipping build (--no-build).\n'
 else
-  printf '\n开始构建...\n'
-  bun tauri build
+  printf '按 S 跳过构建，5 秒后将自动开始构建...\n'
+
+  if IFS= read -r -t 5 -n 1 choice && [[ "$choice" =~ ^[sS]$ ]]; then
+    printf '\n已跳过构建。\n'
+  else
+    printf '\n开始构建...\n'
+    bun tauri build
+  fi
 fi
 
 OUTPUT="${OUTPUT_DIR:-$(pwd)}"
+mkdir -p "$OUTPUT"
 APP_NAME="${APP_NAME:-CreatorConsole}"
 APP_VERSION="${APP_VERSION:-$(bun -p "require('./src-tauri/tauri.conf.json').version ?? require('./package.json').version")}"
 DMG_NAME="${DMG_NAME:-$APP_NAME-$APP_VERSION.dmg}"
