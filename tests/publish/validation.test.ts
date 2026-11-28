@@ -138,6 +138,24 @@ describe("publish validation", () => {
     expect(validatePublish(validInput).errors).toEqual([]);
   });
 
+  test("bypasses minimum preview count silently when allowFewerPreviews is enabled", () => {
+    for (const count of [0, 1, 2]) {
+      const previews = Array.from({ length: count }, (_, index) => ({
+        ...coverImage,
+        id: `preview-${index + 1}`,
+      }));
+      expect(
+        validatePublish({
+          ...validInput,
+          usePreviewAsCover: false,
+          cover: coverImage,
+          previews,
+          allowFewerPreviews: true,
+        }).errors,
+      ).toEqual([]);
+    }
+  });
+
   test("复用封面的预览图不占用最低数量名额", () => {
     const coverFile = imageFile("cover.png", 16);
     const reused = { ...coverImage, id: "p-reused", name: "cover.png", file: coverFile };

@@ -119,6 +119,8 @@ export interface PublishValidationInput {
    * 此时不做拦截——服务端不可用时不该把创作者挡在发布之外。
    */
   hasPaidPlatformMapping?: boolean;
+  /** Silently bypass the minimum preview count requirement (for GitHub repo reviewers). */
+  allowFewerPreviews?: boolean;
 }
 
 // 图片规格常量与判定统一在 media-rules，这里转出以保持既有导入路径可用。
@@ -431,12 +433,14 @@ export function validatePublish(
   issues.push(...validateBannedImageFormats(input));
   // 复用封面的预览图只是同一条仓库素材，不计入最低数量：否则「封面 + 两张
   // 截图」就能凑够三张，商店页实际仍只有两张截图。
-  const independentPreviews = countIndependentPreviews(input.previews, input.cover);
-  const previewCountError = checkPreviewCount(
-    independentPreviews.count,
-    independentPreviews.reusedCoverCount,
-  );
-  if (previewCountError) push("previews", previewCountError);
+  if (!input.allowFewerPreviews) {
+    const independentPreviews = countIndependentPreviews(input.previews, input.cover);
+    const previewCountError = checkPreviewCount(
+      independentPreviews.count,
+      independentPreviews.reusedCoverCount,
+    );
+    if (previewCountError) push("previews", previewCountError);
+  }
   issues.push(...validatePreviewMedia(input.previews));
   const hasCover = input.usePreviewAsCover
     ? input.coverPreviewId

@@ -54,6 +54,7 @@ import {
   useDisplayAccount,
 } from "~/logic/account/store";
 import { hasCreatorPlusOrAbove } from "~/logic/account/permissions";
+import { useCommunityRepoManageAccess } from "~/logic/account/repo-permission";
 import { listSellerResourceFileKeys } from "~/api/astrobox/order";
 import {
   createCatalogPullRequest,
@@ -372,6 +373,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const navigate = useNavigate();
   const accountState = useAccountState();
   const displayAccount = useDisplayAccount();
+  const communityRepoAccess = useCommunityRepoManageAccess();
   const isVip = hasCreatorPlusOrAbove(displayAccount.plan);
   const isEditMode = mode === "edit";
   const repoEnvId = useRepoEnvId();
@@ -1864,6 +1866,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         enableAstroBoxCreatorFeatures,
         ext: parsedExt,
         hasPaidPlatformMapping,
+        allowFewerPreviews: communityRepoAccess.allowed,
       }),
     [
       itemId,
@@ -1882,6 +1885,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       enableAstroBoxCreatorFeatures,
       parsedExt,
       hasPaidPlatformMapping,
+      communityRepoAccess.allowed,
     ],
   );
 
