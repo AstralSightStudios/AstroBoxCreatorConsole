@@ -6,8 +6,61 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
+  build-frontend:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      ABCC_CI_RUN_NUMBER: ${{ github.run_number }}
+      ABCC_CI_RUN_ATTEMPT: ${{ github.run_attempt }}
+      ABCC_BUILD_COMMIT: ${{ github.sha }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build frontend
+        run: bun run build
+        env:
+          NODE_OPTIONS: "--max-old-space-size=6144"
+
+      - name: Upload frontend dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: dist
+          retention-days: 1
+          if-no-files-found: error
+
   build-tauri:
+    needs: build-frontend
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -56,13 +109,28 @@ jobs:
             ubuntu-22.04) platform=linux ;;
             *) echo "::error::Unknown platform: ${{ matrix.platform }}"; exit 1 ;;
           esac
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "artifact_name=astrobox-creator-console-${version}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-${platform}" >> "$GITHUB_OUTPUT"
 
-      - name: Install bun
-        run: npm install -g bun
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: Install frontend dependencies
-        run: bun i
+        run: bun install --frozen-lockfile
+
+      - name: Download frontend dist
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: dist
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -74,36 +142,59 @@ jobs:
         with:
           workspaces: './src-tauri -> target'
 
-      - name: Install Tauri CLI
-        run: bun add -D @tauri-apps/cli@latest
-
       - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NODE_OPTIONS: "--max-old-space-size=6144"
-        with:
-          projectPath: .
-          tauriScript: bun tauri
-          args: ${{ matrix.platform == 'macos-latest' && '--target aarch64-apple-darwin' || '' }}
+        shell: bash
+        run: |
+          if [ "${{ matrix.platform }}" = "macos-latest" ]; then
+            bun tauri build --target aarch64-apple-darwin --bundles app --config '{"build":{"beforeBuildCommand":null}}'
+            bun tauri build --target x86_64-apple-darwin --bundles app --config '{"build":{"beforeBuildCommand":null}}'
+          else
+            bun tauri build --config '{"build":{"beforeBuildCommand":null}}'
+          fi
 
-      - name: Build Tauri app for Intel macOS
+      - name: Build and verify custom macOS DMGs
         if: matrix.platform == 'macos-latest'
-        uses: tauri-apps/tauri-action@v0
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NODE_OPTIONS: "--max-old-space-size=6144"
-        with:
-          projectPath: .
-          tauriScript: bun tauri
-          args: '--target x86_64-apple-darwin'
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          brew install create-dmg
+          mkdir -p dist/macos
+          version="${{ steps.build_metadata.outputs.version }}"
+          shopt -s nullglob
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            bundle_dir="$(pwd)/src-tauri/target/$target/release/bundle"
+            case "$target" in
+              aarch64-apple-darwin) arch=arm64; suffix=aarch64 ;;
+              x86_64-apple-darwin) arch=x86_64; suffix=x64 ;;
+            esac
+            app_bundle="$bundle_dir/macos/AstroBox CreatorConsole.app"
+            binary="$app_bundle/Contents/MacOS/astrobox-creator-console"
+            actual_arch="$(lipo -archs "$binary")"
+            if [[ "$actual_arch" != "$arch" ]]; then
+              echo "::error::Expected only $arch for $target, found $actual_arch"
+              exit 1
+            fi
+            OUTPUT_DIR="$(pwd)/dist/macos" \
+            APP_BUNDLE_PATH="$app_bundle" \
+            APP_VERSION="$version" \
+            DMG_NAME="CreatorConsole-${version}_${suffix}.dmg" \
+              bash ./scripts/build_dmg.sh --no-build
+            dmgs=("dist/macos/"*_"$suffix".dmg)
+            if [[ "${#dmgs[@]}" != 1 || ! -f "${dmgs[0]}" ]]; then
+              echo "::error::Expected exactly one $suffix DMG for $target"
+              exit 1
+            fi
+          done
 
       - name: Repackage Linux packages (astrobox-creator-console)
         if: matrix.platform == 'ubuntu-22.04'
         run: bash ./scripts/build-linux.sh --no-build deb rpm appimage
 
       - name: Build Arch Linux package
+        id: build_arch
         if: matrix.platform == 'ubuntu-22.04'
+        continue-on-error: true
         run: |
           docker run --rm -v "${{ github.workspace }}":/work -w /work archlinux:base-devel \
             bash -lc 'set -e
@@ -117,41 +208,26 @@ jobs:
               su builder -c "/work/scripts/archpkg/build.sh prebuilt"
               cp /work/scripts/archpkg/astrobox-creator-console-*.pkg.tar.zst /work/dist/linux/'
 
-      - name: Stage and verify macOS DMGs
-        if: matrix.platform == 'macos-latest'
-        shell: bash
-        run: |
-          mkdir -p release-artifacts
-          shopt -s nullglob
-          for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            bundle_dir="src-tauri/target/$target/release/bundle"
-            case "$target" in
-              aarch64-apple-darwin) arch=arm64; suffix=aarch64 ;;
-              x86_64-apple-darwin) arch=x86_64; suffix=x64 ;;
-            esac
-            binary="$bundle_dir/macos/AstroBox CreatorConsole.app/Contents/MacOS/astrobox-creator-console"
-            actual_arch="$(lipo -archs "$binary")"
-            if [[ "$actual_arch" != "$arch" ]]; then
-              echo "::error::Expected only $arch for $target, found $actual_arch"
-              exit 1
-            fi
-            dmgs=("$bundle_dir/dmg/"*_"$suffix".dmg)
-            if [[ "${#dmgs[@]}" != 1 || ! -f "${dmgs[0]}" ]]; then
-              echo "::error::Expected exactly one $suffix DMG for $target"
-              exit 1
-            fi
-            cp "${dmgs[0]}" release-artifacts/
-          done
-          ls -la release-artifacts/
+      - name: Warn on Arch Linux package failure
+        if: matrix.platform == 'ubuntu-22.04' && steps.build_arch.outcome == 'failure'
+        run: echo "::warning::Arch Linux package build failed; continuing with deb/rpm/AppImage artifacts."
 
       - name: Stage release artifacts (flat)
-        if: matrix.platform != 'macos-latest'
         shell: bash
         run: |
           mkdir -p release-artifacts
-          find src-tauri/target/release/bundle -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -exec cp {} release-artifacts/ \;
-          cp src-tauri/target/release/astrobox-creator-console release-artifacts/ 2>/dev/null || true
-          cp dist/linux/* release-artifacts/ 2>/dev/null || true
+          case "${{ matrix.platform }}" in
+            windows-latest)
+              find src-tauri/target/release/bundle -type f \( -name '*.msi' -o -name '*.exe' \) -exec cp {} release-artifacts/ \;
+              ;;
+            macos-latest)
+              cp dist/macos/*.dmg release-artifacts/
+              ;;
+            ubuntu-22.04)
+              cp dist/linux/* release-artifacts/
+              cp src-tauri/target/release/astrobox-creator-console release-artifacts/
+              ;;
+          esac
           ls -la release-artifacts/
 
       - name: Upload build artifacts
@@ -162,11 +238,14 @@ jobs:
           if-no-files-found: error
 
   build-android:
+    needs: build-frontend
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
     env:
       ABCC_CI_RUN_NUMBER: ${{ github.run_number }}
       ABCC_CI_RUN_ATTEMPT: ${{ github.run_attempt }}
       ABCC_BUILD_COMMIT: ${{ github.sha }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -176,11 +255,28 @@ jobs:
         with:
           java-version: '21'
           distribution: 'zulu'
+          cache: 'gradle'
+          cache-dependency-path: |
+            src-tauri/gen/android/**/*.gradle*
+            src-tauri/gen/android/**/gradle-wrapper.properties
+
+      - name: Resolve Android SDK path
+        run: echo "ANDROID_SDK_DIR=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}" >> "$GITHUB_ENV"
+
+      - name: Cache Android SDK packages
+        id: android_sdk_cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ env.ANDROID_SDK_DIR }}/platforms/android-36
+            ${{ env.ANDROID_SDK_DIR }}/build-tools/36.0.0
+            ${{ env.ANDROID_SDK_DIR }}/ndk/27.1.12297006
+          key: ${{ runner.os }}-android-sdk-36-ndk-27.1.12297006
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.1.12297006'
+          packages: ${{ steps.android_sdk_cache.outputs.cache-hit == 'true' && '' || 'platforms;android-36 build-tools;36.0.0 ndk;27.1.12297006' }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -198,30 +294,41 @@ jobs:
           fi
           echo "artifact_name=astrobox-creator-console-${version}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-android" >> "$GITHUB_OUTPUT"
 
-      - name: Install bun
-        run: npm install -g bun
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: Install frontend dependencies
-        run: bun i
+        run: bun install --frozen-lockfile
+
+      - name: Download frontend dist
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: dist
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+          targets: aarch64-linux-android
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
 
-      - name: Install Tauri CLI
-        run: bun add -D @tauri-apps/cli@latest
-
       - name: Build Android app
-        run: npx tauri android build --target aarch64
+        run: bun tauri android build --target aarch64 --config '{"build":{"beforeBuildCommand":null}}'
         env:
           ORG_GRADLE_JAVA_HOME: ${{ env.JAVA_HOME }}
-          NODE_OPTIONS: "--max-old-space-size=6144"
+          NDK_HOME: ${{ env.ANDROID_SDK_DIR }}/ndk/27.1.12297006
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
