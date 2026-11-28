@@ -8,6 +8,7 @@ import {
 import {
   checkAnimatedPreview,
   checkPreviewTotalSize,
+  checkStaticPreviewSize,
   getAnimatedPreviewIssues,
 } from "../../app/logic/publish/pre-publish-checks";
 
@@ -296,5 +297,19 @@ describe("animated preview limits", () => {
   test("总体积阈值", () => {
     expect(checkPreviewTotalSize(9 * 1024 * 1024)?.level).toBe("warn");
     expect(checkPreviewTotalSize(13 * 1024 * 1024)?.level).toBe("fail");
+  });
+
+  test("static preview size thresholds and non-ambiguous formatting", () => {
+    expect(checkStaticPreviewSize(500 * 1024)).toBeNull();
+
+    const justOverWarn = checkStaticPreviewSize(500 * 1024 + 1);
+    expect(justOverWarn?.level).toBe("warn");
+    expect(justOverWarn?.message).toContain("501KB");
+    expect(justOverWarn?.message).toContain("500KB");
+
+    const justOverFail = checkStaticPreviewSize(1000 * 1024 + 1);
+    expect(justOverFail?.level).toBe("fail");
+    expect(justOverFail?.message).toContain("1001KB");
+    expect(justOverFail?.message).toContain("1000KB");
   });
 });

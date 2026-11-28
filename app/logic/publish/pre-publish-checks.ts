@@ -62,7 +62,10 @@ export interface PreviewIssue {
 }
 
 function formatPreviewBytes(bytes: number): string {
-    return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+    if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)}KB`;
+    const mb = bytes / (1024 * 1024);
+    if (Number.isInteger(mb)) return `${mb}MB`;
+    return `${(Math.ceil(mb * 100) / 100).toFixed(2)}MB`;
 }
 
 /** 动图的体积/帧率/帧数/时长问题。返回全部命中项，调用方自行决定展示哪些。 */

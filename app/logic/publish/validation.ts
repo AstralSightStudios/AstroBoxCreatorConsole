@@ -352,7 +352,7 @@ function validatePreviewMedia(
     const issue = item.imageMeta.animated
       ? checkAnimatedPreview(item.imageMeta, size)
       : checkStaticPreviewSize(size);
-    if (issue) {
+    if (issue?.level === "fail") {
       issues.push({
         field: "previews",
         previewId: item.id,
@@ -362,7 +362,7 @@ function validatePreviewMedia(
   });
 
   const totalIssue = checkPreviewTotalSize(totalBytes);
-  if (totalIssue) {
+  if (totalIssue?.level === "fail") {
     issues.push({ field: "previews", message: totalIssue.message });
   }
   return issues;

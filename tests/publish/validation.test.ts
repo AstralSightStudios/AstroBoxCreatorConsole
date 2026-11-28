@@ -188,6 +188,48 @@ describe("publish validation", () => {
     expect(previewIssue?.previewId).toBe("preview-oversized");
   });
 
+  test("preview warn thresholds do not block publish while fail thresholds do", () => {
+    const warnStatic = {
+      id: "preview-warn-static",
+      name: "warn-static.webp",
+      file: imageFile("warn-static.webp", 520 * 1024),
+      width: 800,
+      height: 600,
+      imageMeta: { format: "webp" as const, animated: false },
+    };
+    const warnAnimated = {
+      id: "preview-warn-anim",
+      name: "warn-anim.webp",
+      file: imageFile("warn-anim.webp", 2.5 * 1024 * 1024),
+      width: 400,
+      height: 400,
+      imageMeta: {
+        format: "webp" as const,
+        animated: true,
+        frames: 200,
+        durationMs: 3000,
+        peakFps: 60,
+      },
+    };
+    expect(
+      validatePublish({
+        ...validInput,
+        previews: [warnStatic, warnAnimated, validPreviews[0]],
+      }).errors,
+    ).toEqual([]);
+
+    const failStatic = {
+      ...warnStatic,
+      id: "preview-fail-static",
+      file: imageFile("fail-static.webp", 1000 * 1024 + 1),
+    };
+    const blocked = validatePublish({
+      ...validInput,
+      previews: [failStatic, ...validPreviews.slice(0, 2)],
+    });
+    expect(blocked.issues.some((issue) => issue.previewId === "preview-fail-static")).toBe(true);
+  });
+
   test("简介与标签同时不合规时两条错误都给出", () => {
     const issues = validatePushQuality("", ["only-one"]);
     expect(issues).toHaveLength(2);
