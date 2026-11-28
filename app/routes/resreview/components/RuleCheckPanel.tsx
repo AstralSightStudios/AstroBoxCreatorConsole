@@ -455,7 +455,7 @@ function PackageCheckRow({ pkg }: { pkg: PackageCheckResult }) {
             <>
               <MatchBadge ok={pkg.typeMatch === "match"} warn={pkg.typeMatch === "inconclusive"} />
               <span className="ml-1 text-white/45">
-                {pkg.detectedType}（{pkg.effectiveCategory === "watchface" ? "表盘" : pkg.effectiveCategory === "quick_app" ? "快应用" : "其他"}）
+                {pkg.detectedType === "canopus" ? "Canopus 模块" : pkg.detectedType}（{pkg.effectiveCategory === "watchface" ? "表盘" : pkg.effectiveCategory === "quick_app" ? "快应用" : pkg.effectiveCategory === "canopus" ? "模块" : "其他"}）
               </span>
               {pkg.decrypted && <span className="ml-1 text-sky-300">已解密</span>}
             </>
