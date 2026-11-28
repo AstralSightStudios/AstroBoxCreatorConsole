@@ -25,7 +25,7 @@ case "$MODE" in
         # 查询 AUR 上当前版本的 pkgrel
         PKGREL=1
         echo "==> 查询 AUR 确认 pkgrel..."
-        AUR_INFO=$(curl -s "https://aur.archlinux.org/rpc/v5/info?arg[]=astrobox-creator-console" 2>/dev/null || true)
+        AUR_INFO=$(curl -fsS --connect-timeout 10 --max-time 20 --retry 2 "https://aur.archlinux.org/rpc/v5/info?arg[]=astrobox-creator-console" 2>/dev/null || true)
         AUR_PKGVER=$(echo "$AUR_INFO" | grep -oP '"Version"\s*:\s*"\K[^"]+' | head -1 || true)
         if [ -n "$AUR_PKGVER" ]; then
             AUR_VER=$(echo "$AUR_PKGVER" | grep -oP '^\d+\.\d+\.\d+')
