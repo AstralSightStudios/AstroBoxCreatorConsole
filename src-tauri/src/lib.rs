@@ -7,6 +7,7 @@ mod afdian_notifications;
 mod ai;
 mod astrobox;
 mod buildinfo;
+mod image_compress;
 mod logger;
 mod logs_archive;
 mod logs_share;
@@ -352,6 +353,7 @@ pub fn run() {
             download_file,
             set_ui_scale_active,
             fetch_media,
+            image_compress::compress_image_to_webp,
             logger::frontend_log,
             resource_log::resource_log_start,
             resource_log::resource_log_write,

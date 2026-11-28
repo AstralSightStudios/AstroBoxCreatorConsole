@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import imageCompression from "browser-image-compression";
 import {
     extensionForFormat,
@@ -8,6 +9,7 @@ import {
     type ImageMeta,
 } from "~/logic/publish/image-meta";
 import { SVG_SNIFF_BYTES, isBannedImageName, isSvgContent } from "~/logic/publish/pre-publish-checks";
+import { isTauriRuntime } from "~/logic/update/update-checker";
 import type { UploadItem } from "./shared";
 
 /**
@@ -80,17 +82,31 @@ export async function normalizeImageFile(file: File, meta?: ImageMeta): Promise<
     });
 }
 
+export interface CompressImageOptions {
+    useWorker?: boolean;
+    allowDownscale?: boolean;
+}
+
 /**
- * 静态图压缩：按目标体积重编码，不改变像素尺寸。
+ * Compress a static image toward `targetBytes`.
  *
- * 动图不在这里处理——canvas 只会保留第一帧，调用方必须在更外层识别并跳过。
- * 这里保留兜底：误传动图时原样返回，绝不静默转成静态图。
+ * Animated images must be skipped by callers; this keeps a defensive guard so
+ * animations are never silently flattened to a single frame.
  */
 export async function compressImageFile(
     file: File,
     targetBytes: number,
-    useWorker = true,
+    optionsOrUseWorker: boolean | CompressImageOptions = true,
 ): Promise<File> {
+    const useWorker =
+        typeof optionsOrUseWorker === "boolean"
+            ? optionsOrUseWorker
+            : (optionsOrUseWorker.useWorker ?? true);
+    const allowDownscale =
+        typeof optionsOrUseWorker === "boolean"
+            ? false
+            : (optionsOrUseWorker.allowDownscale ?? false);
+
     const meta = await inspectImageFile(file);
     const normalized = await normalizeImageFile(file, meta);
     if (meta.animated) return normalized;
@@ -102,18 +118,17 @@ export async function compressImageFile(
         {
             targetBytes,
             maxWidthOrHeight: Math.max(width, height),
-            alwaysKeepResolution: true,
+            alwaysKeepResolution: !allowDownscale,
+            allowDownscale,
+            forcedResize: false,
         },
         useWorker,
     );
 }
 
 /**
- * 图标导入处理：长边超过 maxDimension 时先等比缩到 maxDimension，再按目标体积压缩。
- *
- * 与 compressImageFile 的唯一区别是允许降低分辨率。图标是列表/详情页里的小图，
- * 512px 已远超实际显示尺寸，超限时由软件直接缩好，避免让创作者自己回去改图。
- * 缩放之后仍保持 alwaysKeepResolution，后续只会继续降质量，不会继续缩尺寸。
+ * Resize an icon proportionally when its longest side exceeds `maxDimension`,
+ * then compress toward `targetBytes`.
  */
 export async function compressIconImage(
     file: File,
@@ -123,7 +138,6 @@ export async function compressIconImage(
 ): Promise<File> {
     const meta = await inspectImageFile(file);
     const normalized = await normalizeImageFile(file, meta);
-    // 图标不允许动图；调用方会提前拦截，这里再兜一层，避免误压成首帧。
     if (meta.animated) return normalized;
 
     const { width, height } = await getImageDimensions(normalized);
@@ -136,7 +150,10 @@ export async function compressIconImage(
         {
             targetBytes,
             maxWidthOrHeight: maxDimension,
+            maxDimension,
             alwaysKeepResolution: true,
+            allowDownscale: false,
+            forcedResize: true,
         },
         useWorker,
     );
@@ -145,10 +162,86 @@ export async function compressIconImage(
 interface ImageCompressionOptions {
     targetBytes: number;
     maxWidthOrHeight: number;
+    maxDimension?: number;
     alwaysKeepResolution: boolean;
+    allowDownscale: boolean;
+    forcedResize: boolean;
+}
+
+interface RustCompressImageResponse {
+    dataBase64: string;
+    mimeType: string;
+    width: number;
+    height: number;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+    const chunkSize = 0x8000;
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+        const chunk = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+        binary += String.fromCharCode(...chunk);
+    }
+    return btoa(binary);
+}
+
+function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+    for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+}
+
+function replaceFileExtension(name: string, ext: string): string {
+    const dot = name.lastIndexOf(".");
+    const base = dot > 0 ? name.slice(0, dot) : name;
+    return `${base || "image"}.${ext}`;
+}
+
+async function compressWithRustWebp(
+    file: File,
+    options: ImageCompressionOptions,
+): Promise<File> {
+    const inputBytes = new Uint8Array(await file.arrayBuffer());
+    const result = await invoke<RustCompressImageResponse>("compress_image_to_webp", {
+        request: {
+            dataBase64: bytesToBase64(inputBytes),
+            targetBytes: options.targetBytes,
+            maxDimension: options.maxDimension ?? null,
+            allowDownscale: options.allowDownscale,
+        },
+    });
+    const outputBytes = base64ToBytes(result.dataBase64);
+    if (!options.forcedResize && outputBytes.byteLength >= file.size) {
+        return file;
+    }
+    const compressedFile = new File([outputBytes], replaceFileExtension(file.name, "webp"), {
+        type: result.mimeType || "image/webp",
+    });
+    return normalizeImageFile(compressedFile);
 }
 
 async function runImageCompression(
+    file: File,
+    options: ImageCompressionOptions,
+    useWorker: boolean,
+): Promise<File> {
+    if (isTauriRuntime()) {
+        try {
+            return await compressWithRustWebp(file, options);
+        } catch (error) {
+            console.warn(
+                "rust webp compression failed, falling back to browser canvas",
+                error,
+            );
+        }
+    }
+    return runBrowserImageCompression(file, options, useWorker);
+}
+
+async function runBrowserImageCompression(
     file: File,
     options: ImageCompressionOptions,
     useWorker: boolean,
@@ -163,10 +256,13 @@ async function runImageCompression(
             fileType: file.type || "image/jpeg",
             useWebWorker: useWorker,
         });
+        if (!options.forcedResize && compressed.size >= file.size) {
+            return file;
+        }
         const compressedFile = new File([compressed], file.name, {
             type: compressed.type,
         });
-        // WebKit 可能把 WebP 回退成 PNG；按实际内容改名，避免 PNG 装 .webp。
+        // WebKit falls back to PNG when asked for WebP; normalize by magic bytes.
         return normalizeImageFile(compressedFile);
 
     } catch (error) {
@@ -175,7 +271,7 @@ async function runImageCompression(
                 "image compression worker failed, falling back to main thread",
                 error,
             );
-            return runImageCompression(file, options, false);
+            return runBrowserImageCompression(file, options, false);
         }
         throw error;
     }

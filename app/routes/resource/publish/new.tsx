@@ -487,7 +487,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               },
             });
           } else {
-            processed = await compressImageFile(file, PREVIEW_COMPRESS_TARGET_BYTES);
+            processed = await compressImageFile(file, PREVIEW_COMPRESS_TARGET_BYTES, {
+              allowDownscale: true,
+            });
             finalMeta = await inspectImageFile(processed);
           }
           log.debug("media/preview", "读取预览图尺寸", {
