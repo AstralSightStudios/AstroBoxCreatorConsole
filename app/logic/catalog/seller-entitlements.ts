@@ -9,9 +9,6 @@ import type {
 /** 吊销原因的长度上限，与服务端一致（超出会被截断）。 */
 export const MAX_REVOKE_REASON_LENGTH = 200;
 
-/** 单次拉取的权益记录上限，与服务端一致。到顶时列表可能不完整。 */
-export const ENTITLEMENT_LIST_LIMIT = 500;
-
 /** 买家 × 设备：创作者吊销/恢复的最小单位。 */
 export interface EntitlementGroup {
   key: string;
@@ -90,30 +87,6 @@ export function groupSellerEntitlements(items: readonly SellerEntitlement[]): En
   });
 }
 
-/** 按买家昵称 / 用户 ID / 设备 / 来源单号做不区分大小写的子串过滤。 */
-export function filterEntitlementGroups(
-  groups: readonly EntitlementGroup[],
-  keyword: string,
-  deviceLabel: (deviceId: string) => string = (deviceId) => deviceId,
-) {
-  const needle = keyword.trim().toLowerCase();
-  if (!needle) return [...groups];
-  return groups.filter((group) =>
-    [
-      group.buyerName,
-      group.buyerUserId,
-      group.deviceId,
-      deviceLabel(group.deviceId),
-      ...group.sources.map((source) => source.sourceRef),
-    ].some((field) => field.toLowerCase().includes(needle)),
-  );
-}
-
-export function summarizeEntitlementGroups(groups: readonly EntitlementGroup[]) {
-  const revoked = groups.filter((group) => group.revoked).length;
-  return { total: groups.length, active: groups.length - revoked, revoked };
-}
-
 /** 计算某买家在某资源款式下持有的设备绑定总槽位数（与服务端口径一致）。 */
 export function computeGroupDeviceSlots(
   group: Pick<EntitlementGroup, "sources">,
@@ -131,62 +104,4 @@ export function computeGroupDeviceSlots(
     }
   }
   return total;
-}
-
-export function groupBindingsByBuyerDevice(
-  bindings: readonly SellerDeviceBinding[],
-): Map<string, SellerDeviceBinding[]> {
-  const map = new Map<string, SellerDeviceBinding[]>();
-  for (const item of bindings) {
-    const key = `${item.buyerUserId}\u0000${item.resourceId}\u0000${item.deviceId}`;
-    const list = map.get(key) ?? [];
-    list.push(item);
-    map.set(key, list);
-  }
-  return map;
-}
-
-export function filterPendingOrders(
-  orders: readonly SellerPublicOrder[],
-  statusFilter: "all" | "active" | "revoked",
-  keyword: string,
-  deviceLabel: (deviceId: string) => string = (deviceId) => deviceId,
-): SellerPublicOrder[] {
-  const needle = keyword.trim().toLowerCase();
-  return orders.filter((order) => {
-    const revoked = Boolean(order.revokedAt);
-    if (statusFilter === "active" && revoked) return false;
-    if (statusFilter === "revoked" && !revoked) return false;
-    if (!needle) return true;
-    return [
-      order.externalOrderId,
-      order.buyerPlatformUserId,
-      order.externalSkuId,
-      order.deviceId,
-      deviceLabel(order.deviceId),
-      order.revokeReason,
-    ].some((field) => (field || "").toLowerCase().includes(needle));
-  });
-}
-
-export function filterUnredeemedCdks(
-  cdks: readonly CdkListItem[],
-  statusFilter: "all" | "active" | "revoked",
-  keyword: string,
-  deviceLabel: (deviceId: string) => string = (deviceId) => deviceId,
-): CdkListItem[] {
-  const needle = keyword.trim().toLowerCase();
-  return cdks.filter((item) => {
-    if (item.status === "redeemed") return false;
-    if (statusFilter === "active" && item.status !== "available") return false;
-    if (statusFilter === "revoked" && item.status !== "revoked") return false;
-    if (!needle) return true;
-    return [
-      item.code,
-      item.batchId,
-      item.deviceId,
-      deviceLabel(item.deviceId),
-      item.revokeReason || "",
-    ].some((field) => field.toLowerCase().includes(needle));
-  });
 }

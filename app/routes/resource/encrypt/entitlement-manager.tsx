@@ -25,15 +25,16 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Pager, usePagination } from "~/components/pager";
+import { Pager, useServerPagination } from "~/components/pager";
+import { serverPageSlice } from "~/logic/pagination";
 import {
   addSellerDeviceBlacklist,
+  getSellerManageCounts,
   listDeviceBindingPolicies,
-  listSellerCdks,
-  listSellerDeviceBindings,
-  listSellerDeviceBlacklist,
-  listSellerEntitlements,
-  listSellerPublicOrders,
+  pageSellerCdks,
+  pageSellerDeviceBlacklist,
+  pageSellerEntitlementGroups,
+  pageSellerPublicOrders,
   removeSellerDeviceBlacklist,
   restoreSellerCdk,
   restoreSellerDeviceBinding,
@@ -52,19 +53,14 @@ import {
 } from "~/api/astrobox/order";
 import { formatEntitlementSource } from "~/logic/catalog/admin-labels";
 import {
-  ENTITLEMENT_LIST_LIMIT,
   MAX_REVOKE_REASON_LENGTH,
   buyerDisplayName,
   computeGroupDeviceSlots,
-  filterEntitlementGroups,
-  filterPendingOrders,
-  filterUnredeemedCdks,
-  groupBindingsByBuyerDevice,
   groupSellerEntitlements,
-  summarizeEntitlementGroups,
   type EntitlementGroup,
 } from "~/logic/catalog/seller-entitlements";
 import { loadDeviceNameMap, loadDeviceTokenResolver } from "~/logic/devices/catalog";
+import { useDebouncedValue } from "~/logic/use-debounced-value";
 import { loadOwnedCatalogResourcesForCurrentUser } from "~/logic/publish/resources";
 import { SectionCard } from "~/routes/resource/publish/components/shared";
 
@@ -173,55 +169,90 @@ export function EntitlementManager() {
   }, [selectedResource]);
 
   const effectiveDeviceId = deviceFilter === "all" ? undefined : deviceFilter;
+  const serverStatus = statusFilter === "all" ? undefined : statusFilter;
 
-  const {
-    data: records = [],
-    isLoading: entitlementsLoading,
-    isFetching: entitlementsFetching,
-    error: recordsErrorRaw,
-    refetch: refetchEntitlements,
-  } = useQuery({
-    queryKey: ["sellerEntitlements", resourceId, deviceFilter],
+  // 搜索、状态筛选、计数与分页全部交给服务端：旧列表接口一次最多 500 行，
+  // 页面把这 500 行拉回来再找，超出的部分既看不到也搜不到。
+  const searchText = useDebouncedValue(keyword.trim());
+  // 设备显示名只有页面知道（服务端只认设备款式 ID）：把名字命中搜索词的款式 ID 一并发给服务端
+  const searchDeviceIds = useMemo(() => {
+    const needle = searchText.toLowerCase();
+    if (!needle) return undefined;
+    const ids = deviceOptions.filter((id) => deviceLabel(id).toLowerCase().includes(needle));
+    return ids.length > 0 ? ids : undefined;
+  }, [searchText, deviceOptions, deviceNames, deviceResolver]);
+
+  const resetKey = [view, resourceId, deviceFilter, statusFilter, searchText].join("\u0000");
+  const { page: pageNo, pageSize, setPage, setPageSize } = useServerPagination({ resetKey });
+  const paging = { page: pageNo, pageSize };
+  const listKey = [deviceFilter, statusFilter, searchText, pageNo, pageSize] as const;
+
+  const keepWithinResource = <T,>(previous: T | undefined, previousQuery?: { queryKey: readonly unknown[] }) =>
+    previousQuery?.queryKey[1] === resourceId ? previous : undefined;
+
+  const entitlementsQuery = useQuery({
+    queryKey: ["sellerEntitlements", resourceId, "groups", ...listKey],
     queryFn: () =>
-      listSellerEntitlements({
+      pageSellerEntitlementGroups({
         resourceId,
         deviceId: effectiveDeviceId,
-        limit: ENTITLEMENT_LIST_LIMIT,
+        status: serverStatus,
+        search: searchText || undefined,
+        searchDeviceIds,
+        ...paging,
       }),
-    enabled: Boolean(resourceId),
+    enabled: Boolean(resourceId) && view === "entitlements",
+    placeholderData: keepWithinResource,
   });
 
-  const {
-    data: pendingOrders = [],
-    isLoading: pendingOrdersLoading,
-    isFetching: pendingOrdersFetching,
-    refetch: refetchPendingOrders,
-  } = useQuery({
-    queryKey: ["sellerPendingOrders", resourceId, deviceFilter],
+  const pendingOrdersQuery = useQuery({
+    queryKey: ["sellerPendingOrders", resourceId, "page", ...listKey],
     queryFn: () =>
-      listSellerPublicOrders({
+      pageSellerPublicOrders({
         resourceId,
         deviceId: effectiveDeviceId,
-        status: "pending_binding",
-        limit: ENTITLEMENT_LIST_LIMIT,
+        status: serverStatus,
+        search: searchText || undefined,
+        searchDeviceIds,
+        ...paging,
       }),
-    enabled: Boolean(resourceId),
+    enabled: Boolean(resourceId) && view === "pendingOrders",
+    placeholderData: keepWithinResource,
   });
 
-  const {
-    data: allCdks = [],
-    isLoading: cdksLoading,
-    isFetching: cdksFetching,
-    refetch: refetchCdks,
-  } = useQuery({
-    queryKey: ["sellerUnredeemedCdks", resourceId, deviceFilter],
+  const cdksQuery = useQuery({
+    queryKey: ["sellerUnredeemedCdks", resourceId, "page", ...listKey],
     queryFn: () =>
-      listSellerCdks({
+      pageSellerCdks({
         resourceId,
         deviceId: effectiveDeviceId,
-        unredeemedOnly: true,
-        limit: ENTITLEMENT_LIST_LIMIT,
+        // 「生效」= 未使用，「已吊销」= 已作废；全部 = 未兑换的两种
+        status: statusFilter === "active" ? "available" : statusFilter === "revoked" ? "revoked" : undefined,
+        unredeemedOnly: statusFilter === "all" ? true : undefined,
+        search: searchText || undefined,
+        searchDeviceIds,
+        ...paging,
       }),
+    enabled: Boolean(resourceId) && view === "unredeemedCdks",
+    placeholderData: keepWithinResource,
+  });
+
+  const blacklistQuery = useQuery({
+    queryKey: ["sellerDeviceBlacklist", resourceId, "page", searchText, pageNo, pageSize],
+    queryFn: () =>
+      pageSellerDeviceBlacklist({
+        resourceId: resourceId || undefined,
+        search: searchText || undefined,
+        ...paging,
+      }),
+    enabled: view === "blacklist",
+    placeholderData: keepWithinResource,
+  });
+
+  // 标签页角标 / 概览数字：数据库里数出来的真实总数，不受分页影响
+  const { data: counts, refetch: refetchCounts } = useQuery({
+    queryKey: ["sellerManageCounts", resourceId, deviceFilter],
+    queryFn: () => getSellerManageCounts({ resourceId, deviceId: effectiveDeviceId }),
     enabled: Boolean(resourceId),
   });
 
@@ -232,31 +263,6 @@ export function EntitlementManager() {
     queryKey: ["sellerDeviceBindingPolicies", resourceId],
     queryFn: () => listDeviceBindingPolicies({ resourceId }),
     enabled: Boolean(resourceId),
-  });
-
-  const {
-    data: deviceBindings = [],
-    refetch: refetchBindings,
-  } = useQuery({
-    queryKey: ["sellerDeviceBindings", resourceId, deviceFilter],
-    queryFn: () =>
-      listSellerDeviceBindings({
-        resourceId,
-        deviceId: effectiveDeviceId,
-        limit: ENTITLEMENT_LIST_LIMIT,
-      }),
-    enabled: Boolean(resourceId),
-  });
-
-  const {
-    data: blacklistItems = [],
-    isLoading: blacklistLoading,
-    isFetching: blacklistFetching,
-    refetch: refetchBlacklist,
-  } = useQuery({
-    queryKey: ["sellerDeviceBlacklist", resourceId],
-    queryFn: () => listSellerDeviceBlacklist({ resourceId: resourceId || undefined, limit: 500 }),
-    enabled: Boolean(resourceId) || view === "blacklist",
   });
 
   const policyByDeviceId = useMemo(
@@ -273,83 +279,40 @@ export function EntitlementManager() {
     setPolicyMaxDevices(String(targetPolicy?.maxDevicesPerPurchase ?? 1));
   }, [bindingPolicies, effectiveDeviceId, policyByDeviceId, resourceId]);
 
-  const bindingsByBuyerDevice = useMemo(
-    () => groupBindingsByBuyerDevice(deviceBindings),
-    [deviceBindings],
+  // 服务端按「买家 + 设备款式」分好组，每组自带全部来源与已绑设备
+  const visibleEntitlements = useMemo(
+    () =>
+      (entitlementsQuery.data?.items ?? []).flatMap((item) => {
+        const group = groupSellerEntitlements(item.sources)[0];
+        return group ? [{ group, bindings: item.bindings }] : [];
+      }),
+    [entitlementsQuery.data],
   );
+  const pendingOrders = pendingOrdersQuery.data?.items ?? [];
+  const unredeemedCdks = cdksQuery.data?.items ?? [];
+  const blacklistItems = blacklistQuery.data?.items ?? [];
 
-  const blacklistedSerialSet = useMemo(
-    () => new Set(blacklistItems.map((item) => item.deviceSerial)),
-    [blacklistItems],
-  );
+  const entitlementsSlice = serverPageSlice(entitlementsQuery.data, paging);
+  const pendingOrdersSlice = serverPageSlice(pendingOrdersQuery.data, paging);
+  const cdksSlice = serverPageSlice(cdksQuery.data, paging);
+  const blacklistSlice = serverPageSlice(blacklistQuery.data, paging);
 
-  const groups = useMemo(() => groupSellerEntitlements(records), [records]);
-  const summary = useMemo(() => summarizeEntitlementGroups(groups), [groups]);
+  const refetchEntitlements = entitlementsQuery.refetch;
+  const refetchPendingOrders = pendingOrdersQuery.refetch;
+  const refetchCdks = cdksQuery.refetch;
+  const refetchBlacklist = blacklistQuery.refetch;
 
-  const unredeemedCdksAll = useMemo(
-    () => allCdks.filter((item) => item.status !== "redeemed"),
-    [allCdks],
-  );
-
-  const visibleEntitlements = useMemo(() => {
-    const byStatus = groups.filter((group) =>
-      statusFilter === "all" ? true : statusFilter === "revoked" ? group.revoked : !group.revoked,
-    );
-    const needle = keyword.trim().toLowerCase();
-    if (!needle) return byStatus;
-    const baseMatched = new Set(
-      filterEntitlementGroups(byStatus, keyword, deviceLabel).map((g) => g.key),
-    );
-    return byStatus.filter((group) => {
-      if (baseMatched.has(group.key)) return true;
-      const bindings = bindingsByBuyerDevice.get(group.key) ?? [];
-      return bindings.some(
-        (b) =>
-          b.deviceSerial.toLowerCase().includes(needle) ||
-          b.deviceName.toLowerCase().includes(needle),
-      );
-    });
-  }, [groups, statusFilter, keyword, deviceNames, deviceResolver, bindingsByBuyerDevice]);
-
-  const visiblePendingOrders = useMemo(
-    () => filterPendingOrders(pendingOrders, statusFilter, keyword, deviceLabel),
-    [pendingOrders, statusFilter, keyword, deviceNames, deviceResolver],
-  );
-
-  const visibleUnredeemedCdks = useMemo(
-    () => filterUnredeemedCdks(unredeemedCdksAll, statusFilter, keyword, deviceLabel),
-    [unredeemedCdksAll, statusFilter, keyword, deviceNames, deviceResolver],
-  );
-
-  const visibleBlacklist = useMemo(() => {
-    const needle = keyword.trim().toLowerCase();
-    if (!needle) return blacklistItems;
-    return blacklistItems.filter((item) =>
-      [
-        item.deviceSerial,
-        item.sourceDeviceName,
-        item.sourceBuyerUserId,
-        item.resourceId,
-        item.reason,
-      ].some((field) => (field || "").toLowerCase().includes(needle)),
-    );
-  }, [blacklistItems, keyword]);
-
-  const resetKey = [view, resourceId, deviceFilter, statusFilter, keyword].join("\u0000");
-  const entitlementsPage = usePagination(visibleEntitlements, { resetKey });
-  const pendingOrdersPage = usePagination(visiblePendingOrders, { resetKey });
-  const cdksPage = usePagination(visibleUnredeemedCdks, { resetKey });
-  const blacklistPage = usePagination(visibleBlacklist, { resetKey });
-
+  // 只刷新当前标签页的列表（其余标签页的查询是停用的，下次切过去自然会取）
   const refreshAll = () => {
-    void Promise.all([
-      refetchEntitlements(),
-      refetchPendingOrders(),
-      refetchCdks(),
-      refetchPolicies(),
-      refetchBindings(),
-      refetchBlacklist(),
-    ]);
+    const current =
+      view === "entitlements"
+        ? refetchEntitlements
+        : view === "pendingOrders"
+          ? refetchPendingOrders
+          : view === "unredeemedCdks"
+            ? refetchCdks
+            : refetchBlacklist;
+    void Promise.all([current(), refetchPolicies(), ...(resourceId ? [refetchCounts()] : [])]);
   };
 
   const invalidateAll = () => {
@@ -358,7 +321,7 @@ export function EntitlementManager() {
     void queryClient.invalidateQueries({ queryKey: ["sellerUnredeemedCdks", resourceId] });
     void queryClient.invalidateQueries({ queryKey: ["sellerCdks", resourceId] });
     void queryClient.invalidateQueries({ queryKey: ["sellerDeviceBindingPolicies", resourceId] });
-    void queryClient.invalidateQueries({ queryKey: ["sellerDeviceBindings", resourceId] });
+    void queryClient.invalidateQueries({ queryKey: ["sellerManageCounts"] });
     void queryClient.invalidateQueries({ queryKey: ["sellerDeviceBlacklist"] });
   };
 
@@ -562,15 +525,20 @@ export function EntitlementManager() {
     onError: (err) => toast.error((err as Error)?.message || "移除失败"),
   });
 
+  const recordsErrorRaw =
+    entitlementsQuery.error ?? pendingOrdersQuery.error ?? cdksQuery.error ?? blacklistQuery.error;
   const recordsError = recordsErrorRaw
     ? (recordsErrorRaw as Error).message || "加载失败"
     : "";
 
+  // 在黑名单标签页里以搜索结果的总数为准，其余时候用该资源可见的黑名单总数
+  const blacklistBadge = view === "blacklist" ? blacklistQuery.data?.total ?? 0 : counts?.blacklist ?? 0;
+
   const isFetchingAny =
-    entitlementsFetching ||
-    pendingOrdersFetching ||
-    cdksFetching ||
-    blacklistFetching;
+    entitlementsQuery.isFetching ||
+    pendingOrdersQuery.isFetching ||
+    cdksQuery.isFetching ||
+    blacklistQuery.isFetching;
 
   const changeResource = (value: string) => {
     setResourceId(value);
@@ -736,26 +704,26 @@ export function EntitlementManager() {
                 variant="surface"
               >
                 <SegmentedControl.Item value="entitlements">
-                  已激活用户{resourceId ? ` (${summary.total})` : ""}
+                  已激活用户{resourceId && counts ? ` (${counts.entitlementGroups.total})` : ""}
                 </SegmentedControl.Item>
                 <SegmentedControl.Item value="pendingOrders">
-                  未兑换订单{resourceId ? ` (${pendingOrders.length})` : ""}
+                  未兑换订单{resourceId && counts ? ` (${counts.pendingOrders.total})` : ""}
                 </SegmentedControl.Item>
                 <SegmentedControl.Item value="unredeemedCdks">
-                  未兑换 CDK{resourceId ? ` (${unredeemedCdksAll.length})` : ""}
+                  未兑换 CDK{resourceId && counts ? ` (${counts.unredeemedCdks.total})` : ""}
                 </SegmentedControl.Item>
                 <SegmentedControl.Item value="blacklist">
-                  设备黑名单{blacklistItems.length > 0 ? ` (${blacklistItems.length})` : ""}
+                  设备黑名单{blacklistBadge > 0 ? ` (${blacklistBadge})` : ""}
                 </SegmentedControl.Item>
               </SegmentedControl.Root>
 
               {resourceId && view === "entitlements" && (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-white/60">
-                  <span>生效 {summary.active}</span>
+                  <span>生效 {counts?.entitlementGroups.active ?? "--"}</span>
                   <span>·</span>
-                  <span>已吊销 {summary.revoked}</span>
+                  <span>已吊销 {counts?.entitlementGroups.revoked ?? "--"}</span>
                   <span>·</span>
-                  <span>已绑设备 {deviceBindings.length}</span>
+                  <span>已绑设备 {counts?.boundDevices ?? "--"}</span>
                 </div>
               )}
             </div>
@@ -821,7 +789,7 @@ export function EntitlementManager() {
                   </Callout.Root>
                 )}
 
-                {entitlementsLoading ? (
+                {entitlementsQuery.isLoading ? (
                   <div className="flex items-center gap-2 px-1 py-4 text-white/60">
                     <Spinner size="2" />
                     <span className="text-sm">正在加载已购用户...</span>
@@ -844,10 +812,9 @@ export function EntitlementManager() {
                         </Table.Row>
                       </Table.Header>
                       <Table.Body>
-                        {entitlementsPage.slice.items.map((group) => {
+                        {visibleEntitlements.map(({ group, bindings }) => {
                           const policy = policyByDeviceId.get(group.deviceId);
                           const totalSlots = computeGroupDeviceSlots(group, policy);
-                          const bindings = bindingsByBuyerDevice.get(group.key) ?? [];
                           const totalQty = group.sources
                             .filter((s) => !s.revokedAt)
                             .reduce((sum, s) => sum + Math.max(1, s.quantity ?? 1), 0);
@@ -918,7 +885,7 @@ export function EntitlementManager() {
                                     </span>
                                   )}
                                   {bindings.map((binding) => {
-                                    const isBlacklisted = blacklistedSerialSet.has(binding.deviceSerial);
+                                    const isBlacklisted = binding.blacklisted;
                                     return (
                                       <div
                                         key={binding.deviceSerial}
@@ -1067,9 +1034,9 @@ export function EntitlementManager() {
                 )}
 
                 <Pager
-                  slice={entitlementsPage.slice}
-                  onPageChange={entitlementsPage.setPage}
-                  onPageSizeChange={entitlementsPage.setPageSize}
+                  slice={entitlementsSlice}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
                 />
               </>
             )}
@@ -1077,12 +1044,12 @@ export function EntitlementManager() {
             {/* 视图 2：未兑换订单（pending_binding） */}
             {resourceId && view === "pendingOrders" && (
               <>
-                {pendingOrdersLoading ? (
+                {pendingOrdersQuery.isLoading ? (
                   <div className="flex items-center gap-2 px-1 py-4 text-white/60">
                     <Spinner size="2" />
                     <span className="text-sm">正在加载未兑换订单...</span>
                   </div>
-                ) : visiblePendingOrders.length === 0 ? (
+                ) : pendingOrders.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
                     暂无符合条件的已购未绑定订单。
                   </div>
@@ -1100,7 +1067,7 @@ export function EntitlementManager() {
                         </Table.Row>
                       </Table.Header>
                       <Table.Body>
-                        {pendingOrdersPage.slice.items.map((order) => {
+                        {pendingOrders.map((order) => {
                           const revoked = Boolean(order.revokedAt);
                           const rowKey = `${order.platform}:${order.externalOrderId}:${order.externalSkuId}:${order.deviceId}`;
                           return (
@@ -1186,9 +1153,9 @@ export function EntitlementManager() {
                 )}
 
                 <Pager
-                  slice={pendingOrdersPage.slice}
-                  onPageChange={pendingOrdersPage.setPage}
-                  onPageSizeChange={pendingOrdersPage.setPageSize}
+                  slice={pendingOrdersSlice}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
                 />
               </>
             )}
@@ -1196,12 +1163,12 @@ export function EntitlementManager() {
             {/* 视图 3：未兑换 CDK（独立子筛选） */}
             {resourceId && view === "unredeemedCdks" && (
               <>
-                {cdksLoading ? (
+                {cdksQuery.isLoading ? (
                   <div className="flex items-center gap-2 px-1 py-4 text-white/60">
                     <Spinner size="2" />
                     <span className="text-sm">正在加载未兑换 CDK...</span>
                   </div>
-                ) : visibleUnredeemedCdks.length === 0 ? (
+                ) : unredeemedCdks.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
                     暂无符合条件的未兑换 CDK。
                   </div>
@@ -1218,7 +1185,7 @@ export function EntitlementManager() {
                         </Table.Row>
                       </Table.Header>
                       <Table.Body>
-                        {cdksPage.slice.items.map((cdk) => {
+                        {unredeemedCdks.map((cdk) => {
                           const revoked = cdk.status === "revoked";
                           return (
                             <Table.Row key={cdk.code}>
@@ -1292,9 +1259,9 @@ export function EntitlementManager() {
                 )}
 
                 <Pager
-                  slice={cdksPage.slice}
-                  onPageChange={cdksPage.setPage}
-                  onPageSizeChange={cdksPage.setPageSize}
+                  slice={cdksSlice}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
                 />
               </>
             )}
@@ -1362,12 +1329,12 @@ export function EntitlementManager() {
                   </Button>
                 </div>
 
-                {blacklistLoading ? (
+                {blacklistQuery.isLoading ? (
                   <div className="flex items-center gap-2 px-1 py-4 text-white/60">
                     <Spinner size="2" />
                     <span className="text-sm">正在加载黑名单...</span>
                   </div>
-                ) : visibleBlacklist.length === 0 ? (
+                ) : blacklistItems.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
                     暂无拉黑的设备。
                   </div>
@@ -1384,7 +1351,7 @@ export function EntitlementManager() {
                         </Table.Row>
                       </Table.Header>
                       <Table.Body>
-                        {blacklistPage.slice.items.map((item) => (
+                        {blacklistItems.map((item) => (
                           <Table.Row
                             key={`${item.scope}:${item.resourceId}:${item.deviceSerial}`}
                           >
@@ -1447,9 +1414,9 @@ export function EntitlementManager() {
                 )}
 
                 <Pager
-                  slice={blacklistPage.slice}
-                  onPageChange={blacklistPage.setPage}
-                  onPageSizeChange={blacklistPage.setPageSize}
+                  slice={blacklistSlice}
+                  onPageChange={setPage}
+                  onPageSizeChange={setPageSize}
                 />
               </div>
             )}

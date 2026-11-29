@@ -48,6 +48,31 @@ export function usePagination<T>(
   return { slice, setPage, pageSize, setPageSize };
 }
 
+/**
+ * 服务端分页状态：页码与页大小由页面持有、随请求发给服务端。
+ * 筛选条件（`resetKey`）一变回到第 1 页；服务端夹页后以它返回的页码为准（见 `serverPageSlice`）。
+ */
+export function useServerPagination({
+  pageSize: initialPageSize = 20,
+  resetKey = "",
+}: UsePaginationOptions = {}) {
+  const [pageSize, setPageSizeState] = useState(initialPageSize);
+  const [state, setState] = useState({ page: 1, key: resetKey });
+  const page = state.key === resetKey ? state.page : 1;
+  const setPage = useCallback(
+    (next: number) => setState({ page: next, key: resetKey }),
+    [resetKey],
+  );
+  const setPageSize = useCallback(
+    (size: number) => {
+      setPageSizeState(size);
+      setState({ page: 1, key: resetKey });
+    },
+    [resetKey],
+  );
+  return { page, pageSize, setPage, setPageSize };
+}
+
 interface PagerProps {
   slice: PageSlice<unknown>;
   onPageChange: (page: number) => void;

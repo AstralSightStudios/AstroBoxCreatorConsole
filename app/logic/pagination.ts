@@ -81,3 +81,25 @@ export function pageWindow(
   result.push(count);
   return result;
 }
+
+/** 把服务端分页结果（总数 + 当前页）整理成分页条要的 `PageSlice`。 */
+export function serverPageSlice<T>(
+  data: { items: T[]; total: number; page: number; pageSize: number } | undefined,
+  fallback: { page: number; pageSize: number },
+): PageSlice<T> {
+  const total = data?.total ?? 0;
+  const pageSize = data?.pageSize ?? fallback.pageSize;
+  const pageCount = Math.max(1, Math.ceil(total / Math.max(1, pageSize)));
+  const page = Math.min(Math.max(1, data?.page ?? fallback.page), pageCount);
+  const items = data?.items ?? [];
+  const start = (page - 1) * pageSize;
+  return {
+    items,
+    page,
+    pageCount,
+    pageSize,
+    total,
+    from: items.length === 0 ? 0 : start + 1,
+    to: start + items.length,
+  };
+}

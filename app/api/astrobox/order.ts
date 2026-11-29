@@ -439,6 +439,105 @@ export function restoreSellerPublicOrder(body: SellerPublicOrderTarget) {
     }>("/order/seller/public-order/restore", "POST", undefined, body);
 }
 
+// —— 已购用户管理：服务端搜索 + 分页（旧列表接口最多 500 行，搜索只能在这 500 行里找）——
+
+export interface ManagePage<T> {
+    total: number;
+    /** 服务端实际返回的页码（请求页码越界时会被夹回最后一页）。 */
+    page: number;
+    pageSize: number;
+    items: T[];
+}
+
+export interface ManagePageQuery {
+    search?: string;
+    /** 按设备显示名命中搜索词的设备款式 ID（服务端不知道设备的显示名）。 */
+    searchDeviceIds?: string[];
+    page?: number;
+    pageSize?: number;
+}
+
+export type SellerManageStatus = "active" | "revoked";
+
+export interface SellerEntitlementGroupItem {
+    buyerUserId: string;
+    buyerName: string;
+    buyerAvatar: string;
+    resourceId: string;
+    deviceId: string;
+    sources: SellerEntitlement[];
+    bindings: Array<SellerDeviceBinding & { blacklisted: boolean }>;
+}
+
+export interface SellerManageCounts {
+    entitlementGroups: { total: number; active: number; revoked: number };
+    boundDevices: number;
+    pendingOrders: { total: number; active: number; revoked: number };
+    unredeemedCdks: { total: number; active: number; revoked: number };
+    blacklist: number;
+}
+
+export function pageSellerEntitlementGroups(
+    body: ManagePageQuery & { resourceId: string; deviceId?: string; status?: SellerManageStatus },
+) {
+    return sendApiRequest<ManagePage<SellerEntitlementGroupItem>>(
+        "/order/seller/entitlement/group-page",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function pageSellerPublicOrders(
+    body: ManagePageQuery & { resourceId: string; deviceId?: string; status?: SellerManageStatus },
+) {
+    return sendApiRequest<ManagePage<SellerPublicOrder>>(
+        "/order/seller/public-order/page",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function pageSellerCdks(
+    body: ManagePageQuery & {
+        resourceId?: string;
+        deviceId?: string;
+        status?: CdkStatus;
+        unredeemedOnly?: boolean;
+    },
+) {
+    return sendApiRequest<ManagePage<CdkListItem>>(
+        "/order/seller/cdk/page",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function pageSellerDeviceBlacklist(
+    body: Pick<ManagePageQuery, "search" | "page" | "pageSize"> & {
+        resourceId?: string;
+        scope?: DeviceBlacklistScope;
+    },
+) {
+    return sendApiRequest<ManagePage<SellerDeviceBlacklistItem>>(
+        "/order/seller/device-blacklist/page",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function getSellerManageCounts(body: { resourceId: string; deviceId?: string }) {
+    return sendApiRequest<SellerManageCounts>(
+        "/order/seller/manage/counts",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
 export function revokeSellerCdk(body: {
     resourceId: string;
     code: string;

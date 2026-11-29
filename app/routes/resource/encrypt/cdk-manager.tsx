@@ -21,16 +21,19 @@ import {
   WarningOctagonIcon,
 } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Pager, usePagination } from "~/components/pager";
+import { Pager, useServerPagination } from "~/components/pager";
+import { serverPageSlice } from "~/logic/pagination";
 import {
   createCdkBatch,
-  listSellerCdks,
+  getSellerManageCounts,
+  pageSellerCdks,
   restoreSellerCdk,
   revokeSellerCdk,
   type CdkStatus,
 } from "~/api/astrobox/order";
+import { useDebouncedValue } from "~/logic/use-debounced-value";
 import { loadOwnedCatalogResourcesForCurrentUser } from "~/logic/publish/resources";
 import { SectionCard } from "~/routes/resource/publish/components/shared";
 
@@ -108,23 +111,60 @@ useEffect(() => {
   setGeneratedCodes([]);
 }, [resourceId, deviceOptions]);
 
+// 搜索、状态筛选与分页都交给服务端：旧接口一次最多 500 条，超过的部分既看不到也搜不到
+const searchText = useDebouncedValue(keyword.trim());
+const { page: pageNo, pageSize, setPage, setPageSize } = useServerPagination({
+  resetKey: [resourceId, statusFilter, searchText].join("\u0000"),
+});
+
 const {
-  data: cdks = [],
+  data: cdkPage,
   isLoading: cdksLoading,
   error: cdksErrorRaw,
   refetch: refetchCdks,
   isFetching: cdksFetching,
 } = useQuery({
-  queryKey: ["sellerCdks", resourceId, statusFilter],
+  queryKey: ["sellerCdks", resourceId, "list", statusFilter, searchText, pageNo, pageSize],
   queryFn: () =>
-    listSellerCdks({
-      resourceId: resourceId || undefined,
+    pageSellerCdks({
+      resourceId,
       status: statusFilter === "all" ? undefined : statusFilter,
-      includeRevoked: true,
-      limit: 500,
+      search: searchText || undefined,
+      page: pageNo,
+      pageSize,
     }),
   enabled: Boolean(resourceId),
+  placeholderData: keepPreviousData,
 });
+const cdks = cdkPage?.items ?? [];
+const page = serverPageSlice(cdkPage, { page: pageNo, pageSize });
+
+// 「复制未使用」要的是全部未使用的码，而不是当前这一页
+const { data: counts } = useQuery({
+  queryKey: ["sellerCdks", resourceId, "counts"],
+  queryFn: () => getSellerManageCounts({ resourceId }),
+  enabled: Boolean(resourceId),
+});
+const availableCount = counts?.unredeemedCdks.active ?? 0;
+const [copyingAll, setCopyingAll] = useState(false);
+const copyAllAvailable = async () => {
+  setCopyingAll(true);
+  try {
+    const codes: string[] = [];
+    for (let next = 1; ; next++) {
+      const res = await pageSellerCdks({ resourceId, status: "available", page: next, pageSize: 100 });
+      // 服务端会把越界页码夹回最后一页；页码对不上说明已经取完，别把最后一页再收一遍
+      if (res.page < next) break;
+      codes.push(...res.items.map((item) => item.code));
+      if (codes.length >= res.total || res.items.length === 0) break;
+    }
+    await copyToClipboard(codes.join("\n"), `已复制 ${codes.length} 个未使用 CDK`);
+  } catch (err) {
+    toast.error("读取未使用 CDK 失败：" + ((err as Error)?.message || "未知错误"));
+  } finally {
+    setCopyingAll(false);
+  }
+};
 
 const cdksError = cdksErrorRaw
   ? (cdksErrorRaw as Error).message || "加载失败"
@@ -187,28 +227,6 @@ const handleGenerate = () => {
   generateMutation.mutate({ resourceId, deviceId, quantity: qty });
 };
 
-const availableCodes = useMemo(
-  () => cdks.filter((item) => item.status === "available").map((item) => item.code),
-  [cdks],
-);
-
-const visibleCdks = useMemo(() => {
-  const query = keyword.trim().toLowerCase();
-  if (!query) return cdks;
-  return cdks.filter((item) =>
-    [item.code, item.deviceId, item.redeemedByUserId].some((value) =>
-      value?.toLowerCase().includes(query),
-    ),
-  );
-}, [cdks, keyword]);
-// 一次最多拉 500 个，整张表铺开很难找：分页，换资源 / 状态 / 搜索词回到第 1 页
-const {
-  slice: page,
-  setPage,
-  setPageSize,
-} = usePagination(visibleCdks, {
-  resetKey: [resourceId, statusFilter, keyword].join("\u0000"),
-});
 
 return (
   <SectionCard
@@ -390,19 +408,15 @@ return (
               {cdksFetching ? <Spinner size="1" /> : <ArrowsClockwiseIcon size={14} />}
               刷新
             </Button>
-            {availableCodes.length > 0 && (
+            {availableCount > 0 && (
               <Button
                 size="1"
                 variant="soft"
-                onClick={() =>
-                  void copyToClipboard(
-                    availableCodes.join("\n"),
-                    `已复制 ${availableCodes.length} 个未使用 CDK`,
-                  )
-                }
+                disabled={copyingAll}
+                onClick={() => void copyAllAvailable()}
               >
-                <CopyIcon size={14} />
-                复制未使用
+                {copyingAll ? <Spinner size="1" /> : <CopyIcon size={14} />}
+                复制未使用（{availableCount}）
               </Button>
             )}
           </div>
@@ -435,13 +449,13 @@ return (
             </div>
           )}
 
-          {resourceId && !cdksLoading && !cdksError && cdks.length === 0 && (
+          {resourceId && !cdksLoading && !cdksError && cdks.length === 0 && !searchText && statusFilter === "all" && (
             <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
               该资源还没有 CDK，使用上方表单生成。
             </div>
           )}
 
-          {resourceId && !cdksLoading && !cdksError && visibleCdks.length > 0 && (
+          {resourceId && !cdksLoading && !cdksError && cdks.length > 0 && (
             <div className="w-full overflow-x-auto">
               <Table.Root className="w-full min-w-150">
                 <Table.Header>
@@ -525,7 +539,7 @@ return (
             </div>
           )}
 
-          {resourceId && !cdksLoading && !cdksError && cdks.length > 0 && visibleCdks.length === 0 && (
+          {resourceId && !cdksLoading && !cdksError && cdks.length === 0 && (searchText || statusFilter !== "all") && (
             <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
               没有符合搜索条件的 CDK。
             </div>

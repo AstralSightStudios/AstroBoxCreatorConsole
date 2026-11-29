@@ -2,10 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { SellerEntitlement } from "../../app/api/astrobox/order";
 import {
   buyerDisplayName,
-  filterEntitlementGroups,
   groupSellerEntitlements,
   isEntitlementRevoked,
-  summarizeEntitlementGroups,
 } from "../../app/logic/catalog/seller-entitlements";
 
 function entitlement(overrides: Partial<SellerEntitlement> = {}): SellerEntitlement {
@@ -84,41 +82,7 @@ describe("groupSellerEntitlements", () => {
   });
 });
 
-describe("filterEntitlementGroups", () => {
-  const groups = groupSellerEntitlements([
-    entitlement({ buyerUserId: "u-1", buyerName: "小明", sourceRef: "afd:2026110100:s1" }),
-    entitlement({ buyerUserId: "u-2", buyerName: "Alice", deviceId: "xmws3", sourceRef: "afd:2026110200:s2" }),
-  ]);
-
-  test("按昵称、用户 ID、单号、设备名匹配，不区分大小写", () => {
-    expect(filterEntitlementGroups(groups, "alice").map((g) => g.buyerUserId)).toEqual(["u-2"]);
-    expect(filterEntitlementGroups(groups, "U-1").map((g) => g.buyerUserId)).toEqual(["u-1"]);
-    expect(filterEntitlementGroups(groups, "2026110200").map((g) => g.buyerUserId)).toEqual(["u-2"]);
-    expect(
-      filterEntitlementGroups(groups, "手环", (id) => (id === "xmb9p" ? "小米手环 9 Pro" : id)).map(
-        (g) => g.buyerUserId,
-      ),
-    ).toEqual(["u-1"]);
-  });
-
-  test("空关键词返回全部，且不影响原数组", () => {
-    const all = filterEntitlementGroups(groups, "  ");
-    expect(all).toHaveLength(2);
-    expect(all).not.toBe(groups);
-  });
-});
-
 describe("其他辅助", () => {
-  test("summarizeEntitlementGroups 统计生效与吊销数量", () => {
-    const groups = groupSellerEntitlements([
-      entitlement({ buyerUserId: "a" }),
-      entitlement({ buyerUserId: "b", revokedAt: "2026-11-05T00:00:00.000Z" }),
-      entitlement({ buyerUserId: "c", revokedAt: "2026-11-05T00:00:00.000Z" }),
-    ]);
-
-    expect(summarizeEntitlementGroups(groups)).toEqual({ total: 3, active: 1, revoked: 2 });
-  });
-
   test("买家显示名缺失时退回用户 ID", () => {
     expect(buyerDisplayName({ buyerName: "  ", buyerUserId: "u-9" })).toBe("u-9");
     expect(buyerDisplayName({ buyerName: "小明", buyerUserId: "u-9" })).toBe("小明");
