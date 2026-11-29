@@ -24,8 +24,10 @@ import { ExternalAuthorizationPanel } from "~/components/resource/ExternalAuthor
 import { reportFailure } from "~/logic/logging/feedback";
 import {
   deleteResourceSku,
+  listDeviceBindingPolicies,
   listSellerPlatformConfigs,
   listSellerResourceConfigs,
+  upsertDeviceBindingPolicy,
   upsertResourceProduct,
   upsertResourceSku,
   type CommercePlatform,
@@ -178,15 +180,24 @@ export function EncryptConfigDialog({
   const [batchProgress, setBatchProgress] = useState({ done: 0, total: 0 });
   const [afdPasteUrl, setAfdPasteUrl] = useState("");
   const [showExternal, setShowExternal] = useState(false);
+  const [bindingEnabled, setBindingEnabled] = useState(false);
+  const [maxDevicesPerPurchase, setMaxDevicesPerPurchase] = useState("1");
+  const [savingBinding, setSavingBinding] = useState(false);
   const [formMap, setFormMap] = useState<PlatformRows>({
     afd: [createEmptyRow("afd")],
     cdk: [createEmptyRow("cdk")],
   });
 
   const loadResourceConfigs = async () => {
-    const resourceData = await listSellerResourceConfigs({ resourceId });
+    const [resourceData, policies] = await Promise.all([
+      listSellerResourceConfigs({ resourceId }),
+      listDeviceBindingPolicies({ resourceId }).catch(() => []),
+    ]);
     onMappingStateChange?.(hasAnyMapping(resourceData));
     setPersistedSkus(resourceData.skus);
+    const policy = policies.find((item) => item.deviceId === deviceId);
+    setBindingEnabled(Boolean(policy?.enabled));
+    setMaxDevicesPerPurchase(String(policy?.maxDevicesPerPurchase ?? 1));
     setFormMap({
       afd: buildPlatformRows(
         "afd",
@@ -495,6 +506,32 @@ export function EncryptConfigDialog({
     onBatchSaved?.();
   };
 
+  const saveBindingPolicy = async (targetDeviceIds: string[]) => {
+    const parsedMax = Number.parseInt(maxDevicesPerPurchase, 10);
+    if (!Number.isFinite(parsedMax) || parsedMax < 1 || parsedMax > 100) {
+      toast.error("单次购买可绑定设备数须为 1–100 的整数");
+      return;
+    }
+    setSavingBinding(true);
+    try {
+      await upsertDeviceBindingPolicy({
+        resourceId,
+        deviceIds: targetDeviceIds,
+        enabled: bindingEnabled,
+        maxDevicesPerPurchase: parsedMax,
+      });
+      toast.success(
+        targetDeviceIds.length > 1
+          ? `设备绑定策略已应用到 ${targetDeviceIds.length} 个设备`
+          : "设备绑定策略已保存",
+      );
+    } catch (err) {
+      toast.error(`保存设备绑定策略失败：${getErrorMessage(err)}`);
+    } finally {
+      setSavingBinding(false);
+    }
+  };
+
   const hasPlatforms = platformConfigs.length > 0;
 
   return (
@@ -752,6 +789,65 @@ export function EncryptConfigDialog({
                 </div>
               );
             })}
+
+        <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-white">
+                按设备序列号绑定（可选）
+              </p>
+              <p className="mt-0.5 text-xs text-white/55">
+                开启后，买家首次安装需确认将权益绑定到指定硬件设备；多次购买或兑换多个 CDK 会自动叠加可绑定设备槽位。
+              </p>
+            </div>
+            <Switch
+              checked={bindingEnabled}
+              onCheckedChange={setBindingEnabled}
+              disabled={savingBinding}
+            />
+          </div>
+          {bindingEnabled && (
+            <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-white/10 pt-3">
+              <label className="flex flex-col gap-1">
+                <span className="text-xs text-white/60">
+                  单次购买最多绑定设备数（1–100）
+                </span>
+                <TextField.Root
+                  size="2"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={maxDevicesPerPurchase}
+                  onChange={(e) => setMaxDevicesPerPurchase(e.target.value)}
+                  radius="large"
+                  className="w-36"
+                />
+              </label>
+            </div>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              size="1"
+              variant="soft"
+              color="green"
+              disabled={savingBinding}
+              onClick={() => void saveBindingPolicy([deviceId])}
+            >
+              {savingBinding ? <Spinner size="1" /> : "保存当前设备绑定策略"}
+            </Button>
+            {allDeviceIds && allDeviceIds.length > 1 && (
+              <Button
+                size="1"
+                variant="soft"
+                color="blue"
+                disabled={savingBinding}
+                onClick={() => void saveBindingPolicy(allDeviceIds)}
+              >
+                应用到全部 {allDeviceIds.length} 个设备
+              </Button>
+            )}
+          </div>
+        </div>
 
         <div className="mt-5 border-t border-white/10 pt-4">
           <button

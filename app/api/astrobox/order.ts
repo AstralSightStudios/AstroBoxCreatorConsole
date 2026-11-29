@@ -102,6 +102,7 @@ export interface CreateCdkBatchBody {
     resourceId: string;
     deviceId: string;
     quantity: number;
+    deviceSlots?: number;
 }
 
 export interface CreateCdkBatchResponse {
@@ -111,7 +112,7 @@ export interface CreateCdkBatchResponse {
     codes: string[];
 }
 
-export type CdkStatus = "available" | "redeemed";
+export type CdkStatus = "available" | "redeemed" | "revoked";
 
 export interface CdkListItem {
     code: string;
@@ -120,6 +121,9 @@ export interface CdkListItem {
     status: CdkStatus;
     batchId: string;
     redeemedByUserId: string;
+    deviceSlots?: number | null;
+    revokedAt?: string;
+    revokeReason?: string;
     createdAt: string;
     updatedAt: string;
 }
@@ -128,7 +132,85 @@ export interface ListSellerCdkBody {
     resourceId?: string;
     deviceId?: string;
     status?: CdkStatus;
+    includeRevoked?: boolean;
+    unredeemedOnly?: boolean;
     limit?: number;
+}
+
+export type PublicOrderStatus =
+    | "pending_binding"
+    | "granted"
+    | "rejected_seller_inactive"
+    | "ignored_unmapped_sku";
+
+export interface SellerPublicOrder {
+    platform: CommercePlatform;
+    externalOrderId: string;
+    externalProductId: string;
+    externalSkuId: string;
+    buyerPlatformUserId: string;
+    buyerUserId: string;
+    resourceId: string;
+    deviceId: string;
+    status: PublicOrderStatus;
+    quantity: number;
+    revokedAt: string;
+    revokeReason: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface ListSellerPublicOrdersBody {
+    resourceId?: string;
+    deviceId?: string;
+    status?: PublicOrderStatus;
+    limit?: number;
+}
+
+export interface SellerPublicOrderTarget {
+    resourceId: string;
+    deviceId: string;
+    platform: CommercePlatform;
+    externalOrderId: string;
+    externalSkuId: string;
+}
+
+export interface RevokeSellerPublicOrderBody extends SellerPublicOrderTarget {
+    reason?: string;
+}
+
+export interface DeviceBindingPolicy {
+    resourceId: string;
+    deviceId: string;
+    enabled: boolean;
+    maxDevicesPerPurchase: number;
+    updatedAt: string;
+}
+
+export interface SellerDeviceBinding {
+    buyerUserId: string;
+    buyerName: string;
+    buyerAvatar: string;
+    resourceId: string;
+    deviceId: string;
+    deviceSerial: string;
+    deviceName: string;
+    boundAt: string;
+    lastUsedAt: string;
+    revokedAt: string;
+    revokeReason: string;
+}
+
+export type DeviceBlacklistScope = "resource" | "seller";
+
+export interface SellerDeviceBlacklistItem {
+    scope: DeviceBlacklistScope;
+    resourceId: string;
+    deviceSerial: string;
+    reason: string;
+    sourceBuyerUserId: string;
+    sourceDeviceName: string;
+    createdAt: string;
 }
 
 export function upsertSellerPlatformConfig(body: UpsertSellerPlatformConfigBody) {
@@ -267,6 +349,8 @@ export interface SellerEntitlement {
     sourceType: EntitlementSourceType;
     sourcePlatform: CommercePlatform;
     sourceRef: string;
+    quantity?: number;
+    deviceSlots?: number | null;
     /** 未吊销为空串。 */
     revokedAt: string;
     revokeReason: string;
@@ -319,6 +403,181 @@ export function revokeSellerEntitlement(body: RevokeEntitlementBody) {
 export function restoreSellerEntitlement(body: EntitlementTarget) {
     return sendApiRequest<EntitlementChangeResult>(
         "/order/seller/entitlement/restore",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function listSellerPublicOrders(body: ListSellerPublicOrdersBody = {}) {
+    return sendApiRequest<SellerPublicOrder[]>(
+        "/order/seller/public-order/list",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function revokeSellerPublicOrder(body: RevokeSellerPublicOrderBody) {
+    return sendApiRequest<{
+        resourceId: string;
+        deviceId: string;
+        externalOrderId: string;
+        externalSkuId: string;
+        affected: number;
+    }>("/order/seller/public-order/revoke", "POST", undefined, body);
+}
+
+export function restoreSellerPublicOrder(body: SellerPublicOrderTarget) {
+    return sendApiRequest<{
+        resourceId: string;
+        deviceId: string;
+        externalOrderId: string;
+        externalSkuId: string;
+        affected: number;
+        grantedImmediately: boolean;
+    }>("/order/seller/public-order/restore", "POST", undefined, body);
+}
+
+export function revokeSellerCdk(body: {
+    resourceId: string;
+    code: string;
+    reason?: string;
+}) {
+    return sendApiRequest<{
+        resourceId: string;
+        code: string;
+        status: CdkStatus;
+    }>("/order/seller/cdk/revoke", "POST", undefined, body);
+}
+
+export function restoreSellerCdk(body: { resourceId: string; code: string }) {
+    return sendApiRequest<{
+        resourceId: string;
+        code: string;
+        status: CdkStatus;
+    }>("/order/seller/cdk/restore", "POST", undefined, body);
+}
+
+export function listDeviceBindingPolicies(body: { resourceId: string }) {
+    return sendApiRequest<DeviceBindingPolicy[]>(
+        "/order/seller/device-binding-policy/list",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function upsertDeviceBindingPolicy(body: {
+    resourceId: string;
+    deviceIds: string[];
+    enabled: boolean;
+    maxDevicesPerPurchase: number;
+}) {
+    return sendApiRequest<DeviceBindingPolicy[]>(
+        "/order/seller/device-binding-policy/upsert",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function listSellerDeviceBindings(body: {
+    resourceId: string;
+    deviceId?: string;
+    buyerUserId?: string;
+    limit?: number;
+}) {
+    return sendApiRequest<SellerDeviceBinding[]>(
+        "/order/seller/device-binding/list",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function revokeSellerDeviceBinding(body: {
+    resourceId: string;
+    deviceId: string;
+    buyerUserId: string;
+    deviceSerial: string;
+    reason?: string;
+}) {
+    return sendApiRequest<{ affected: number }>(
+        "/order/seller/device-binding/revoke",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function restoreSellerDeviceBinding(body: {
+    resourceId: string;
+    deviceId: string;
+    buyerUserId: string;
+    deviceSerial: string;
+}) {
+    return sendApiRequest<{ affected: number }>(
+        "/order/seller/device-binding/restore",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function unbindSellerDeviceBinding(body: {
+    resourceId: string;
+    deviceId: string;
+    buyerUserId: string;
+    deviceSerial: string;
+}) {
+    return sendApiRequest<{ affected: number }>(
+        "/order/seller/device-binding/unbind",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function listSellerDeviceBlacklist(
+    body: {
+        resourceId?: string;
+        scope?: DeviceBlacklistScope;
+        limit?: number;
+    } = {},
+) {
+    return sendApiRequest<SellerDeviceBlacklistItem[]>(
+        "/order/seller/device-blacklist/list",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function addSellerDeviceBlacklist(body: {
+    scope: DeviceBlacklistScope;
+    resourceId?: string;
+    deviceSerial: string;
+    reason?: string;
+    sourceBuyerUserId?: string;
+    sourceDeviceName?: string;
+    alsoRevokeBindings?: boolean;
+}) {
+    return sendApiRequest<{
+        scope: DeviceBlacklistScope;
+        resourceId: string;
+        deviceSerial: string;
+        revokedBindings: number;
+    }>("/order/seller/device-blacklist/add", "POST", undefined, body);
+}
+
+export function removeSellerDeviceBlacklist(body: {
+    scope: DeviceBlacklistScope;
+    resourceId?: string;
+    deviceSerial: string;
+}) {
+    return sendApiRequest<{ deleted: boolean }>(
+        "/order/seller/device-blacklist/remove",
         "POST",
         undefined,
         body,

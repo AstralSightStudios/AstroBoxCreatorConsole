@@ -1,4 +1,10 @@
-import type { SellerEntitlement } from "~/api/astrobox/order";
+import type {
+  CdkListItem,
+  DeviceBindingPolicy,
+  SellerDeviceBinding,
+  SellerEntitlement,
+  SellerPublicOrder,
+} from "~/api/astrobox/order";
 
 /** 吊销原因的长度上限，与服务端一致（超出会被截断）。 */
 export const MAX_REVOKE_REASON_LENGTH = 200;
@@ -106,4 +112,81 @@ export function filterEntitlementGroups(
 export function summarizeEntitlementGroups(groups: readonly EntitlementGroup[]) {
   const revoked = groups.filter((group) => group.revoked).length;
   return { total: groups.length, active: groups.length - revoked, revoked };
+}
+
+/** 计算某买家在某资源款式下持有的设备绑定总槽位数（与服务端口径一致）。 */
+export function computeGroupDeviceSlots(
+  group: Pick<EntitlementGroup, "sources">,
+  policy?: Pick<DeviceBindingPolicy, "maxDevicesPerPurchase">,
+): number {
+  const perPurchase = Math.max(1, Math.floor(policy?.maxDevicesPerPurchase ?? 1));
+  let total = 0;
+  for (const source of group.sources) {
+    if (isEntitlementRevoked(source)) continue;
+    if (typeof source.deviceSlots === "number" && source.deviceSlots > 0) {
+      total += Math.floor(source.deviceSlots);
+    } else {
+      const qty = Math.max(1, Math.floor(source.quantity ?? 1));
+      total += qty * perPurchase;
+    }
+  }
+  return total;
+}
+
+export function groupBindingsByBuyerDevice(
+  bindings: readonly SellerDeviceBinding[],
+): Map<string, SellerDeviceBinding[]> {
+  const map = new Map<string, SellerDeviceBinding[]>();
+  for (const item of bindings) {
+    const key = `${item.buyerUserId}\u0000${item.resourceId}\u0000${item.deviceId}`;
+    const list = map.get(key) ?? [];
+    list.push(item);
+    map.set(key, list);
+  }
+  return map;
+}
+
+export function filterPendingOrders(
+  orders: readonly SellerPublicOrder[],
+  statusFilter: "all" | "active" | "revoked",
+  keyword: string,
+  deviceLabel: (deviceId: string) => string = (deviceId) => deviceId,
+): SellerPublicOrder[] {
+  const needle = keyword.trim().toLowerCase();
+  return orders.filter((order) => {
+    const revoked = Boolean(order.revokedAt);
+    if (statusFilter === "active" && revoked) return false;
+    if (statusFilter === "revoked" && !revoked) return false;
+    if (!needle) return true;
+    return [
+      order.externalOrderId,
+      order.buyerPlatformUserId,
+      order.externalSkuId,
+      order.deviceId,
+      deviceLabel(order.deviceId),
+      order.revokeReason,
+    ].some((field) => (field || "").toLowerCase().includes(needle));
+  });
+}
+
+export function filterUnredeemedCdks(
+  cdks: readonly CdkListItem[],
+  statusFilter: "all" | "active" | "revoked",
+  keyword: string,
+  deviceLabel: (deviceId: string) => string = (deviceId) => deviceId,
+): CdkListItem[] {
+  const needle = keyword.trim().toLowerCase();
+  return cdks.filter((item) => {
+    if (item.status === "redeemed") return false;
+    if (statusFilter === "active" && item.status !== "available") return false;
+    if (statusFilter === "revoked" && item.status !== "revoked") return false;
+    if (!needle) return true;
+    return [
+      item.code,
+      item.batchId,
+      item.deviceId,
+      deviceLabel(item.deviceId),
+      item.revokeReason || "",
+    ].some((field) => field.toLowerCase().includes(needle));
+  });
 }

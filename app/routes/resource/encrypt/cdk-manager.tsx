@@ -9,11 +9,13 @@ import {
   TextField,
 } from "~/components/ScaleAwareThemes";
 import {
+  ArrowCounterClockwiseIcon,
   ArrowsClockwiseIcon,
   CheckIcon,
   CopyIcon,
   DownloadSimpleIcon,
   PlusIcon,
+  ProhibitIcon,
   TicketIcon,
   TrashIcon,
   WarningOctagonIcon,
@@ -25,6 +27,8 @@ import { Pager, usePagination } from "~/components/pager";
 import {
   createCdkBatch,
   listSellerCdks,
+  restoreSellerCdk,
+  revokeSellerCdk,
   type CdkStatus,
 } from "~/api/astrobox/order";
 import { loadOwnedCatalogResourcesForCurrentUser } from "~/logic/publish/resources";
@@ -51,11 +55,14 @@ function downloadTextFile(filename: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
-const CDK_STATUS_META: Record<CdkStatus, { label: string; color: "green" | "blue" }> =
-  {
-    available: { label: "未使用", color: "green" },
-    redeemed: { label: "已兑换", color: "blue" },
-  };
+const CDK_STATUS_META: Record<
+  CdkStatus,
+  { label: string; color: "green" | "blue" | "red" }
+> = {
+  available: { label: "未使用", color: "green" },
+  redeemed: { label: "已兑换", color: "blue" },
+  revoked: { label: "已作废", color: "red" },
+};
 
 /** CDK 管理：批量生成兑换码并查看使用状态。 */
 export function CdkManager() {
@@ -113,6 +120,7 @@ const {
     listSellerCdks({
       resourceId: resourceId || undefined,
       status: statusFilter === "all" ? undefined : statusFilter,
+      includeRevoked: true,
       limit: 500,
     }),
   enabled: Boolean(resourceId),
@@ -136,6 +144,26 @@ const generateMutation = useMutation({
   onError: (err) => {
     toast.error((err as Error)?.message || "生成失败");
   },
+});
+
+const revokeCdkMutation = useMutation({
+  mutationFn: (code: string) => revokeSellerCdk({ resourceId, code }),
+  onSuccess: () => {
+    toast.success("已作废该 CDK，用户将无法兑换");
+    void queryClient.invalidateQueries({ queryKey: ["sellerCdks", resourceId] });
+    void queryClient.invalidateQueries({ queryKey: ["sellerUnredeemedCdks", resourceId] });
+  },
+  onError: (err) => toast.error((err as Error)?.message || "作废失败"),
+});
+
+const restoreCdkMutation = useMutation({
+  mutationFn: (code: string) => restoreSellerCdk({ resourceId, code }),
+  onSuccess: () => {
+    toast.success("已恢复该 CDK 为未使用状态");
+    void queryClient.invalidateQueries({ queryKey: ["sellerCdks", resourceId] });
+    void queryClient.invalidateQueries({ queryKey: ["sellerUnredeemedCdks", resourceId] });
+  },
+  onError: (err) => toast.error((err as Error)?.message || "恢复失败"),
 });
 
 const handleGenerate = () => {
@@ -341,6 +369,7 @@ return (
                 <Select.Item value="all">全部状态</Select.Item>
                 <Select.Item value="available">未使用</Select.Item>
                 <Select.Item value="redeemed">已兑换</Select.Item>
+                <Select.Item value="revoked">已作废</Select.Item>
               </Select.Content>
             </Select.Root>
             <TextField.Root
@@ -454,13 +483,40 @@ return (
                         </span>
                       </Table.Cell>
                       <Table.Cell>
-                        <Button
-                          size="1"
-                          variant="ghost"
-                          onClick={() => void copyToClipboard(item.code)}
-                        >
-                          <CopyIcon size={14} />
-                        </Button>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            size="1"
+                            variant="ghost"
+                            onClick={() => void copyToClipboard(item.code)}
+                            title="复制 CDK"
+                          >
+                            <CopyIcon size={14} />
+                          </Button>
+                          {item.status === "available" && (
+                            <Button
+                              size="1"
+                              variant="ghost"
+                              color="red"
+                              disabled={revokeCdkMutation.isPending}
+                              onClick={() => revokeCdkMutation.mutate(item.code)}
+                              title="取消激活（作废该 CDK）"
+                            >
+                              <ProhibitIcon size={14} />
+                            </Button>
+                          )}
+                          {item.status === "revoked" && (
+                            <Button
+                              size="1"
+                              variant="ghost"
+                              color="green"
+                              disabled={restoreCdkMutation.isPending}
+                              onClick={() => restoreCdkMutation.mutate(item.code)}
+                              title="恢复为可用"
+                            >
+                              <ArrowCounterClockwiseIcon size={14} />
+                            </Button>
+                          )}
+                        </div>
                       </Table.Cell>
                     </Table.Row>
                   ))}
