@@ -192,6 +192,15 @@ import {
   writeNsfwReason,
 } from "~/logic/publish/nsfw";
 import {
+  UNLISTED_HIDDEN_TAG,
+  UNLISTED_SEARCHABLE_TAG,
+  readVisibilityFromExt,
+  readVisibilityFromTags,
+  setVisibilityTags,
+  writeVisibilityExt,
+  type ResourceVisibility,
+} from "~/logic/publish/visibility";
+import {
   DEFAULT_VERSION_RESET_OPTIONS,
   canOfferVersionReset,
   hasVersionResetSelection,
@@ -884,6 +893,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   }, [downloads]);
 
   const [extRaw, setExtRaw] = useState("{}");
+  const visibility: ResourceVisibility = useMemo(() => {
+    const fromTags = readVisibilityFromTags(tags);
+    return fromTags !== "public" ? fromTags : readVisibilityFromExt(extRaw);
+  }, [tags, extRaw]);
   // 已上架资源的 ID 默认锁定；创作者在「修改资源 ID」里确认过后果才放开。
   const [idChangeRequested, setIdChangeRequested] = useState(false);
   const [bundledResources, setBundledResources] = useState<
@@ -2353,12 +2366,28 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     setExtRaw((prev) => writeNsfwReason(prev, reason));
   };
 
+  const handleVisibilityChange = (mode: ResourceVisibility) => {
+    log.info("form/visibility", `推送流可见性: ${mode}`);
+    setTagsInput((prev) => setVisibilityTags(parseTagText(prev), mode).join(";"));
+    setExtRaw((prev) => writeVisibilityExt(prev, mode));
+  };
+
   const addTag = () => {
     const nextTag = tagInput.trim();
     if (!nextTag) return;
-    // 手动把系统标记当标签输入：等同于打开「敏感内容」开关
+    // 手动把系统标记当标签输入：等同于切换对应的开关
     if (nextTag === NSFW_TAG) {
       handleNsfwChange(true);
+      setTagInput("");
+      return;
+    }
+    if (nextTag === UNLISTED_SEARCHABLE_TAG) {
+      handleVisibilityChange("searchable");
+      setTagInput("");
+      return;
+    }
+    if (nextTag === UNLISTED_HIDDEN_TAG) {
+      handleVisibilityChange("hidden");
       setTagInput("");
       return;
     }
@@ -2369,8 +2398,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     log.info("form/tags", `添加标签: ${nextTag}`);
     setTagsInput((prev) => {
       const existing = parseTagText(prev);
-      // 系统标记始终留在最后，普通标签插在它前面
-      return setNsfwTag([...visibleTags(existing), nextTag], hasNsfwTag(existing)).join(";");
+      // 系统标记始终留在最后，普通标签插在它们前面
+      const withNsfw = setNsfwTag([...visibleTags(existing), nextTag], hasNsfwTag(existing));
+      return setVisibilityTags(withNsfw, readVisibilityFromTags(existing)).join(";");
     });
     setTagInput("");
   };
@@ -2383,7 +2413,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       const existing = parseTagText(prev);
       const next = visibleTags(existing);
       next.splice(index, 1);
-      return setNsfwTag(next, hasNsfwTag(existing)).join(";");
+      const withNsfw = setNsfwTag(next, hasNsfwTag(existing));
+      return setVisibilityTags(withNsfw, readVisibilityFromTags(existing)).join(";");
     });
   };
 
@@ -4013,6 +4044,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 nsfwReason={nsfwReason}
                 onNsfwChange={handleNsfwChange}
                 onNsfwReasonChange={handleNsfwReasonChange}
+                visibility={visibility}
+                onVisibilityChange={handleVisibilityChange}
                 paidType={effectivePaidType}
                 resourceType={resourceType}
                 idError={idError}

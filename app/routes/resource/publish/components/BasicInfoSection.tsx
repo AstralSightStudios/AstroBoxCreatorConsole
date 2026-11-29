@@ -36,6 +36,7 @@ import {
 import { textContainsLink } from "~/logic/publish/description-links";
 import type { ResourceType } from "~/logic/publish/resource-type";
 import { NSFW_REASON_MAX } from "~/logic/publish/nsfw";
+import type { ResourceVisibility } from "~/logic/publish/visibility";
 import type { IdMigrationNote } from "~/logic/publish/id-migration";
 
 function describeItemId(resourceType: ResourceType): FieldHelpItem {
@@ -170,6 +171,9 @@ interface BasicInfoSectionProps {
   nsfwReason: string;
   onNsfwChange: (enabled: boolean) => void;
   onNsfwReasonChange: (reason: string) => void;
+  /** 推送流与搜索可见性：public / searchable / hidden */
+  visibility?: ResourceVisibility;
+  onVisibilityChange?: (mode: ResourceVisibility) => void;
   onItemIdChange: (value: string) => void;
   /** ID 输入失焦时刷新一次目录占用数据，避免长时间停留导致缓存过期误报。 */
   onItemIdBlur?: () => void;
@@ -206,6 +210,8 @@ export function BasicInfoSection({
   nsfwReason,
   onNsfwChange,
   onNsfwReasonChange,
+  visibility = "public",
+  onVisibilityChange,
   onItemIdChange,
   onItemIdBlur,
   onItemNameChange,
@@ -539,6 +545,43 @@ export function BasicInfoSection({
           </div>
         )}
       </div>
+      {onVisibilityChange && (
+        <div
+          data-publish-field="visibility"
+          className="rounded-lg border border-white/10 bg-black/20 px-3 py-3"
+        >
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="text-sm font-medium text-white">推送流与搜索可见性</p>
+                <p className="text-xs text-white/60">
+                  控制该资源是否出现在首页推荐流、全部资源与搜索中。隐藏的资源依然可正常安装，可通过已购项目、作者主页或直链进入。
+                </p>
+              </div>
+              <SegmentedControl.Root
+                value={visibility}
+                onValueChange={(value) =>
+                  onVisibilityChange(value as ResourceVisibility)
+                }
+                size="1"
+                radius="large"
+                variant="surface"
+              >
+                <SegmentedControl.Item value="public">正常公开</SegmentedControl.Item>
+                <SegmentedControl.Item value="searchable">仅可搜索</SegmentedControl.Item>
+                <SegmentedControl.Item value="hidden">完全隐藏</SegmentedControl.Item>
+              </SegmentedControl.Root>
+            </div>
+            {visibility !== "public" && (
+              <p className="text-xs text-sky-200/85">
+                {visibility === "searchable"
+                  ? "已设为「仅可搜索」：不在首页推荐、全部资源列表与排行榜显示，但在搜索框输入关键词或资源 ID 可找到；审核员将看到此标记。"
+                  : "已设为「完全隐藏」：不在首页推荐、全部资源、排行榜与搜索中显示，仅可通过已购项目、作者主页或直链进入；审核员将看到此标记。"}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       <AlertDialog.Root open={idChangeConfirmOpen} onOpenChange={setIdChangeConfirmOpen}>
         <AlertDialog.Content className="max-w-[520px]">
           <AlertDialog.Title>修改已上架资源的 ID</AlertDialog.Title>

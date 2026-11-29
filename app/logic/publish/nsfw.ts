@@ -11,6 +11,8 @@
  * 它不是免死金牌——色情等越过内容准则 1.1 底线的内容，加了标记也不能上架。
  */
 
+import { isUnlistedTag } from "./visibility";
+
 export const NSFW_TAG = "<__NSFW__>";
 
 /** 原因按 Unicode 码点计的长度上限：要放进一个确认弹窗里。 */
@@ -23,14 +25,14 @@ export function hasNsfwTag(tags: readonly string[]): boolean {
   return tags.some(isMarker);
 }
 
-/** 去掉系统标记，剩下的是创作者写给用户看的标签。 */
+/** 去掉全部系统标记（NSFW 与推送流可见性标记），剩下的是创作者写给用户看的标签。 */
 export function visibleTags(tags: readonly string[]): string[] {
-  return tags.filter((tag) => !isMarker(tag));
+  return tags.filter((tag) => !isMarker(tag) && !isUnlistedTag(tag));
 }
 
-/** 打开或关闭标记。标记始终放在最后，不打乱创作者排好的标签顺序。 */
+/** 打开或关闭 NSFW 标记。保留普通标签与其他系统标记（如隐藏可见性标记）。 */
 export function setNsfwTag(tags: readonly string[], enabled: boolean): string[] {
-  const rest = visibleTags(tags);
+  const rest = tags.filter((tag) => !isMarker(tag));
   return enabled ? [...rest, NSFW_TAG] : rest;
 }
 

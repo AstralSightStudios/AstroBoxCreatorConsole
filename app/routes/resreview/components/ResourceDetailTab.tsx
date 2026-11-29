@@ -14,6 +14,7 @@ import {
 } from "../owner-pro";
 import { EyeSlash } from "@phosphor-icons/react";
 import { inspectNsfw, visibleTags } from "~/logic/publish/nsfw";
+import { formatVisibilityLabel, inspectVisibility } from "~/logic/publish/visibility";
 import { pickRatioAuthorName, usePaidRatioStatus } from "../utils/paid-ratio";
 import type { PrResourcePreview } from "../types";
 import { ResourceDownloadsSection } from "./ResourceDownloadsSection";
@@ -196,6 +197,10 @@ function ResourceDetailView({
   );
   const tagList = useMemo(() => visibleTags(allTags), [allTags]);
   const nsfw = useMemo(() => inspectNsfw(allTags, manifest?.ext), [allTags, manifest?.ext]);
+  const visibility = useMemo(
+    () => inspectVisibility(allTags, manifest?.ext),
+    [allTags, manifest?.ext],
+  );
 
   const links = useMemo(() => {
     const raw = manifest?.links;
@@ -343,6 +348,26 @@ function ResourceDetailView({
                 <span className="text-xs text-white/45">未设置标签</span>
               )}
             </div>
+
+            {/* 推送流与搜索可见性声明 */}
+            {(visibility.mode !== "public" || visibility.problems.length > 0) && (
+              <div className="flex flex-col gap-1 rounded-lg border border-sky-400/25 bg-sky-500/10 px-3 py-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-100">
+                  <EyeSlash size={14} weight="duotone" />
+                  推送流隐藏：{formatVisibilityLabel(visibility.mode)}
+                </span>
+                <span className="text-xs text-white/65">
+                  {visibility.mode === "hidden"
+                    ? "该资源不在首页推荐、全部资源与搜索中显示，仅可通过已购项目、作者个人主页或直链进入并安装。"
+                    : "该资源不在首页推荐、全部资源与排行榜中显示，但用户可通过搜索关键词或资源 ID 找到，也可从已购项目或作者主页进入。"}
+                </span>
+                {visibility.problems.length > 0 && (
+                  <span className="text-xs text-amber-200">
+                    配置异常：{visibility.problems.join("；")}
+                  </span>
+                )}
+              </div>
+            )}
 
             {/* 敏感内容声明：目录标签里的系统标记 + manifest 里的原因 */}
             {(nsfw.tagged || nsfw.reason) && (

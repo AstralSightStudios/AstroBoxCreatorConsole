@@ -118,6 +118,7 @@ import {
 } from "./utils/purchase-gate";
 import { inspectResPack } from "~/logic/publish/crpack-validate";
 import { inspectNsfw } from "~/logic/publish/nsfw";
+import { formatVisibilityLabel, inspectVisibility } from "~/logic/publish/visibility";
 import {
   findEnabledPaidSkus,
   findPaidTypeMismatch,
@@ -1503,13 +1504,11 @@ export async function runResourceRuleChecks(options: {
 
   // 敏感内容声明：目录标签里的系统标记与 manifest 里的原因必须成对；声明了也要人工确认
   // 内容没有越过准则 1.1 的底线（色情等内容加了标记同样不能上架）。
-  const nsfw = inspectNsfw(
-    toNonEmptyString(entry.tags)
-      .split(";")
-      .map((tag) => tag.trim())
-      .filter(Boolean),
-    manifest?.ext,
-  );
+  const parsedTags = toNonEmptyString(entry.tags)
+    .split(";")
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+  const nsfw = inspectNsfw(parsedTags, manifest?.ext);
   if (nsfw.problems.length > 0) {
     checks.push({
       title: "敏感内容（NSFW）声明完整",
@@ -1521,6 +1520,25 @@ export async function runResourceRuleChecks(options: {
       title: "敏感内容（NSFW）声明",
       status: "manual",
       detail: `创作者声明含敏感内容，原因：${nsfw.reason}。客户端会默认模糊封面并在进入详情页前提示。请确认原因与实际内容相符、内容未越过准则 1.1（色情、低俗等加了声明也不能上架），且名称与图标仍适合所有用户`,
+    });
+  }
+
+  // 推送流可见性声明：目录标记与 manifest.ext.unlisted 必须成对，审核员可见。
+  const visibility = inspectVisibility(parsedTags, manifest?.ext);
+  if (visibility.problems.length > 0) {
+    checks.push({
+      title: "推送流可见性声明有效",
+      status: "fail",
+      detail: visibility.problems.join("；"),
+    });
+  } else if (visibility.mode !== "public") {
+    checks.push({
+      title: `推送流隐藏：${formatVisibilityLabel(visibility.mode)}`,
+      status: "manual",
+      detail:
+        visibility.mode === "hidden"
+          ? "创作者将该资源设为「完全隐藏」：不会出现在首页、全部资源、排行榜与搜索中，仅可通过已购项目、作者主页或直链进入并安装。隐藏资源同样须符合社区内容与安全准则"
+          : "创作者将该资源设为「仅可搜索」：不会出现在首页、全部资源默认列表与排行榜中，但用户搜索关键词或资源 ID 可找到，也可通过已购项目或作者主页进入。隐藏资源同样须符合社区内容与安全准则",
     });
   }
 

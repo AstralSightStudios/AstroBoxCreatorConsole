@@ -1,4 +1,5 @@
 import { inspectNsfw, visibleTags } from "./nsfw";
+import { inspectVisibility } from "./visibility";
 import {
   BANNED_IMAGE_NOTICE,
   checkAnimatedPreview,
@@ -76,6 +77,7 @@ export type PublishFieldKey =
   | "creatorFeatures"
   | "forceUpdate"
   | "nsfw"
+  | "visibility"
   | "pluginInstall"
   | "canopusManager"
   | "links";
@@ -518,6 +520,10 @@ export function validatePublish(
   // 敏感内容的标记（目录标签）与原因（manifest）必须成对，缺一边客户端都处理不对。
   for (const problem of inspectNsfw(input.tags, input.ext).problems) {
     push("nsfw", problem);
+  }
+  // 推送流隐藏标记与 manifest.ext.unlisted 必须成对且不能互相冲突。
+  for (const problem of inspectVisibility(input.tags, input.ext).problems) {
+    push("visibility", problem);
   }
   // 插件接管下载/安装的声明写法有误时客户端会整体忽略它（用户点按钮走常规下载），
   // 作者以为已经接管了其实没有，不如在这里拦住。
