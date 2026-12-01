@@ -1,3 +1,4 @@
+import type { LocalizedMedia, ResourceI18n } from "~/logic/publish/resource-i18n";
 import type { ResourceType } from "~/logic/publish/resource-type";
 import type { UploadItem } from "~/routes/resource/publish/components/shared";
 import type {
@@ -23,6 +24,7 @@ export interface WizardFormSnapshot {
     trialDownloads: DownloadInput[];
     enableAstroBoxCreatorFeatures: boolean;
     extRaw: string;
+    resourceI18n?: ResourceI18n<LocalizedMedia>;
 }
 
 export interface WizardWallpaperResult {

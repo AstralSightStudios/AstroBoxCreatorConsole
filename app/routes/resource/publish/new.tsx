@@ -42,6 +42,7 @@ import {
   buildManifest,
   normalizeBundledResources,
   type ManifestBuildResult,
+  type ManifestExtObject,
 } from "~/logic/publish/manifest";
 import {
   upsertManifestAndAssets,
@@ -136,6 +137,8 @@ import {
 } from "~/logic/publish/resource-type";
 import { moveToSlot } from "~/logic/publish/update-log-draft";
 import { MediaSection } from "./components/MediaSection";
+import { ResourceI18nSection } from "./components/ResourceI18nSection";
+import { inspectResourceI18n, type LocalizedMedia, type ResourceI18n } from "~/logic/publish/resource-i18n";
 import { AuthorsSection } from "./components/AuthorsSection";
 import {
   unboundAuthorNotice,
@@ -278,9 +281,11 @@ import {
   loadRemoteMediaItem,
   restoreDownloadInput,
   restoreMediaItem,
+  restoreResourceI18n,
   restoreWallpaperAsset,
   serializeDownloadInputs,
   serializeMediaItem,
+  serializeResourceI18n,
   serializeWallpaperAsset,
 } from "~/logic/publish/draft-codec";
 import { fetchProxiedMediaUrl } from "~/logic/media-proxy";
@@ -893,6 +898,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   }, [downloads]);
 
   const [extRaw, setExtRaw] = useState("{}");
+  const [resourceI18n, setResourceI18n] = useState<ResourceI18n<LocalizedMedia>>();
   const visibility: ResourceVisibility = useMemo(() => {
     const fromTags = readVisibilityFromTags(tags);
     return fromTags !== "public" ? fromTags : readVisibilityFromExt(extRaw);
@@ -1131,6 +1137,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       setTrialDownloads(form.trialDownloads);
       setEnableAstroBoxCreatorFeatures(form.enableAstroBoxCreatorFeatures);
       setExtRaw(form.extRaw);
+      setResourceI18n(form.resourceI18n);
       if (!isEditMode) void clearAutoSavedDraft();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1725,6 +1732,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           })),
         );
         setExtRaw(JSON.stringify(extractCustomExt(ext), null, 2));
+        setResourceI18n(undefined);
         setRepoInfo({ ...repo });
         setRepoNameInput(repo.name);
 
@@ -1767,7 +1775,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     };
   }, [editContext, isEditMode]);
 
-  const { parsedExt, extError } = useMemo(() => {
+  const { parsedExt, extError } = useMemo<{ parsedExt: ManifestExtObject; extError: string }>(() => {
     try {
       const trimmed = extRaw.trim();
       if (!trimmed) {
@@ -1788,6 +1796,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       return { parsedExt: {}, extError: "ext 字段需要合法的 JSON 对象" };
     }
   }, [extRaw]);
+  const loadedI18n = useMemo(() => inspectResourceI18n(parsedExt.i18n), [parsedExt]);
 
   const wallpaperConfigUrl = useMemo(() => {
     if (!wallpaperPayload.configJson.trim()) return "";
@@ -1825,6 +1834,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         enableAstroBoxCreatorFeatures,
         bundledResources,
         ext: parsedExt,
+        resourceI18n,
         wallpaper: wallpaperPayload.configJson.trim()
           ? {
               configJson: wallpaperPayload.configJson,
@@ -1846,6 +1856,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       links,
       parsedExt,
       previews,
+      resourceI18n,
       resourceType,
       trialDownloads,
       wallpaperConfigUrl,
@@ -1878,6 +1889,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         links,
         enableAstroBoxCreatorFeatures,
         ext: parsedExt,
+        resourceI18n: manifestResult.resourceI18n,
         hasPaidPlatformMapping,
         allowFewerPreviews: communityRepoAccess.allowed,
       }),
@@ -1897,6 +1909,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       links,
       enableAstroBoxCreatorFeatures,
       parsedExt,
+      manifestResult.resourceI18n,
       hasPaidPlatformMapping,
       communityRepoAccess.allowed,
     ],
@@ -2450,6 +2463,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         trialDownloads,
         enableAstroBoxCreatorFeatures,
         extRaw,
+        resourceI18n,
       },
       wallpaperPayload,
     };
@@ -2478,6 +2492,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     navigate,
     paidType,
     previews,
+    resourceI18n,
     resourceType,
     tagsInput,
     trialDownloads,
@@ -2910,6 +2925,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       ).item?.id?.trim();
       if (uploadedId !== itemId.trim()) {
         throw new Error("资源 ID 已变更，请重新上传仓库文件后再提交 PR。");
+      }
+
+      if (JSON.stringify(lastManifest?.resourceI18n) !== JSON.stringify(manifestResult.resourceI18n)) {
+        throw new Error("资源多语言已变更，请重新上传仓库文件后再提交 PR。");
       }
 
       // 用 parseTagText 而非只按分号切分：与界面上展示的标签保持一致，
@@ -3382,6 +3401,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       serializedCover,
       serializedDownloads,
       serializedTrialDownloads,
+      serializedI18n,
     ] = await Promise.all([
       Promise.all(previews.map(serializeMediaItem)).then((items) =>
         items.filter((item): item is DraftMediaItem => item !== null),
@@ -3390,6 +3410,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       serializeMediaItem(cover),
       serializeDownloadInputs(downloads),
       serializeDownloadInputs(trialDownloads),
+      serializeResourceI18n(resourceI18n),
     ]);
     const draftWallpaperInitial = resolveWallpaperEditorInitial(
       wallpaperPayload,
@@ -3421,13 +3442,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       bundledResources,
       enableAstroBoxCreatorFeatures,
       extRaw,
+      resourceI18n: serializedI18n,
       wallpaperConfigJson: draftWallpaperConfigJson,
       wallpaperAssets: await Promise.all(
         draftWallpaperAssets.map(serializeWallpaperAsset),
       ),
       wallpaperBaseUrl: draftWallpaperInitial?.baseUrl ?? "",
     };
-  }, [itemId, itemName, description, resourceType, tagsInput, paidType, authors, links, downloads, trialDownloads, bundledResources, enableAstroBoxCreatorFeatures, extRaw, previews, icon, cover, wallpaperInitial, wallpaperPayload]);
+  }, [itemId, itemName, description, resourceType, tagsInput, paidType, authors, links, downloads, trialDownloads, bundledResources, enableAstroBoxCreatorFeatures, extRaw, previews, icon, cover, resourceI18n, wallpaperInitial, wallpaperPayload]);
 
   /**
    * 包体导入：校验结构，并把包内 ID 改写成资源 ID。
@@ -3605,6 +3627,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     );
     setEnableAstroBoxCreatorFeatures(data.enableAstroBoxCreatorFeatures);
     setExtRaw(data.extRaw);
+    setResourceI18n(restoreResourceI18n(data.resourceI18n));
     const restoredWallpaperPayload = {
       configJson: data.wallpaperConfigJson ?? "",
       assets: (data.wallpaperAssets ?? []).map(restoreWallpaperAsset),
@@ -4107,6 +4130,15 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 }}
                 onGenerateId={handleGenerateId}
               />
+              <ResourceI18nSection
+                value={resourceI18n ?? loadedI18n.translations}
+                issues={resourceI18n === undefined ? loadedI18n.issues : undefined}
+                onChange={(next) => {
+                  setResourceI18n(next);
+                  invalidateUploadedAssets("资源多语言已变更");
+                }}
+              />
+
               <MediaSection
                 previews={previews}
                 previewUploading={previewUploading}

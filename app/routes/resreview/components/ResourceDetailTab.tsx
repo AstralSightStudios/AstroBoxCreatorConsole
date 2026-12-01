@@ -19,6 +19,7 @@ import { pickRatioAuthorName, usePaidRatioStatus } from "../utils/paid-ratio";
 import type { PrResourcePreview } from "../types";
 import { ResourceDownloadsSection } from "./ResourceDownloadsSection";
 import { ResourceImagesSection } from "./ResourceImagesSection";
+import { ResourceI18nReview } from "./ResourceI18nReview";
 import { BundledResourcesSection } from "./BundledResourcesSection";
 
 // --- Helpers ---
@@ -501,6 +502,8 @@ function ResourceDetailView({
 
         <ResourceDownloadsSection resource={resource} />
       </div>
+
+      <ResourceI18nReview resource={resource} imagesEnabled={imagesEnabled} />
 
       <ResourceImagesSection
         resource={resource}

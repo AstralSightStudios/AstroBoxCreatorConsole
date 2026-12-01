@@ -1042,6 +1042,20 @@ export async function getBranchHead(
     }
 }
 
+/** List regular files at the exact tree used as the base for an upload. */
+export async function getGitTreeFiles(repo: RepoInfo, treeSha: string, token: string) {
+    const data = await githubFetch<{
+        tree: Array<{ path: string; type: string; mode: string }>;
+        truncated?: boolean;
+    }>(`https://api.github.com/repos/${repo.owner}/${repo.name}/git/trees/${treeSha}?recursive=1`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    return {
+        paths: new Set(data.tree.filter(({ type, mode }) => type === "blob" && /^100/.test(mode)).map(({ path }) => path)),
+        truncated: Boolean(data.truncated),
+    };
+}
+
 /**
  * Create a new Git tree from a base tree and a list of blob entries.
  */

@@ -415,7 +415,7 @@ export function rowsWithoutCanopusMeta(
   resourceType: ResourceType,
 ): DownloadInput[] {
   if (resourceType !== "canopus") return [];
-  return rows.filter((row) => row.file !== null && !row.canopus);
+  return rows.filter((row) => rowUploadsPackage(row) && !row.canopus);
 }
 
 /**

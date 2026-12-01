@@ -1,3 +1,4 @@
+import { inspectResourceI18n, localizedImagePaths } from "~/logic/publish/resource-i18n";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   approvePullRequest,
@@ -317,6 +318,7 @@ export function getManifestReferencedFiles(manifest?: ManifestV2): string[] {
   for (const p of manifest.item.preview ?? []) {
     addPath(p);
   }
+  localizedImagePaths(inspectResourceI18n(manifest.ext?.i18n).translations).forEach(addPath);
   for (const info of Object.values(manifest.downloads ?? {})) {
     addPath((info as { file_name?: string })?.file_name);
   }

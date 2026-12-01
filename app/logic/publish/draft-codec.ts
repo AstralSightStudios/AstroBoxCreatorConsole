@@ -17,6 +17,7 @@ import type {
 } from "./publish-drafts";
 import type { WallpaperAssetFile } from "~/logic/wallpaper/types";
 import { fetchProxiedMediaBlob } from "~/logic/media-proxy";
+import { mapResourceTranslation, type LocalizedMedia, type ResourceI18n } from "./resource-i18n";
 
 async function fileToDataUrl(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -105,6 +106,40 @@ export function restoreMediaItem(item: DraftMediaItem | null): UploadItem | null
     height: item.height,
     imageMeta: item.imageMeta,
   };
+}
+
+export async function serializeResourceI18n(
+  value?: ResourceI18n<LocalizedMedia>,
+): Promise<ResourceI18n<string | DraftMediaItem> | undefined> {
+  if (value === undefined) return undefined;
+  const serialize = async (media: LocalizedMedia) =>
+    typeof media === "string" ? media : (await serializeMediaItem(media))!;
+  return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([locale, translation]) => {
+    const { icon, cover, preview, ...text } = mapResourceTranslation(translation, serialize);
+    const [savedIcon, savedCover, savedPreview] = await Promise.all([
+      icon,
+      cover,
+      preview === undefined ? undefined : Promise.all(preview),
+    ]);
+    return [locale, {
+      ...text,
+      ...(savedIcon !== undefined && { icon: savedIcon }),
+      ...(savedCover !== undefined && { cover: savedCover }),
+      ...(savedPreview !== undefined && { preview: savedPreview }),
+    }] as const;
+  })));
+}
+
+export function restoreResourceI18n(
+  value?: ResourceI18n<string | DraftMediaItem>,
+): ResourceI18n<LocalizedMedia> | undefined {
+  if (value === undefined) return undefined;
+  return Object.fromEntries(Object.entries(value).map(([locale, translation]) => [
+    locale,
+    mapResourceTranslation(translation, (media) => typeof media === "string"
+      ? media
+      : { ...restoreMediaItem(media)!, id: media.id }),
+  ]));
 }
 
 export async function serializeDownloadInputs(

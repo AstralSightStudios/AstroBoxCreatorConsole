@@ -9,6 +9,7 @@ import {
   createTree,
   createUserRepo,
   getBranchHead,
+  getGitTreeFiles,
   isGithubStatus,
   updateRef,
   uploadFileToRepo,
@@ -40,6 +41,7 @@ import {
   validateCrpack,
 } from "./crpack-validate";
 import { readPackageVersion } from "./package-version";
+import { inspectResourceI18n, localizedImagePaths } from "./resource-i18n";
 import { toast } from "sonner";
 
 interface UploadManifestRequest {
@@ -50,6 +52,12 @@ interface UploadManifestRequest {
   token: string;
   repoNameOverride?: string;
   onProgress?: (message: string) => void;
+}
+
+function manifestLocalizedPaths(ext: { i18n?: unknown } | undefined): string[] {
+  const { translations, issues } = inspectResourceI18n(ext?.i18n);
+  if (issues.length) throw new Error(issues.join("\n"));
+  return localizedImagePaths(translations);
 }
 
 interface PreparedAsset {
@@ -308,6 +316,7 @@ async function batchUpload(
   allAssets: PreparedAsset[],
   message: string,
   token: string,
+  localizedPaths: string[],
   onProgress?: (msg: string) => void,
 ): Promise<string> {
   const validAssets = allAssets.filter(Boolean) as PreparedAsset[];
@@ -330,6 +339,20 @@ async function batchUpload(
     isEmptyRepo = true;
     parentCommitSha = "";
     baseTreeSha = "";
+  }
+
+  // Localized images must be uploaded in this batch or already present in its base tree.
+  if (localizedPaths.length > 0) {
+    const uploadingPaths = new Set(validAssets.map(({ path }) => path));
+    const existingPaths = localizedPaths.filter((path) => !uploadingPaths.has(path));
+    if (existingPaths.length > 0) {
+      const tree = isEmptyRepo ? undefined : await getGitTreeFiles(repo, baseTreeSha, token);
+      const missing = existingPaths.filter((path) => !tree?.paths.has(path));
+      if (missing.length > 0) {
+        const prefix = tree?.truncated ? "仓库文件树不完整，无法确认多语言图片" : "仓库中缺少多语言图片";
+        throw new Error(`${prefix}：${missing.join("、")}`);
+      }
+    }
   }
 
   // 2. Handle empty repo: use Contents API for the first file to initialize the repo,
@@ -465,6 +488,11 @@ export async function uploadManifestAndAssets({
   repoNameOverride,
   onProgress,
 }: UploadManifestRequest): Promise<RepoInfo & { commitSha: string }> {
+  const parsedManifest = JSON.parse(manifest.manifestJson) as {
+    item?: { id?: string; restype?: string };
+    ext?: { i18n?: unknown };
+  };
+  const localizedPaths = manifestLocalizedPaths(parsedManifest.ext);
   const repoName =
     repoNameOverride || buildRepoName(itemId || itemName || "resource");
 
@@ -488,11 +516,6 @@ export async function uploadManifestAndAssets({
     htmlUrl: repo.htmlUrl,
   });
   await ensureMainResourceBranch(normalizedRepo, token);
-
-  // Parse manifest early to get resource type for topics
-  const parsedManifest = JSON.parse(manifest.manifestJson) as {
-    item?: { id?: string; restype?: string };
-  };
 
   // Set repository topics based on resource type
   const resourceTopics = getRepoTopicsForResourceType(parsedManifest.item?.restype);
@@ -546,6 +569,7 @@ export async function uploadManifestAndAssets({
 
   allAssets.push(
     ...(await prepareFileAssets(manifest.previewAssets, takenPaths)),
+    ...(await prepareFileAssets(manifest.localizedAssets ?? [], takenPaths)),
   );
 
   if (manifest.iconAsset) {
@@ -579,6 +603,7 @@ export async function uploadManifestAndAssets({
     allAssets,
     `publish: ${itemName || itemId || "resource"}`,
     token,
+    localizedPaths,
     onProgress,
   );
 
@@ -629,7 +654,9 @@ export async function upsertManifestAndAssets({
 }): Promise<RepoInfo & { commitSha: string }> {
   const parsedManifest = JSON.parse(manifest.manifestJson) as {
     item?: { id?: string; name?: string; restype?: string };
+    ext?: { i18n?: unknown };
   };
+  const localizedPaths = manifestLocalizedPaths(parsedManifest.ext);
   const itemId = parsedManifest.item?.id?.trim() || "";
   const itemName = parsedManifest.item?.name?.trim() || "";
   if (!itemId) {
@@ -693,6 +720,10 @@ export async function upsertManifestAndAssets({
     if (prepared) allAssets.push(prepared);
   }
 
+  allAssets.push(
+    ...(await prepareFileAssets(manifest.localizedAssets ?? [], new Set(allAssets.map(({ path }) => path)))),
+  );
+
   if (manifest.iconAsset && !manifest.iconAsset.skipUpload) {
     const prepared = await prepareFileAsset(manifest.iconAsset);
     if (prepared) allAssets.push(prepared);
@@ -731,6 +762,7 @@ export async function upsertManifestAndAssets({
     allAssets,
     `update: ${itemName || itemId || "resource"}`,
     token,
+    localizedPaths,
     onProgress,
   );
 

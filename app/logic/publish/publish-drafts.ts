@@ -1,5 +1,6 @@
 import type { AuthorInput, BundledResourceInput, DownloadInput, LinkInput } from "~/routes/resource/publish/components/types";
 import type { ImageMeta } from "./image-meta";
+import type { ResourceI18n } from "./resource-i18n";
 import type { ResourceType } from "./resource-type";
 
 const DB_NAME = "abcc-publish-drafts";
@@ -74,6 +75,7 @@ export interface PublishDraftFormData {
   bundledResources?: BundledResourceInput[];
   enableAstroBoxCreatorFeatures: boolean;
   extRaw: string;
+  resourceI18n?: ResourceI18n<string | DraftMediaItem>;
   wallpaperConfigJson: string;
   wallpaperAssets: DraftWallpaperAsset[];
   wallpaperBaseUrl?: string;

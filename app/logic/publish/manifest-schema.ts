@@ -1,3 +1,4 @@
+import { inspectResourceI18n } from "./resource-i18n";
 /**
  * AstroBox-NG `manifest_v2.json` 的严格结构检查。
  *
@@ -263,6 +264,8 @@ export function inspectManifestStructure(manifest: unknown): ManifestSchemaIssue
 
   if (!has(manifest, "ext")) {
     issues.push(error("ext", "缺少顶层字段，AstroBox 会整份解析失败"));
+  } else if (isRecord(manifest.ext)) {
+    issues.push(...inspectResourceI18n(manifest.ext.i18n).issues.map((detail) => error("ext.i18n", detail)));
   }
 
   return issues;

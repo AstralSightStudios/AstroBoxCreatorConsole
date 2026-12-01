@@ -2,6 +2,8 @@ import { PUBLISH_CONFIG } from "~/config/publish";
 import type { ManifestCanopusMeta } from "./canopus-package";
 import type { ResourceType } from "./resource-type";
 import { canOmitDownloadPackage } from "./plugin-install";
+import { mapResourceTranslation, type LocalizedMedia, type ResourceI18n } from "./resource-i18n";
+import { extensionForFormat } from "./image-meta";
 
 export type { ManifestCanopusMeta };
 
@@ -73,6 +75,7 @@ export interface BundledResourceEntry
 }
 
 export interface ManifestExtObject extends Record<string, unknown> {
+    i18n?: ResourceI18n;
     enableAstroBoxCreatorFeatures?: boolean;
     trialDownloads?: Record<string, ManifestDownloadInfo>;
     bundledResources?: {
@@ -164,6 +167,7 @@ export interface ManifestBuildInput {
     trialDownloads: DownloadUploadInput[];
     bundledResources?: BundledResourceEntry[];
     ext: ManifestExtObject;
+    resourceI18n?: ResourceI18n<LocalizedMedia>;
     enableAstroBoxCreatorFeatures: boolean;
     wallpaper?: ManifestWallpaperInput;
 }
@@ -186,6 +190,8 @@ export interface DownloadAssetDescriptor extends AssetDescriptor {
 export interface ManifestBuildResult {
     manifestJson: string;
     previewAssets: AssetDescriptor[];
+    localizedAssets?: AssetDescriptor[];
+    resourceI18n?: ResourceI18n;
     iconAsset?: AssetDescriptor;
     coverAsset?: AssetDescriptor;
     downloadAssets: DownloadAssetDescriptor[];
@@ -446,6 +452,23 @@ export function buildManifest(input: ManifestBuildInput): ManifestBuildResult {
     }
     const trialDownloadsObject = buildDownloadsObject(trialDownloadAssets);
     const ext: ManifestExtObject = { ...input.ext };
+    const localizedAssets: AssetDescriptor[] = [];
+    if (input.resourceI18n !== undefined) {
+        delete ext.i18n;
+        const entries = Object.entries(input.resourceI18n);
+        if (entries.length > 0) {
+            ext.i18n = Object.fromEntries(entries.map(([locale, translation]) => [
+                locale,
+                mapResourceTranslation(translation, (media) => {
+                    if (typeof media === "string") return media;
+                    const extension = media.imageMeta ? extensionForFormat(media.imageMeta.format) : null;
+                    const path = `${mediaDir}/i18n/${media.id}.${extension ?? "img"}`;
+                    localizedAssets.push({ path, file: media.file });
+                    return path;
+                }),
+            ]));
+        }
+    }
 
     if (input.enableAstroBoxCreatorFeatures) {
         ext.enableAstroBoxCreatorFeatures = true;
@@ -547,6 +570,8 @@ export function buildManifest(input: ManifestBuildInput): ManifestBuildResult {
     return {
         manifestJson: JSON.stringify(manifest, null, 2),
         previewAssets,
+        localizedAssets,
+        resourceI18n: ext.i18n,
         iconAsset,
         coverAsset,
         downloadAssets,

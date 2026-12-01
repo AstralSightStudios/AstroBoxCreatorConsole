@@ -21,6 +21,7 @@ import {
 } from "./resource-type";
 import { validateCanopusIdFormat } from "./canopus-id";
 import { inspectForceUpdate } from "./force-update";
+import { inspectResourceI18n } from "./resource-i18n";
 import { canOmitDownloadPackage, inspectPluginInstall } from "./plugin-install";
 import { CANOPUS_MODULE_RESTYPE, inspectCanopusManager } from "./canopus-manager";
 import { validateResPackIdFormat } from "./res-pack-id";
@@ -79,6 +80,7 @@ export type PublishFieldKey =
   | "nsfw"
   | "visibility"
   | "pluginInstall"
+  | "i18n"
   | "canopusManager"
   | "links";
 
@@ -114,6 +116,7 @@ export interface PublishValidationInput {
   enableAstroBoxCreatorFeatures: boolean;
   /** 表单里解析好的自定义 ext 对象；用于校验 `forceUpdate` 等不在其它表单状态里的键。 */
   ext?: unknown;
+  resourceI18n?: unknown;
   /**
    * 下载配置里是否已有付费平台映射（爱发电 / CDK）。
    *
@@ -537,6 +540,7 @@ export function validatePublish(
       push("canopusManager", `Canopus 管理器版本要求有误：${problem}。`);
     }
   }
+  for (const problem of inspectResourceI18n(input.resourceI18n).issues) push("i18n", problem);
   issues.push(...validateUrlUnsafeFilenames(input));
   const linkErrors = input.links.map(validateLink);
   const linkErrorText = linkErrors.filter(Boolean).join("；");

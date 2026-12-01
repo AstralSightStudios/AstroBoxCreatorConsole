@@ -1,3 +1,4 @@
+import { inspectResourceI18n, localizedImagePaths } from "~/logic/publish/resource-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { PUBLISH_CONFIG } from "~/config/publish";
 import {
@@ -2043,6 +2044,19 @@ export async function runResourceRuleChecks(options: {
         ? "下载文件均存在"
         : `缺失文件：${missingFiles.join(", ")}`,
   });
+
+  const translatedPaths = localizedImagePaths(inspectResourceI18n(manifest?.ext?.i18n).translations);
+  if (translatedPaths.length) {
+    const missing = translatedPaths.filter((path) => !sizeMap.has(path));
+    const cannotVerify = !repoExists || (missing.length > 0 && repoTruncated);
+    checks.push({
+      title: "多语言图片文件存在性",
+      status: cannotVerify ? "manual" : missing.length ? "fail" : "pass",
+      detail: cannotVerify
+        ? "未能读取完整文件树"
+        : missing.length ? `缺失文件：${missing.join("、")}` : `${translatedPaths.length} 个多语言图片文件均存在`,
+    });
+  }
 
   // --- check: versionCode 随包体更新（warn，非强制） ---
   // 逐设备的结论不塞进 detail：设备一多 detail 会长到没法看，只给「几个包体有问题
