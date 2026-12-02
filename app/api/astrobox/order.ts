@@ -811,6 +811,17 @@ export interface DecryptLimits {
     distinctIps: DecryptPeriodLimits;
 }
 
+export type ExternalBuyUrlParamSource =
+    | "astroboxUserId"
+    | "deviceSerial"
+    | "deviceModel"
+    | "resourceId";
+
+export interface ExternalBuyUrlParam {
+    source: ExternalBuyUrlParamSource;
+    paramName: string;
+}
+
 export interface ExternalAuthorizationConfig {
     id: string;
     resourceId: string;
@@ -819,6 +830,7 @@ export interface ExternalAuthorizationConfig {
     displayName: string;
     authorizationUrl: string;
     buyUrl: string;
+    buyUrlParams?: ExternalBuyUrlParam[];
     issuer: string;
     kid: string;
     publicKey: string;
@@ -845,6 +857,7 @@ export interface UpsertExternalAuthorizationBody {
     displayName?: string;
     authorizationUrl: string;
     buyUrl?: string;
+    buyUrlParams?: ExternalBuyUrlParam[];
     issuer: string;
     publicKey: string;
     decryptLimits?: DecryptLimits;
@@ -854,9 +867,19 @@ export interface UpsertExternalAuthorizationBody {
     commitSha?: string;
 }
 
+export interface ExternalAuthorizationRepoProof {
+    repoOwner: string;
+    repoName: string;
+    commitSha: string;
+}
+
 // 服务端对未上架资源缺少 repo 证明时返回的原因，用于识别「需要发布时再登记」
 export const EXTERNAL_AUTHORIZATION_PROOF_REQUIRED =
     "repo ownership proof required for unlisted resource";
+
+// 服务端对已上架资源新增了尚未合入目录的设备时返回的原因
+export const EXTERNAL_AUTHORIZATION_DEVICE_NOT_DECLARED =
+    "deviceId not declared in manifest downloads";
 
 export function listExternalAuthorizations(body: { resourceId?: string } = {}) {
     return sendApiRequest<{

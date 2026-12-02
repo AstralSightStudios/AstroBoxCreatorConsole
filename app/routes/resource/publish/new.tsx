@@ -4181,6 +4181,19 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 deviceError={deviceError}
                 isVip={isVip}
                 resourceId={itemId}
+                externalAuthRepoProof={
+                  editContext &&
+                  editContext.catalog.entry.id.trim() === itemId.trim() &&
+                  editContext.catalog.entry.repo_owner?.trim() &&
+                  editContext.catalog.entry.repo_name?.trim() &&
+                  editContext.catalog.entry.repo_commit_hash?.trim()
+                    ? {
+                        repoOwner: editContext.catalog.entry.repo_owner.trim(),
+                        repoName: editContext.catalog.entry.repo_name.trim(),
+                        commitSha: editContext.catalog.entry.repo_commit_hash.trim(),
+                      }
+                    : undefined
+                }
                 requireVersionIncrement={requireVersionIncrement}
                 loadExistingPackage={loadExistingPackage}
                 allDeviceOptions={allSortedDeviceOptions}

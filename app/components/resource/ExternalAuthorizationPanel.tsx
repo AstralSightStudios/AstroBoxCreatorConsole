@@ -12,17 +12,22 @@ import {
   Badge,
   Button,
   Callout,
+  Checkbox,
   Spinner,
   Switch,
   TextArea,
   TextField,
 } from "~/components/ScaleAwareThemes";
 import {
+  EXTERNAL_AUTHORIZATION_DEVICE_NOT_DECLARED,
   EXTERNAL_AUTHORIZATION_PROOF_REQUIRED,
   disableExternalAuthorization,
   listExternalAuthorizations,
   upsertExternalAuthorization,
   type ExternalAuthorizationConfig,
+  type ExternalAuthorizationRepoProof,
+  type ExternalBuyUrlParam,
+  type ExternalBuyUrlParamSource,
 } from "~/api/astrobox/order";
 import {
   clearExternalAuthorizationDraft,
@@ -34,12 +39,93 @@ import {
 interface ExternalAuthorizationPanelProps {
   resourceId: string;
   deviceId: string;
+  /** 编辑待审核 PR 或已有远端提交时透传，用于向服务端证明未合入/已下架资源的仓库所有权。 */
+  repoProof?: ExternalAuthorizationRepoProof;
+  /** 发布/更新流程中为 true：若设备尚未合入目录，自动暂存草稿待发布推送新 commit 后自动登记。 */
+  allowDraftFallback?: boolean;
+}
+
+interface BuyUrlParamOptionMeta {
+  source: ExternalBuyUrlParamSource;
+  label: string;
+  description: string;
+  defaultParamName: string;
+}
+
+const BUY_URL_PARAM_OPTIONS: BuyUrlParamOptionMeta[] = [
+  {
+    source: "astroboxUserId",
+    label: "AstroBox 账号 ID",
+    description: "当前登录用户的 AstroBox 用户 ID（与挑战中的 sub 一致）",
+    defaultParamName: "astrobox_user_id",
+  },
+  {
+    source: "deviceSerial",
+    label: "当前目标设备序列号",
+    description: "已连接目标设备的硬件序列号（未连接或无法读取时跳过）",
+    defaultParamName: "device_serial",
+  },
+  {
+    source: "deviceModel",
+    label: "当前目标设备型号",
+    description: "当前要购买/安装的目标设备型号标识",
+    defaultParamName: "device_model",
+  },
+  {
+    source: "resourceId",
+    label: "当前资源 ID",
+    description: "当前资源的 AstroBox 资源 ID",
+    defaultParamName: "resource_id",
+  },
+];
+
+const BUY_URL_PARAM_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
+
+type BuyUrlParamDraftMap = Record<
+  ExternalBuyUrlParamSource,
+  { enabled: boolean; paramName: string }
+>;
+
+function createEmptyBuyUrlParamMap(): BuyUrlParamDraftMap {
+  return {
+    astroboxUserId: { enabled: false, paramName: "astrobox_user_id" },
+    deviceSerial: { enabled: false, paramName: "device_serial" },
+    deviceModel: { enabled: false, paramName: "device_model" },
+    resourceId: { enabled: false, paramName: "resource_id" },
+  };
+}
+
+function buyUrlParamMapFromList(list?: ExternalBuyUrlParam[]): BuyUrlParamDraftMap {
+  const map = createEmptyBuyUrlParamMap();
+  for (const item of list ?? []) {
+    if (map[item.source]) {
+      map[item.source] = {
+        enabled: true,
+        paramName: item.paramName || map[item.source].paramName,
+      };
+    }
+  }
+  return map;
+}
+
+function buyUrlParamListFromMap(map: BuyUrlParamDraftMap): ExternalBuyUrlParam[] {
+  const result: ExternalBuyUrlParam[] = [];
+  for (const option of BUY_URL_PARAM_OPTIONS) {
+    const entry = map[option.source];
+    if (!entry?.enabled) continue;
+    result.push({
+      source: option.source,
+      paramName: entry.paramName.trim(),
+    });
+  }
+  return result;
 }
 
 interface FormState {
   displayName: string;
   authorizationUrl: string;
   buyUrl: string;
+  buyUrlParams: BuyUrlParamDraftMap;
   issuer: string;
   publicKey: string;
   enabled: boolean;
@@ -49,6 +135,7 @@ const EMPTY_FORM: FormState = {
   displayName: "",
   authorizationUrl: "",
   buyUrl: "",
+  buyUrlParams: createEmptyBuyUrlParamMap(),
   issuer: "",
   publicKey: "",
   enabled: true,
@@ -59,6 +146,7 @@ function formFromConfig(config: ExternalAuthorizationConfig): FormState {
     displayName: config.displayName,
     authorizationUrl: config.authorizationUrl,
     buyUrl: config.buyUrl,
+    buyUrlParams: buyUrlParamMapFromList(config.buyUrlParams),
     issuer: config.issuer,
     publicKey: config.publicKey.trim(),
     enabled: config.enabled,
@@ -91,6 +179,8 @@ export const externalAuthorizationQueryKey = (resourceId: string) => [
 export function ExternalAuthorizationPanel({
   resourceId,
   deviceId,
+  repoProof,
+  allowDraftFallback = false,
 }: ExternalAuthorizationPanelProps) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -117,6 +207,7 @@ export function ExternalAuthorizationPanel({
         displayName: draft.displayName ?? "",
         authorizationUrl: draft.authorizationUrl,
         buyUrl: draft.buyUrl ?? "",
+        buyUrlParams: buyUrlParamMapFromList(draft.buyUrlParams),
         issuer: draft.issuer,
         publicKey: draft.publicKey,
         enabled: draft.enabled ?? true,
@@ -128,6 +219,11 @@ export function ExternalAuthorizationPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config?.id, config?.revision, resourceId, deviceId, draft]);
 
+  const serializedBuyUrlParams = useMemo(
+    () => buyUrlParamListFromMap(form.buyUrlParams),
+    [form.buyUrlParams],
+  );
+
   const saveMutation = useMutation({
     mutationFn: () =>
       upsertExternalAuthorization({
@@ -137,8 +233,16 @@ export function ExternalAuthorizationPanel({
         displayName: form.displayName.trim(),
         authorizationUrl: form.authorizationUrl.trim(),
         buyUrl: form.buyUrl.trim(),
+        buyUrlParams: serializedBuyUrlParams,
         issuer: form.issuer.trim(),
         publicKey: form.publicKey.trim(),
+        ...(repoProof?.repoOwner && repoProof.repoName && repoProof.commitSha
+          ? {
+              repoOwner: repoProof.repoOwner,
+              repoName: repoProof.repoName,
+              commitSha: repoProof.commitSha,
+            }
+          : {}),
       }),
     onSuccess: () => {
       clearExternalAuthorizationDraft(resourceId, deviceId);
@@ -149,7 +253,10 @@ export function ExternalAuthorizationPanel({
     },
     onError: (err) => {
       const message = (err as Error)?.message || "保存失败";
-      if (message === EXTERNAL_AUTHORIZATION_PROOF_REQUIRED) {
+      const shouldStageDraft =
+        message === EXTERNAL_AUTHORIZATION_PROOF_REQUIRED ||
+        (allowDraftFallback && message === EXTERNAL_AUTHORIZATION_DEVICE_NOT_DECLARED);
+      if (shouldStageDraft) {
         setExternalAuthorizationDraft({
           resourceId,
           deviceId,
@@ -157,10 +264,15 @@ export function ExternalAuthorizationPanel({
           displayName: form.displayName.trim(),
           authorizationUrl: form.authorizationUrl.trim(),
           buyUrl: form.buyUrl.trim(),
+          buyUrlParams: serializedBuyUrlParams,
           issuer: form.issuer.trim(),
           publicKey: form.publicKey.trim(),
         });
-        toast.info("资源尚未上架，配置将在发布提交加密密钥后自动登记");
+        toast.info(
+          message === EXTERNAL_AUTHORIZATION_DEVICE_NOT_DECLARED
+            ? "该设备尚未合入目录，配置将在本次发布提交后自动登记"
+            : "资源尚未上架，配置将在发布提交加密密钥后自动登记",
+        );
         return;
       }
       toast.error(`保存失败：${message}`);
@@ -184,11 +296,37 @@ export function ExternalAuthorizationPanel({
     if (!form.issuer.trim()) return "请填写签发者（issuer）";
     if (/PRIVATE KEY/i.test(form.publicKey)) return "这里只能填写公钥，切勿粘贴私钥";
     if (!/BEGIN (RSA )?PUBLIC KEY/.test(form.publicKey)) return "请粘贴 PEM 格式的 RSA 公钥";
+    const seenNames = new Set<string>();
+    for (const item of serializedBuyUrlParams) {
+      if (!BUY_URL_PARAM_NAME_PATTERN.test(item.paramName)) {
+        return `购买页 URL 参数名「${item.paramName || "(空)"}」仅支持字母、数字、_、-、.`;
+      }
+      const lower = item.paramName.toLowerCase();
+      if (seenNames.has(lower)) {
+        return `购买页 URL 参数名「${item.paramName}」重复`;
+      }
+      seenNames.add(lower);
+    }
     return "";
   })();
 
   const update = (patch: Partial<FormState>) =>
     setForm((previous) => ({ ...previous, ...patch }));
+
+  const updateBuyUrlParam = (
+    source: ExternalBuyUrlParamSource,
+    patch: Partial<{ enabled: boolean; paramName: string }>,
+  ) =>
+    setForm((previous) => ({
+      ...previous,
+      buyUrlParams: {
+        ...previous.buyUrlParams,
+        [source]: {
+          ...previous.buyUrlParams[source],
+          ...patch,
+        },
+      },
+    }));
 
   if (!resourceId) {
     return (
@@ -299,6 +437,63 @@ export function ExternalAuthorizationPanel({
             onChange={(event) => update({ buyUrl: event.target.value })}
             radius="large"
           />
+          <div className="sm:col-span-2 rounded-xl border border-white/10 bg-black/20 p-3 flex flex-col gap-2.5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs font-medium text-white/85">
+                购买链接 URL 参数声明（可选）
+              </span>
+              <span className="text-xs leading-relaxed text-white/50">
+                勾选需要传给购买页的参数并设置 URL 参数名。客户端跳转前会弹窗告知用户将被传递的数据项，经用户确认后附带到链接中（核单签发授权时仍以平台签名挑战里的{" "}
+                <code className="text-white/70">sub</code> 为准）。
+              </span>
+            </div>
+            <div className="flex flex-col gap-2">
+              {BUY_URL_PARAM_OPTIONS.map((option) => {
+                const entry = form.buyUrlParams[option.source];
+                return (
+                  <div
+                    key={option.source}
+                    className="flex flex-col gap-1.5 rounded-lg border border-white/8 bg-white/[0.02] px-2.5 py-2 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <label className="flex items-start gap-2 cursor-pointer min-w-0">
+                      <Checkbox
+                        className="mt-0.5"
+                        checked={entry.enabled}
+                        onCheckedChange={(checked) =>
+                          updateBuyUrlParam(option.source, {
+                            enabled: checked === true,
+                            paramName: entry.paramName || option.defaultParamName,
+                          })
+                        }
+                      />
+                      <span className="flex flex-col min-w-0">
+                        <span className="text-xs font-medium text-white/85">
+                          {option.label}
+                        </span>
+                        <span className="text-[11px] text-white/45">
+                          {option.description}
+                        </span>
+                      </span>
+                    </label>
+                    <div className="sm:w-48 shrink-0">
+                      <TextField.Root
+                        size="1"
+                        radius="large"
+                        disabled={!entry.enabled}
+                        placeholder={option.defaultParamName}
+                        value={entry.paramName}
+                        onChange={(event) =>
+                          updateBuyUrlParam(option.source, {
+                            paramName: event.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
           <TextArea
             className="sm:col-span-2 font-mono"
             rows={6}

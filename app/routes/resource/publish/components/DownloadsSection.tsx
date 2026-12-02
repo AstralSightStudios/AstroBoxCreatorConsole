@@ -53,6 +53,7 @@ import {
   SectionCard,
 } from "./shared";
 import { EncryptConfigDialog } from "./EncryptConfigDialog";
+import type { ExternalAuthorizationRepoProof } from "~/api/astrobox/order";
 import { VersionEditorDialog } from "./VersionEditorDialog";
 import { toast } from "sonner";
 import { log } from "~/logic/logging";
@@ -163,6 +164,7 @@ interface DownloadsSectionProps {
   deviceError: string;
   isVip: boolean;
   resourceId?: string;
+  externalAuthRepoProof?: ExternalAuthorizationRepoProof;
   /**
    * 只有已进入目录索引的资源才要求 versionCode 递增。首次提交、未合入的 PR
    * 没有已发布基线，不能拿 PR 分支上的 manifest 当基线把编辑拦死。
@@ -217,6 +219,7 @@ export function DownloadsSection({
   deviceError,
   isVip,
   resourceId,
+  externalAuthRepoProof,
   requireVersionIncrement = true,
   allowEncryption = true,
   packageOptional = false,
@@ -1037,6 +1040,7 @@ export function DownloadsSection({
                           )?.name || item.platformId
                         }
                         triggerDisabled={false}
+                        externalAuthRepoProof={externalAuthRepoProof}
                         onMappingStateChange={onPaidMappingStateChange}
                         allDeviceIds={downloads
                           .map((d) => d.platformId)

@@ -17,14 +17,34 @@ export function ExternalAuthorizationManager() {
     queryFn: loadOwnedCatalogResourcesForCurrentUser,
   });
 
+  const selectedResource = useMemo(
+    () => ownedResources.find((item) => item.entry.id === resourceId),
+    [ownedResources, resourceId],
+  );
+
   const deviceOptions = useMemo(() => {
-    const resource = ownedResources.find((item) => item.entry.id === resourceId);
-    if (!resource) return [] as string[];
-    return resource.entry.devices
+    if (!selectedResource) return [] as string[];
+    return selectedResource.entry.devices
       .split(";")
       .map((item) => item.trim())
       .filter(Boolean);
-  }, [ownedResources, resourceId]);
+  }, [selectedResource]);
+
+  const repoProof = useMemo(() => {
+    const entry = selectedResource?.entry;
+    if (
+      !entry?.repo_owner?.trim() ||
+      !entry?.repo_name?.trim() ||
+      !entry?.repo_commit_hash?.trim()
+    ) {
+      return undefined;
+    }
+    return {
+      repoOwner: entry.repo_owner.trim(),
+      repoName: entry.repo_name.trim(),
+      commitSha: entry.repo_commit_hash.trim(),
+    };
+  }, [selectedResource]);
 
   useEffect(() => {
     setDeviceId((prev) =>
@@ -87,7 +107,11 @@ export function ExternalAuthorizationManager() {
         )}
 
         {resourceId && deviceId && (
-          <ExternalAuthorizationPanel resourceId={resourceId} deviceId={deviceId} />
+          <ExternalAuthorizationPanel
+            resourceId={resourceId}
+            deviceId={deviceId}
+            repoProof={repoProof}
+          />
         )}
       </div>
     </SectionCard>

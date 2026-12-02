@@ -31,6 +31,7 @@ import {
   upsertResourceProduct,
   upsertResourceSku,
   type CommercePlatform,
+  type ExternalAuthorizationRepoProof,
   type SellerPlatformConfig,
   type SellerResourceConfigListResponse,
   type SellerResourceProduct,
@@ -147,6 +148,7 @@ interface EncryptConfigDialogProps {
   deviceName?: string;
   triggerDisabled?: boolean;
   allDeviceIds?: string[];
+  externalAuthRepoProof?: ExternalAuthorizationRepoProof;
   onBatchSaved?: () => void;
   /**
    * 该资源是否存在付费平台映射（服务端数据）。
@@ -164,6 +166,7 @@ export function EncryptConfigDialog({
   deviceName,
   triggerDisabled,
   allDeviceIds,
+  externalAuthRepoProof,
   onBatchSaved,
   onMappingStateChange,
 }: EncryptConfigDialogProps) {
@@ -870,7 +873,12 @@ export function EncryptConfigDialog({
           </button>
           {showExternal && (
             <div className="mt-3">
-              <ExternalAuthorizationPanel resourceId={resourceId} deviceId={deviceId} />
+              <ExternalAuthorizationPanel
+                resourceId={resourceId}
+                deviceId={deviceId}
+                repoProof={externalAuthRepoProof}
+                allowDraftFallback
+              />
             </div>
           )}
         </div>
