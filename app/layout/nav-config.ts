@@ -6,6 +6,7 @@ import {
   PackageIcon,
   ChartBarIcon,
   ChartPieSliceIcon,
+  ChatCenteredTextIcon,
   ChatsCircleIcon,
   CompassRoseIcon,
   CurrencyCircleDollarIcon,
@@ -172,6 +173,12 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         icon: GitPullRequestIcon,
         label: "PR审核",
         path: "/resreview",
+      },
+      {
+        id: "review-presets",
+        icon: ChatCenteredTextIcon,
+        label: "预制回复",
+        path: "/review-presets",
       },
       {
         id: "manage-resources",
