@@ -154,10 +154,10 @@ export function parseReviewCommentBody(body: string): ParsedReviewComment {
   };
 }
 
-export function formatRelativeTime(value?: string): string {
-  if (!value) return "commented just now";
+export function formatRelativeTime(value?: string, action = "commented"): string {
+  if (!value) return `${action} just now`;
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "commented just now";
+  if (Number.isNaN(date.getTime())) return `${action} just now`;
   const diffMs = Date.now() - date.getTime();
   const absMs = Math.abs(diffMs);
   const minute = 60 * 1000;
@@ -166,25 +166,25 @@ export function formatRelativeTime(value?: string): string {
   const month = 30 * day;
   const year = 365 * day;
 
-  if (absMs < minute) return "commented just now";
+  if (absMs < minute) return `${action} just now`;
   if (absMs < hour) {
     const amount = Math.max(1, Math.round(absMs / minute));
-    return `commented ${amount} minute${amount > 1 ? "s" : ""} ago`;
+    return `${action} ${amount} minute${amount > 1 ? "s" : ""} ago`;
   }
   if (absMs < day) {
     const amount = Math.max(1, Math.round(absMs / hour));
-    return `commented ${amount} hour${amount > 1 ? "s" : ""} ago`;
+    return `${action} ${amount} hour${amount > 1 ? "s" : ""} ago`;
   }
   if (absMs < month) {
     const amount = Math.max(1, Math.round(absMs / day));
-    return `commented ${amount} day${amount > 1 ? "s" : ""} ago`;
+    return `${action} ${amount} day${amount > 1 ? "s" : ""} ago`;
   }
   if (absMs < year) {
     const amount = Math.max(1, Math.round(absMs / month));
-    return `commented ${amount} month${amount > 1 ? "s" : ""} ago`;
+    return `${action} ${amount} month${amount > 1 ? "s" : ""} ago`;
   }
   const amount = Math.max(1, Math.round(absMs / year));
-  return `commented ${amount} year${amount > 1 ? "s" : ""} ago`;
+  return `${action} ${amount} year${amount > 1 ? "s" : ""} ago`;
 }
 
 export function buildReplyBody(targetLogin: string, targetCommentId: number, excerpt: string, reply: string): string {

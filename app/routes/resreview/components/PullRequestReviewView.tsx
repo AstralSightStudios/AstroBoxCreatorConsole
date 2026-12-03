@@ -7,7 +7,12 @@ import {
   Info,
   SealCheck,
 } from "@phosphor-icons/react";
-import type { GithubIssueComment, GithubPullRequest, GithubPullFile } from "~/api/github/pr-review";
+import type {
+  GithubIssueComment,
+  GithubPullCommit,
+  GithubPullRequest,
+  GithubPullFile,
+} from "~/api/github/pr-review";
 import { useAccountState } from "~/logic/account/store";
 import type { CcNoticeDeliveryStatus } from "~/logic/inbox/send";
 import { deriveReviewStatus } from "~/logic/publish/review-status";
@@ -29,6 +34,7 @@ export interface PullRequestReviewViewProps {
   openPull: GithubPullRequest | null;
   openStatus: ReturnType<typeof deriveReviewStatus>;
   openComments: GithubIssueComment[];
+  openCommits: GithubPullCommit[];
   files: GithubPullFile[];
   resourcePreviews: PrResourcePreview[];
   repoFileChanges: RepoFileChangeInfo[];
@@ -75,6 +81,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
     openPull,
     openStatus,
     openComments,
+    openCommits,
     files,
     resourcePreviews,
     repoFileChanges,
@@ -317,6 +324,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                 ) : (
                   <CommentTimeline
                     comments={openComments}
+                    commits={openCommits}
                     currentUsername={accountState.github?.username}
                     onReply={onReply}
                     onEdit={onEditComment}

@@ -58,6 +58,7 @@ import {
   listReviewPullRequests,
   listPullRequestTimeline,
   listPullRequestTimelineWithReviews,
+  listPullRequestCommits,
   listPullRequestFiles,
   approvePullRequest,
   mergePullRequest,
@@ -71,8 +72,10 @@ import {
   updatePullRequestReview,
   listOrganizationMembers,
   type GithubIssueComment,
+  type GithubPullCommit,
   type GithubPullRequest,
   type GithubPullReview,
+  type GithubRepoRef,
 } from "~/api/github/pr-review";
 import {
   mergePreparedPluginPullRequest,
@@ -194,6 +197,7 @@ export default function ResourceReviewPage() {
   const [permissionError, setPermissionError] = useState("");
   const [pulls, setPulls] = useState<ReviewPullRequest[]>([]);
   const [commentsByPr, setCommentsByPr] = useState<Record<string, GithubIssueComment[]>>({});
+  const [commitsByPr, setCommitsByPr] = useState<Record<string, GithubPullCommit[]>>({});
   const [pluginReviewsByKey, setPluginReviewsByKey] = useState<
     Record<string, GithubPullReview[]>
   >({});
@@ -254,7 +258,7 @@ export default function ResourceReviewPage() {
   const loadDetailRef = useRef<number>(0);
   /**
    * 按 PR 的 updated_at 缓存最近一次完整时间线。列表刷新和详情加载共用，
-   * PR 没有变化时不再重复请求 comments + reviews。
+   * PR 没有变化时不再重复请求 comments + reviews + commits。
    */
   const timelineCacheRef = useRef(
     new Map<
@@ -263,6 +267,8 @@ export default function ResourceReviewPage() {
         updatedAt: string;
         comments: GithubIssueComment[];
         reviews: GithubPullReview[];
+        commits: GithubPullCommit[];
+        commitsFailed?: boolean;
         fetchedAt: number;
       }
     >(),
@@ -288,6 +294,7 @@ export default function ResourceReviewPage() {
       ? detailPull
       : null);
   const openComments = openKey ? commentsByPr[openKey] ?? [] : [];
+  const openCommits = openKey ? commitsByPr[openKey] ?? [] : [];
   const openStatus: ReviewStatusResult =
     openSource === "plugin"
       ? {
@@ -397,6 +404,40 @@ export default function ResourceReviewPage() {
       .catch(() => setOrgMembers(new Set()));
   }, []);
 
+  /**
+   * 同时读取评论时间线与 PR commits。commit 请求失败时回退旧缓存，
+   * 不能因为它导致整个评论时间线加载失败；commitsFailed 会让下一次刷新重试。
+   */
+  const fetchTimelineBundle = async (
+    source: ReviewSource,
+    number: number,
+    repo: GithubRepoRef,
+    fallbackCommits: GithubPullCommit[] = [],
+  ): Promise<{
+    timeline: GithubIssueComment[];
+    reviews: GithubPullReview[];
+    commits: GithubPullCommit[];
+    commitsFailed: boolean;
+  }> => {
+    const [timelineResult, commitsResult] = await Promise.all([
+      source === "plugin"
+        ? listPullRequestTimelineWithReviews(number, repo)
+        : listPullRequestTimeline(number, repo).then((timeline) => ({
+            timeline,
+            reviews: [] as GithubPullReview[],
+          })),
+      listPullRequestCommits(number, repo).then(
+        (commits) => ({ commits, failed: false }),
+        () => ({ commits: fallbackCommits, failed: true }),
+      ),
+    ]);
+    return {
+      ...timelineResult,
+      commits: commitsResult.commits,
+      commitsFailed: commitsResult.failed,
+    };
+  };
+
   const loadPulls = async () => {
     // 等待 orgMembers 加载完成，避免资源 PR 的审核标签过滤失效。
     // 插件 PR 不使用 ABCC 标签，但一起等待可以保证首次加载只跑一次。
@@ -436,14 +477,18 @@ export default function ResourceReviewPage() {
           const cached = timelineCacheRef.current.get(key);
           try {
             if (pull.source === "plugin") {
-              const result = await listPullRequestTimelineWithReviews(
+              const result = await fetchTimelineBundle(
+                pull.source,
                 pull.number,
                 repo,
+                cached?.commits,
               );
               timelineCacheRef.current.set(key, {
                 updatedAt,
                 comments: result.timeline,
                 reviews: result.reviews,
+                commits: result.commits,
+                commitsFailed: result.commitsFailed,
                 fetchedAt: Date.now(),
               });
               return {
@@ -451,17 +496,29 @@ export default function ResourceReviewPage() {
                 pull,
                 comments: result.timeline,
                 reviews: result.reviews,
+                commits: result.commits,
               };
             }
             let comments: GithubIssueComment[];
-            if (cached && cached.updatedAt === updatedAt) {
+            let commits: GithubPullCommit[];
+            if (cached && cached.updatedAt === updatedAt && !cached.commitsFailed) {
               comments = cached.comments;
+              commits = cached.commits ?? [];
             } else {
-              comments = await listPullRequestTimeline(pull.number, repo);
+              const result = await fetchTimelineBundle(
+                pull.source,
+                pull.number,
+                repo,
+                cached?.commits,
+              );
+              comments = result.timeline;
+              commits = result.commits;
               timelineCacheRef.current.set(key, {
                 updatedAt,
                 comments,
                 reviews: [],
+                commits,
+                commitsFailed: result.commitsFailed,
                 fetchedAt: Date.now(),
               });
             }
@@ -474,6 +531,7 @@ export default function ResourceReviewPage() {
                 pull.user?.login,
               ),
               reviews: [] as GithubPullReview[],
+              commits,
             };
           } catch {
             // 限流等情况保留上一次缓存，避免把已知的审核状态清空。
@@ -482,6 +540,7 @@ export default function ResourceReviewPage() {
               pull,
               comments: cached?.comments ?? [],
               reviews: cached?.reviews ?? [],
+              commits: cached?.commits ?? [],
             };
           }
         },
@@ -489,10 +548,12 @@ export default function ResourceReviewPage() {
 
       const commentMap: Record<string, GithubIssueComment[]> = {};
       const reviewMap: Record<string, GithubPullReview[]> = {};
+      const commitMap: Record<string, GithubPullCommit[]> = {};
       const refusedKeys = new Set<string>();
       for (const entry of entries) {
         commentMap[entry.key] = entry.comments;
         reviewMap[entry.key] = entry.reviews;
+        commitMap[entry.key] = entry.commits;
         if (
           entry.pull.source === "resource" &&
           entry.comments.some((comment) =>
@@ -504,6 +565,7 @@ export default function ResourceReviewPage() {
       }
       setPulls(combined.filter((pull) => !refusedKeys.has(reviewPullKey(pull))));
       setCommentsByPr(commentMap);
+      setCommitsByPr(commitMap);
       setPluginReviewsByKey(reviewMap);
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -567,7 +629,8 @@ export default function ResourceReviewPage() {
    *
    * 评论的增删改不会改变 PR 的文件列表与资源预览；若复用 loadDetail，它会先清空
    * files / resourcePreviews 再重新拉取，导致「资源信息」Tab 重置、自动检查
-   * 因输入引用变化而整块重跑。这里沿用 loadDetail 的时间线缓存结构，只更新评论。
+   * 因输入引用变化而整块重跑。这里沿用 loadDetail 的时间线缓存结构，只更新评论
+   * 与 commit（commit 可能刚好在评论操作前后推送）。
    */
   const refreshTimeline = async (source: ReviewSource, number: number) => {
     const key = reviewPullKeyOf(source, number);
@@ -579,36 +642,36 @@ export default function ResourceReviewPage() {
       (detailPull?.number === number && detailPull.source === source
         ? detailPull
         : null);
+    const previous = timelineCacheRef.current.get(key);
     timelineCacheRef.current.delete(key);
 
-    if (source === "plugin") {
-      const { timeline, reviews } = await listPullRequestTimelineWithReviews(
-        number,
-        repo,
-      );
-      timelineCacheRef.current.set(key, {
-        updatedAt: pull?.updated_at || "",
-        comments: timeline,
-        reviews,
-        fetchedAt: Date.now(),
-      });
-      setCommentsByPr((prev) => ({ ...prev, [key]: timeline }));
-      setPluginReviewsByKey((prev) => ({ ...prev, [key]: reviews }));
-      return;
-    }
-
-    const timeline = await listPullRequestTimeline(number, repo);
-    const nextComments = filterReviewTagComments(
-      timeline,
-      orgMembers,
-      pull?.user?.login,
+    const result = await fetchTimelineBundle(
+      source,
+      number,
+      repo,
+      previous?.commits,
     );
     timelineCacheRef.current.set(key, {
       updatedAt: pull?.updated_at || "",
-      comments: timeline,
-      reviews: [],
+      comments: result.timeline,
+      reviews: result.reviews,
+      commits: result.commits,
+      commitsFailed: result.commitsFailed,
       fetchedAt: Date.now(),
     });
+    setCommitsByPr((prev) => ({ ...prev, [key]: result.commits }));
+
+    if (source === "plugin") {
+      setCommentsByPr((prev) => ({ ...prev, [key]: result.timeline }));
+      setPluginReviewsByKey((prev) => ({ ...prev, [key]: result.reviews }));
+      return;
+    }
+
+    const nextComments = filterReviewTagComments(
+      result.timeline,
+      orgMembers,
+      pull?.user?.login,
+    );
     setCommentsByPr((prev) => ({ ...prev, [key]: nextComments }));
     await applyCommentTagActions(source, number, nextComments);
   };
@@ -653,34 +716,31 @@ export default function ResourceReviewPage() {
       const timelineFresh =
         cachedTimeline &&
         cachedTimeline.updatedAt === updatedAt &&
+        !cachedTimeline.commitsFailed &&
         Date.now() - cachedTimeline.fetchedAt < 30_000;
       const timelinePromise: Promise<{
         timeline: GithubIssueComment[];
         reviews: GithubPullReview[];
+        commits: GithubPullCommit[];
       }> = timelineFresh
         ? Promise.resolve({
             timeline: cachedTimeline.comments,
             reviews: cachedTimeline.reviews,
+            commits: cachedTimeline.commits ?? [],
           })
-        : source === "plugin"
-          ? listPullRequestTimelineWithReviews(number, repo).then((result) => {
+        : fetchTimelineBundle(source, number, repo, cachedTimeline?.commits).then(
+            (result) => {
               timelineCacheRef.current.set(key, {
                 updatedAt,
                 comments: result.timeline,
                 reviews: result.reviews,
+                commits: result.commits,
+                commitsFailed: result.commitsFailed,
                 fetchedAt: Date.now(),
               });
               return result;
-            })
-          : listPullRequestTimeline(number, repo).then((timeline) => {
-              timelineCacheRef.current.set(key, {
-                updatedAt,
-                comments: timeline,
-                reviews: [],
-                fetchedAt: Date.now(),
-              });
-              return { timeline, reviews: [] as GithubPullReview[] };
-            });
+            },
+          );
       const [timelineResult, nextFiles, baseline] = await Promise.all([
         timelinePromise,
         listPullRequestFiles(number, repo),
@@ -698,6 +758,7 @@ export default function ResourceReviewPage() {
       // 文件列表与评论不依赖资源 manifest，先落状态：资源信息还在解析时，
       // 「改动文件」「评论」等标签页已经可以展示内容。
       setCommentsByPr((prev) => ({ ...prev, [key]: nextComments }));
+      setCommitsByPr((prev) => ({ ...prev, [key]: timelineResult.commits }));
       if (source === "plugin") {
         setPluginReviewsByKey((prev) => ({
           ...prev,
@@ -1794,6 +1855,7 @@ export default function ResourceReviewPage() {
                   openNumber={openNumber!}
                   openPull={openPull}
                   openComments={openComments}
+                  openCommits={openCommits}
                   openStatus={openStatus}
                   statusByKey={statusByKey}
                   files={files}

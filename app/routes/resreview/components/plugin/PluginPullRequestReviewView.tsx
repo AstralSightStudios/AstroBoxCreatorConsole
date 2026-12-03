@@ -3,6 +3,7 @@ import { Tabs } from "@radix-ui/themes";
 import { Chats, GitDiff, Info, SealCheck } from "@phosphor-icons/react";
 import type {
   GithubIssueComment,
+  GithubPullCommit,
   GithubPullFile,
   GithubPullRequest,
 } from "~/api/github/pr-review";
@@ -21,6 +22,7 @@ interface PluginPullRequestReviewViewProps {
   openPull: GithubPullRequest | null;
   openStatus: ReviewStatusResult;
   openComments: GithubIssueComment[];
+  openCommits: GithubPullCommit[];
   files: GithubPullFile[];
   loadingDetail: boolean;
   generalComment: string;
@@ -185,6 +187,7 @@ export function PluginPullRequestReviewView(
               ) : (
                 <CommentTimeline
                   comments={props.openComments}
+                  commits={props.openCommits}
                   currentUsername={accountState.github?.username}
                   onReply={props.onReply}
                   onEdit={props.onEditComment}

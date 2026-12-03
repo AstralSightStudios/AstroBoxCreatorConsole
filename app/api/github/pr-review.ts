@@ -71,6 +71,30 @@ export interface GithubIssueComment {
   review_state?: "APPROVE" | "REQUEST_CHANGES" | "COMMENTED";
 }
 
+/** PR 当前分支上的提交，用于在评论时间线中按时间插入 commit 节点。 */
+export interface GithubPullCommit {
+  sha: string;
+  html_url?: string;
+  author?: {
+    login: string;
+    avatar_url?: string;
+  } | null;
+  commit: {
+    message?: string;
+    author?: {
+      name?: string;
+      email?: string;
+      date?: string;
+    } | null;
+    committer?: {
+      name?: string;
+      email?: string;
+      date?: string;
+    } | null;
+  };
+  parents?: Array<{ sha: string }>;
+}
+
 function normalizeReviewState(
   state: string,
 ): "APPROVE" | "REQUEST_CHANGES" | "COMMENTED" {
@@ -415,6 +439,27 @@ export async function listPullRequestTimeline(
   repo: GithubRepoRef = communityRepoRef(),
 ): Promise<GithubIssueComment[]> {
   return (await listPullRequestTimelineWithReviews(prNumber, repo)).timeline;
+}
+
+/**
+ * 拉取 PR 当前分支上的提交。返回顺序不保证，时间线会按提交时间重新排序；
+ * html_url 缺失时补一个可打开的 GitHub 提交地址。
+ */
+export async function listPullRequestCommits(
+  prNumber: number,
+  repo: GithubRepoRef = communityRepoRef(),
+): Promise<GithubPullCommit[]> {
+  const commits = await githubFetch<GithubPullCommit[]>(
+    repoPath(`/pulls/${prNumber}/commits?per_page=100`, repo),
+    { headers: headers() },
+    { auth: "read" },
+  );
+  return commits.map((commit) => ({
+    ...commit,
+    html_url:
+      commit.html_url ||
+      `https://github.com/${repo.owner}/${repo.name}/commit/${commit.sha}`,
+  }));
 }
 
 export async function listPullRequestFiles(

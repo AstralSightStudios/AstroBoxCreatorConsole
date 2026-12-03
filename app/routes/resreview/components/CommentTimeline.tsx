@@ -6,10 +6,14 @@ import {
   ArrowSquareOut,
   ArrowsClockwise,
   DotsThreeVertical,
+  GitCommit,
   PencilSimple,
   Trash,
 } from "@phosphor-icons/react";
-import type { GithubIssueComment } from "~/api/github/pr-review";
+import type {
+  GithubIssueComment,
+  GithubPullCommit,
+} from "~/api/github/pr-review";
 import type { CcNoticeDeliveryStatus } from "~/logic/inbox/send";
 import {
   parseReviewCommentBody,
@@ -19,9 +23,14 @@ import {
   isLongContent,
   type ParsedReviewComment,
 } from "../utils/comment";
+import {
+  commitTimelineDate,
+  mergeReviewTimeline,
+} from "../utils/timeline";
 
 export interface CommentTimelineProps {
   comments: GithubIssueComment[];
+  commits?: GithubPullCommit[];
   currentUsername?: string;
   onReply?: (comment: GithubIssueComment) => void;
   onEdit?: (comment: GithubIssueComment) => void;
@@ -54,8 +63,11 @@ const NOTICE_STATE_TITLE: Record<NoticeBadgeState, string> = {
   unverified: "未能读取 AstroBox 信箱（权限不足或网络异常），本机也没有发送记录",
 };
 
+const EMPTY_COMMITS: GithubPullCommit[] = [];
+
 export function CommentTimeline({
   comments,
+  commits = EMPTY_COMMITS,
   currentUsername,
   onReply,
   onEdit,
@@ -74,6 +86,11 @@ export function CommentTimeline({
     }
     return next;
   }, [comments]);
+
+  const timelineEntries = useMemo(
+    () => mergeReviewTimeline(comments, commits),
+    [comments, commits],
+  );
 
   useEffect(() => {
     setCollapsedState((prev) => {
@@ -146,7 +163,7 @@ export function CommentTimeline({
     }));
   };
 
-  if (comments.length === 0) {
+  if (comments.length === 0 && commits.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-white/10 px-3 py-3 text-sm text-white/45">
         暂无评论
@@ -159,7 +176,11 @@ export function CommentTimeline({
     <div className="relative space-y-4">
       <div className="pointer-events-none absolute bottom-5 top-5 hidden w-px bg-white/10 sm:block" style={{ left: "19px" }} />
 
-      {comments.map((comment) => {
+      {timelineEntries.map((entry) => {
+        if (entry.kind === "commit") {
+          return <CommitTimelineItem key={entry.key} commit={entry.commit} />;
+        }
+        const comment = entry.comment;
         const parsed = parsedOf(comment);
         const longContent = isLongContent(parsed);
         const collapsed = isCollapsed(comment);
@@ -180,7 +201,7 @@ export function CommentTimeline({
 
         return (
           <div
-            key={comment.id}
+            key={entry.key}
             className="relative flex items-start gap-0 sm:gap-3"
             data-comment-id={String(comment.id)}
           >
@@ -430,5 +451,121 @@ export function CommentTimeline({
         </AlertDialog.Content>
       </AlertDialog.Root>
     </>
+  );
+}
+
+function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
+  const message = (commit.commit.message || "").replace(/\r\n/g, "\n").trim();
+  const lines = message.split("\n");
+  const shortSha = commit.sha.slice(0, 7);
+  const title = lines[0]?.trim() || shortSha;
+  const body = lines.slice(1).join("\n").trim();
+  const isLong = message.length > 360 || lines.length > 8;
+  const [expanded, setExpanded] = useState(!isLong);
+
+  const author =
+    commit.author?.login || commit.commit.author?.name || "unknown";
+  const avatarUrl = commit.author?.avatar_url;
+  const at = commitTimelineDate(commit);
+  const absoluteTime =
+    at && !Number.isNaN(new Date(at).getTime())
+      ? new Date(at).toLocaleString()
+      : "";
+
+  const openCommit = () => {
+    if (!commit.html_url) return;
+    openUrl(commit.html_url).catch(() => {
+      window.open(commit.html_url!, "_blank", "noopener,noreferrer");
+    });
+  };
+
+  return (
+    <div
+      className="relative flex items-start gap-0 sm:gap-3"
+      data-commit-id={commit.sha}
+    >
+      <div className="relative z-10 hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/60 sm:flex">
+        <GitCommit size={18} weight="duotone" />
+      </div>
+
+      <div className="relative z-10 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2.5 text-sm">
+        <div className="mb-2 border-b border-white/10 pb-2 text-xs text-white/45">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex min-w-0 items-center gap-2">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  className="h-5 w-5 shrink-0 rounded-full object-cover sm:hidden"
+                  loading="lazy"
+                  alt={author}
+                />
+              ) : (
+                <GitCommit size={14} className="shrink-0 sm:hidden" />
+              )}
+              <span className="truncate font-medium text-white">{author}</span>
+              <span className="hidden shrink-0 sm:inline" title={absoluteTime || undefined}>
+                {formatRelativeTime(at, "committed")}
+              </span>
+              <button
+                type="button"
+                onClick={openCommit}
+                className="shrink-0 rounded-md px-1 py-0.5 font-mono text-[11px] text-sky-200 hover:bg-white/10 hover:text-sky-100 active:scale-95 transition"
+                title="在 GitHub 查看提交"
+              >
+                {shortSha}
+              </button>
+            </span>
+            <button
+              type="button"
+              onClick={openCommit}
+              className="inline-flex h-6 shrink-0 items-center justify-center gap-1 rounded-md border border-white/10 bg-white/5 px-2 text-[11px] leading-none text-white/60 hover:bg-white/10 active:scale-95 transition-transform"
+              title="在 GitHub 查看提交"
+            >
+              <ArrowSquareOut size={12} />
+              <span className="hidden sm:inline">查看提交</span>
+            </button>
+          </div>
+          <div className="mt-0.5 sm:hidden">
+            {formatRelativeTime(at, "committed")}
+          </div>
+        </div>
+
+        <div
+          className={`${
+            expanded ? "" : "max-h-36 overflow-hidden"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={openCommit}
+            className="block w-full text-left"
+            title="在 GitHub 查看提交"
+          >
+            <span className="block whitespace-pre-wrap break-words font-medium text-white/85 hover:text-white">
+              {title}
+            </span>
+            {body ? (
+              <span className="mt-1 block whitespace-pre-wrap break-words text-white/60">
+                {body}
+              </span>
+            ) : null}
+          </button>
+        </div>
+
+        {isLong ? (
+          <button
+            type="button"
+            className="mt-2 rounded-md px-1.5 py-0.5 text-xs text-white/50 hover:bg-white/10 hover:text-white/70 active:scale-95 transition"
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? "收起" : "展开"}
+          </button>
+        ) : null}
+
+        {!expanded && isLong ? (
+          <div className="pointer-events-none absolute bottom-8 left-0 right-0 h-10 bg-gradient-to-t from-white/[0.02] to-transparent" />
+        ) : null}
+      </div>
+    </div>
   );
 }

@@ -1,4 +1,8 @@
-import type { GithubIssueComment, GithubPullFile } from "~/api/github/pr-review";
+import type {
+  GithubIssueComment,
+  GithubPullCommit,
+  GithubPullFile,
+} from "~/api/github/pr-review";
 import type { CcNoticeDeliveryStatus } from "~/logic/inbox/send";
 import {
   deriveReviewStatus,
@@ -22,6 +26,7 @@ interface PullRequestReviewWorkspaceProps {
   openNumber: number;
   openPull: ReviewPullRequest | null;
   openComments: GithubIssueComment[];
+  openCommits: GithubPullCommit[];
   openStatus: ReturnType<typeof deriveReviewStatus>;
   statusByKey: Record<string, ReviewState>;
   files: GithubPullFile[];
@@ -92,6 +97,7 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
               openPull={props.openPull}
               openStatus={props.openStatus}
               openComments={props.openComments}
+              openCommits={props.openCommits}
               files={props.files}
               loadingDetail={props.loadingDetail}
               generalComment={props.generalComment}
@@ -123,6 +129,7 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
               openPull={props.openPull}
               openStatus={props.openStatus}
               openComments={props.openComments}
+              openCommits={props.openCommits}
               files={props.files}
               resourcePreviews={props.resourcePreviews}
               repoFileChanges={props.repoFileChanges}
