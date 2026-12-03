@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertDialog,
   Button,
   Dialog,
-  Select,
   Spinner,
-  TextArea,
   TextField,
 } from "~/components/ScaleAwareThemes";
 import {
@@ -18,22 +15,22 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
-import { REVIEW_PRESETS_QUERY_KEY, ReviewAssistApi } from "~/api/astrobox/review";
-import { guidelineLabel, resolveGuidelineRefs } from "~/logic/review-assist/guidelines";
 import {
   composePresetReply,
   groupReviewPresets,
   REVIEW_PRESET_ACTION_LABELS,
-  REVIEW_PRESET_ACTIONS,
   validatePresetDraft,
   type ReviewPreset,
   type ReviewPresetAction,
   type ReviewPresetDraft,
 } from "~/logic/review-assist/presets";
 import { renderCommentMarkdownHtml } from "../../utils/comment";
-import { GuidelineSelector } from "./GuidelinePicker";
+import { PresetForm } from "./PresetForm";
 import {
   describeReviewAssistError,
+  usePresetImportDefaults,
+  usePresetRemove,
+  usePresetSave,
   useReviewGuidelines,
   useReviewPresets,
 } from "./useReviewAssist";
@@ -45,7 +42,7 @@ const ACTION_STYLE: Record<ReviewPresetAction, string> = {
   refuse: "border-red-400/40 bg-red-500/20 text-red-100",
 };
 
-function ActionBadge({ action }: { action: ReviewPresetAction }) {
+export function ActionBadge({ action }: { action: ReviewPresetAction }) {
   return (
     <span
       className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] ${ACTION_STYLE[action]}`}
@@ -80,16 +77,16 @@ function PresetEditorDialog({
   initialBody,
   categories,
 }: PresetEditorDialogProps) {
-  const queryClient = useQueryClient();
-  const guidelines = useReviewGuidelines(open);
   const [draft, setDraft] = useState<ReviewPresetDraft>(EMPTY_DRAFT);
-  const [pickingRules, setPickingRules] = useState(false);
   const [error, setError] = useState("");
+  const save = usePresetSave({
+    onSuccess: () => onOpenChange(false),
+    onError: (err) => setError(describeReviewAssistError(err)),
+  });
 
   useEffect(() => {
     if (!open) return;
     setError("");
-    setPickingRules(false);
     setDraft(
       preset
         ? {
@@ -103,31 +100,6 @@ function PresetEditorDialog({
     );
   }, [open, preset, initialBody]);
 
-  const { entries, missing } = useMemo(
-    () => resolveGuidelineRefs(guidelines.index, draft.rules),
-    [guidelines.index, draft.rules],
-  );
-
-  const save = useMutation({
-    mutationFn: () => {
-      const payload = {
-        ...draft,
-        title: draft.title.trim(),
-        category: draft.category.trim(),
-        body: draft.body.trim(),
-      };
-      return preset
-        ? ReviewAssistApi.presets.update(preset.id, payload)
-        : ReviewAssistApi.presets.create(payload);
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: REVIEW_PRESETS_QUERY_KEY });
-      toast.success(preset ? "预制回复已更新" : "预制回复已添加，所有审核员都能用到");
-      onOpenChange(false);
-    },
-    onError: (err) => setError(describeReviewAssistError(err)),
-  });
-
   const submit = () => {
     const problem = validatePresetDraft(draft);
     if (problem) {
@@ -135,7 +107,7 @@ function PresetEditorDialog({
       return;
     }
     setError("");
-    save.mutate();
+    save.mutate({ preset, draft });
   };
 
   return (
@@ -146,122 +118,15 @@ function PresetEditorDialog({
           预制回复由所有审核员共用，保存后大家立刻都能看到。
         </Dialog.Description>
 
-        <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
-          <div className="grid gap-3 sm:grid-cols-[1fr_180px]">
-            <label className="flex flex-col gap-1 text-xs text-white/60">
-              标题
-              <TextField.Root
-                radius="large"
-                value={draft.title}
-                maxLength={80}
-                placeholder="例如：封面比例不合适"
-                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-xs text-white/60">
-              分组
-              <TextField.Root
-                radius="large"
-                value={draft.category}
-                maxLength={40}
-                placeholder="例如：封面"
-                list="review-preset-categories"
-                onChange={(event) => setDraft({ ...draft, category: event.target.value })}
-              />
-              <datalist id="review-preset-categories">
-                {categories.map((category) => (
-                  <option key={category} value={category} />
-                ))}
-              </datalist>
-            </label>
-          </div>
-
-          <label className="flex flex-col gap-1 text-xs text-white/60">
-            通常用于
-            <Select.Root
-              value={draft.action}
-              onValueChange={(action) =>
-                setDraft({ ...draft, action: action as ReviewPresetAction })
-              }
-            >
-              <Select.Trigger radius="large" />
-              <Select.Content position="popper">
-                {REVIEW_PRESET_ACTIONS.map((action) => (
-                  <Select.Item key={action} value={action}>
-                    {REVIEW_PRESET_ACTION_LABELS[action]}
-                    {action === "comment" ? "（准则写作「请参考」）" : "（准则写作「不符合」）"}
-                  </Select.Item>
-                ))}
-              </Select.Content>
-            </Select.Root>
-          </label>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-xs text-white/60">
-              <span>引用的准则（原文按文档当前内容自动展开）</span>
-              <button
-                type="button"
-                className="text-sky-200 hover:text-sky-100"
-                onClick={() => setPickingRules((value) => !value)}
-              >
-                {pickingRules ? "收起" : draft.rules.length > 0 ? "修改" : "选择准则"}
-              </button>
-            </div>
-            {pickingRules ? (
-              <div className="flex h-72 flex-col">
-                {guidelines.error ? (
-                  <p className="text-xs text-red-300">
-                    {describeReviewAssistError(guidelines.error)}
-                  </p>
-                ) : (
-                  <GuidelineSelector
-                    index={guidelines.index}
-                    selected={draft.rules}
-                    onChange={(rules) => setDraft({ ...draft, rules })}
-                  />
-                )}
-              </div>
-            ) : draft.rules.length === 0 ? (
-              <p className="text-xs text-white/35">未引用准则</p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {entries.map((entry) => (
-                  <span
-                    key={entry.node.ref}
-                    className="rounded-full border border-sky-400/30 bg-sky-500/15 px-2.5 py-0.5 text-xs text-sky-100"
-                  >
-                    {guidelineLabel(entry)}
-                  </span>
-                ))}
-                {missing.map((ref) => (
-                  <span
-                    key={ref}
-                    className="rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 text-xs text-amber-100"
-                  >
-                    {ref}（已不存在）
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <label className="flex flex-col gap-1 text-xs text-white/60">
-            正文（Markdown，不用抄写准则原文）
-            <TextArea
-              rows={6}
-              radius="large"
-              value={draft.body}
-              maxLength={4000}
-              placeholder="针对这类问题的固定说明，例如：头图需要图片宽高比为 1.5（3:2），最佳宽度为 1200px。"
-              onChange={(event) => setDraft({ ...draft, body: event.target.value })}
-            />
-          </label>
-
-          {error && (
-            <p role="alert" className="text-xs text-red-300">
-              {error}
-            </p>
-          )}
+        <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
+          <PresetForm
+            key={preset?.id ?? "new"}
+            draft={draft}
+            onDraftChange={setDraft}
+            categories={categories}
+            active={open}
+            error={error}
+          />
         </div>
 
         <div className="mt-4 flex justify-end gap-2">
@@ -299,7 +164,6 @@ export function PresetPickerDialog({
   preferred,
   currentDraft,
 }: PresetPickerDialogProps) {
-  const queryClient = useQueryClient();
   const presets = useReviewPresets(open);
   const guidelines = useReviewGuidelines(open);
   const [query, setQuery] = useState("");
@@ -331,26 +195,8 @@ export function PresetPickerDialog({
     [presets.presets],
   );
 
-  const importDefaults = useMutation({
-    mutationFn: ReviewAssistApi.presets.importDefaults,
-    onSuccess: (result) => {
-      queryClient.setQueryData(REVIEW_PRESETS_QUERY_KEY, result.items);
-      toast.success(
-        result.added > 0 ? `已导入 ${result.added} 条默认预制回复` : "默认预制回复都已经在列表里了",
-      );
-    },
-    onError: (err) => toast.error(describeReviewAssistError(err)),
-  });
-
-  const remove = useMutation({
-    mutationFn: (id: string) => ReviewAssistApi.presets.remove(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: REVIEW_PRESETS_QUERY_KEY });
-      toast.success("预制回复已删除");
-      setDeleting(null);
-    },
-    onError: (err) => toast.error(describeReviewAssistError(err)),
-  });
+  const importDefaults = usePresetImportDefaults();
+  const remove = usePresetRemove({ onSuccess: () => setDeleting(null) });
 
   const insert = (preset: ReviewPreset) => {
     const { text, missing } = composePresetReply(preset, guidelines.index);
