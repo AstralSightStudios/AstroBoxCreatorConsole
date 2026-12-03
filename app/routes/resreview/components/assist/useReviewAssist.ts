@@ -1,5 +1,10 @@
 import { useMemo } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   REVIEW_AI_MODELS_QUERY_KEY,
   REVIEW_GUIDELINES_QUERY_KEY,
@@ -9,6 +14,10 @@ import {
 import { ApiError } from "~/api/astrobox/request";
 import { useAccountState } from "~/logic/account/store";
 import { indexGuidelines } from "~/logic/review-assist/guidelines";
+import type {
+  ReviewPreset,
+  ReviewPresetDraft,
+} from "~/logic/review-assist/presets";
 
 /**
  * 审核辅助接口失败时给审核员看的话。403 最常见：GitHub 上有仓库权限、能进审核页，
@@ -81,4 +90,75 @@ export function useReviewAiModels(enabled = true) {
     retry: false,
   });
   return { ...query, signedIn };
+}
+
+/**
+ * 预制回复的写操作。弹窗与管理页共用，成功后统一失效列表缓存并提示。
+ * 额外回调通过参数传入，避免调用方在 `mutate` 里再写一遍覆盖掉这里的 onSuccess。
+ */
+interface PresetMutationCallbacks {
+  onSuccess?: () => void;
+  onError?: (error: unknown) => void;
+}
+
+export function usePresetSave(options: PresetMutationCallbacks = {}) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      preset,
+      draft,
+    }: {
+      preset: ReviewPreset | null;
+      draft: ReviewPresetDraft;
+    }) => {
+      const payload = {
+        ...draft,
+        title: draft.title.trim(),
+        category: draft.category.trim(),
+        body: draft.body.trim(),
+      };
+      return preset
+        ? ReviewAssistApi.presets.update(preset.id, payload)
+        : ReviewAssistApi.presets.create(payload);
+    },
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: REVIEW_PRESETS_QUERY_KEY });
+      toast.success(
+        variables.preset
+          ? "预制回复已更新"
+          : "预制回复已添加，所有审核员都能用到",
+      );
+      options.onSuccess?.();
+    },
+    onError: (error) => options.onError?.(error),
+  });
+}
+
+export function usePresetRemove(options: PresetMutationCallbacks = {}) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => ReviewAssistApi.presets.remove(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: REVIEW_PRESETS_QUERY_KEY });
+      toast.success("预制回复已删除");
+      options.onSuccess?.();
+    },
+    onError: (error) => toast.error(describeReviewAssistError(error)),
+  });
+}
+
+export function usePresetImportDefaults() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ReviewAssistApi.presets.importDefaults,
+    onSuccess: (result) => {
+      queryClient.setQueryData(REVIEW_PRESETS_QUERY_KEY, result.items);
+      toast.success(
+        result.added > 0
+          ? `已导入 ${result.added} 条默认预制回复`
+          : "默认预制回复都已经在列表里了",
+      );
+    },
+    onError: (error) => toast.error(describeReviewAssistError(error)),
+  });
 }
