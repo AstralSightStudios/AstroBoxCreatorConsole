@@ -20,6 +20,11 @@ export interface CreatorCommentItem {
     senderLocation?: string;
     parentId: string | null;
     replyTo?: CreatorCommentReplyTo;
+    isNote?: boolean;
+    images?: string[];
+    isFeatured?: boolean;
+    featuredAt?: string | null;
+    recommendBlocked?: boolean;
 }
 
 export interface CreatorCommentsResponse {
@@ -49,9 +54,29 @@ export function listCreatorComments(params: {
     resourceId?: string;
     page?: number;
     pageSize?: number;
+    onlyNotes?: boolean;
+    onlyFeatured?: boolean;
 }) {
     return sendApiRequest<CreatorCommentsResponse>(
         "/comment/creator/list",
+        "POST",
+        undefined,
+        params,
+    );
+}
+
+export interface FeatureCommentResponse {
+    ok: true;
+    featuredCount: number;
+    maxFeatured: number;
+}
+
+export function featureCreatorComment(params: {
+    commentId: string;
+    featured: boolean;
+}) {
+    return sendApiRequest<FeatureCommentResponse>(
+        "/comment/feature",
         "POST",
         undefined,
         params,
