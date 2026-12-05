@@ -96,19 +96,13 @@ describe("导航项偏好", () => {
     expect(hasRequiredNavRole(adminItem!, ["admin"])).toBe(true);
   });
 
-  test("资源管理入口要求仓库权限，PR审核保持原样", () => {
+  test("侧栏展示资源管理与 PR 审核入口，仓库权限由各自页面检查", () => {
     const items = NAV_SECTIONS.flatMap((section) => section.items);
-    const review = items.find((item) => item.id === "resreview");
-    const resources = items.find((item) => item.id === "manage-resources");
+    const review = items.find((item) => item.id === "resreview")!;
+    const resources = items.find((item) => item.id === "manage-resources")!;
 
-    expect(resources).toMatchObject({
-      label: "资源管理",
-      path: "/manage-resources",
-      requireRepoPermission: true,
-    });
-    expect(review?.requireRepoPermission).toBeUndefined();
-    expect(isNavItemPermitted(resources!, [], false)).toBe(false);
-    expect(isNavItemPermitted(resources!, [], true)).toBe(true);
-    expect(isNavItemPermitted(review!, [], false)).toBe(true);
+    expect(resources).toMatchObject({ label: "资源管理", path: "/manage-resources" });
+    expect(isNavItemPermitted(resources, [])).toBe(true);
+    expect(isNavItemPermitted(review, [])).toBe(true);
   });
 });

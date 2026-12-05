@@ -2,7 +2,9 @@ import { sendApiRequest } from "./request";
 
 export interface ResourceBoostItem {
     id: string;
+    targetType?: "resource" | "article";
     resourceId: string;
+    articleId?: string | null;
     resourceName: string;
     resourceIcon: string;
     weight: number;
@@ -12,42 +14,56 @@ export interface ResourceBoostItem {
     effectiveActive: boolean;
     note: string;
     createdAt: string;
+    durationDays?: number;
+    creditUnits?: number;
+    cancelledAt?: string | null;
+    cancelDeadlineAt?: string;
+    canCancel?: boolean;
+}
+
+interface BoostAllowance {
+    used: number;
+    limit: number;
+    remaining: number;
 }
 
 export interface ResourceBoostListResponse {
     items: ResourceBoostItem[];
     activeCount: number;
     maxActive: number;
+    eligible: boolean;
+    quota?: {
+        tier: "CreatorPlus" | "CreatorPro" | null;
+        windowDays: number;
+        starts: BoostAllowance;
+        credits: BoostAllowance;
+        cancellations: BoostAllowance & { resetsAt: string };
+        nextReleaseAt: string | null;
+        durationOptions: readonly { days: number; cancelWithinDays: number }[];
+    };
+    blockedTargets?: Record<string, string>;
 }
 
 export function listResourceBoosts() {
-    return sendApiRequest<ResourceBoostListResponse>(
-        "/feed/boost/list",
-        "POST",
-        undefined,
-        {},
+    return sendApiRequest<ResourceBoostListResponse>("/feed/boost/list", "POST", undefined, {});
+}
+
+export function listBoostTargetOptions(targetType: "resource" | "article", query: string) {
+    return sendApiRequest<{ items: { id: string; title: string }[] }>(
+        "/feed/boost/options", "POST", undefined, { targetType, query },
     );
 }
 
-export function createResourceBoost(payload: {
-    resourceId: string;
+type BoostTarget = { targetType?: "resource"; resourceId: string } | { targetType: "article"; articleId: string };
+
+export function createResourceBoost(payload: BoostTarget & {
     durationDays?: number;
     weight?: number;
     note?: string;
 }) {
-    return sendApiRequest<{ item: ResourceBoostItem }>(
-        "/feed/boost/create",
-        "POST",
-        undefined,
-        payload,
-    );
+    return sendApiRequest<{ item: ResourceBoostItem }>("/feed/boost/create", "POST", undefined, payload);
 }
 
 export function endResourceBoost(boostId: string) {
-    return sendApiRequest<{ item: ResourceBoostItem }>(
-        "/feed/boost/end",
-        "POST",
-        undefined,
-        { boostId },
-    );
+    return sendApiRequest<{ item: ResourceBoostItem }>("/feed/boost/end", "POST", undefined, { boostId });
 }

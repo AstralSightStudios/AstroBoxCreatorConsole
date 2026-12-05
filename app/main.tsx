@@ -50,7 +50,7 @@ const isMacOS = typeof navigator !== "undefined" && isDesktopMac({
   maxTouchPoints: navigator.maxTouchPoints,
 });
 
-if (isMacOS && typeof document !== "undefined") {
+if (isMacOS && window.parent === window && "__TAURI_INTERNALS__" in window) {
   document.documentElement.classList.add("macos");
 }
 

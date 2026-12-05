@@ -1,3 +1,4 @@
+import { navigateAbHostApp, useAbEmbedState } from "~/logic/ab-embed-bridge";
 import { useCallback, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -56,6 +57,7 @@ export default function AccountsSection({
   cardClassName?: string;
 }) {
   const accounts = useAccountState();
+  const { connected } = useAbEmbedState();
   const githubLogin = useGithubLoginState();
   const access = useCommunityRepoManageAccess();
 
@@ -187,6 +189,8 @@ export default function AccountsSection({
                 <SignOutIcon size={15} />
                 退出登录
               </Button>
+            ) : connected ? (
+              <Button onClick={() => navigateAbHostApp("/login/native")}>登录 AstroBox</Button>
             ) : (
               <Button asChild>
                 <Link to="/login">登录 AstroBox</Link>

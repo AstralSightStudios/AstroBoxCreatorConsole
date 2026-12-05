@@ -1,6 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { setAstroboxTokens } from "~/logic/account/store";
-import { refreshAstroboxAccount } from "~/logic/account/astrobox";
+import { getAstroboxToken } from "~/logic/account/store";
+import { clearAstroboxAccount, persistAstroboxAccount } from "~/logic/account/astrobox";
+import { getSelfUserInfo } from "~/api/astrobox/auth";
+import { setEmbeddedApiBase } from "~/config/abserver";
 
 export const AB_BRIDGE_CHANNEL = "ab-cc-bridge" as const;
 export const AB_BRIDGE_VERSION = 1 as const;
@@ -18,6 +20,7 @@ export interface AbHostContext {
     right: number;
   };
   initialPath?: string;
+  apiBaseUrl?: string;
 }
 
 export interface AbEmbedState {
@@ -118,18 +121,41 @@ export function navigateAbHostApp(path: string, props?: Record<string, unknown>)
   });
 }
 
+export function reportAbRoute(title?: string) {
+  postToParent({
+    channel: AB_BRIDGE_CHANNEL,
+    version: AB_BRIDGE_VERSION,
+    kind: "event",
+    event: "cc:route_changed",
+    payload: { title },
+  });
+}
+
+let sessionRevision = 0;
+let importedToken: string | null = null;
 async function syncSessionFromAbHost() {
+  const revision = ++sessionRevision;
   try {
     const session = await invokeAbHostCommand<{
       authenticated: boolean;
       token: string | null;
     }>("cc_auth_get_session");
-    if (session?.authenticated && session.token) {
-      setAstroboxTokens(session.token, "");
-      void refreshAstroboxAccount({ throttleMs: 0 });
+    if (revision !== sessionRevision) return;
+    if (!session.authenticated || !session.token) {
+      if (importedToken && getAstroboxToken() === importedToken) clearAstroboxAccount();
+      importedToken = null;
+      return;
     }
+    if (session.token === getAstroboxToken()) {
+      importedToken = session.token;
+      return;
+    }
+    const profile = await getSelfUserInfo(session.token);
+    if (revision !== sessionRevision) return;
+    persistAstroboxAccount(profile, session.token);
+    importedToken = session.token;
   } catch {
-    // 宿主未登录或桥尚未就绪时静默忽略
+    // 控制台仍允许通过账号引导完成登录。
   }
 }
 
@@ -139,6 +165,7 @@ export function installAbEmbedBridge() {
   if (!state.embedded) return;
 
   window.addEventListener("message", (event: MessageEvent) => {
+    if (event.source !== window.parent) return;
     const data = event.data;
     if (!data || typeof data !== "object") return;
     if (
@@ -168,18 +195,14 @@ export function installAbEmbedBridge() {
       const name = (data as { event?: unknown }).event;
       const payload = (data as { payload?: unknown }).payload;
       if (name === "host:ready" || name === "host:context_changed") {
-        setState({
-          embedded: true,
-          connected: true,
-          hostContext: (payload as AbHostContext) ?? null,
-        });
-        if (name === "host:ready") {
-          void syncSessionFromAbHost();
-        }
+        const hostContext = (payload as AbHostContext) ?? null;
+        setEmbeddedApiBase(hostContext?.apiBaseUrl);
+        setState({ embedded: true, connected: true, hostContext });
+        void syncSessionFromAbHost();
         return;
       }
       if (name === "host:back_pressed") {
-        const canGoBack = window.history.length > 1;
+        const canGoBack = Number(window.history.state?.idx) > 0;
         if (canGoBack) {
           window.history.back();
         }

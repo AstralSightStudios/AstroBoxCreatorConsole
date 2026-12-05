@@ -181,6 +181,7 @@ const astroboxApi = axios.create({
 
 // 请求耗时统计：所有请求记录开始时间，响应侧计算 durationMs。
 astroboxApi.interceptors.request.use((config) => {
+    config.baseURL = ASTROBOX_SERVER_CONFIG.serverUrl;
     (config as RetryableAxiosRequestConfig)._startedAt = Date.now();
     return config;
 });

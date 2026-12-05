@@ -19,8 +19,8 @@ import {
 } from "./components/transition/transition-config";
 import { useFrozenOutlet } from "./components/transition/use-frozen-outlet";
 import Nav from "./layout/nav";
-import MobileTopNav from "./layout/mobile-top-nav";
-import { installAbEmbedBridge } from "./logic/ab-embed-bridge";
+import { reportAbRoute, useAbEmbedState } from "./logic/ab-embed-bridge";
+import { matchesNavPath, NAV_ITEMS_IN_ORDER } from "./layout/nav-config";
 import AutoUpdateChecker from "./components/update/AutoUpdateChecker";
 import AutoBetaUpdateChecker from "./components/update/AutoBetaUpdateChecker";
 import BroadcastDialogHost from "./components/announcement/BroadcastDialogHost";
@@ -126,6 +126,7 @@ export default function RootLayout() {
     const location = useLocation();
     const frozenOutlet = useFrozenOutlet();
     const accounts = useAccountState();
+    const { embedded, connected } = useAbEmbedState();
     const canUseConsole = hasRequiredAccounts(accounts);
     const isWelcome = location.pathname === "/welcome";
     // 未登录时只保留欢迎页与内置登录页；设置（含退出登录后）一律回到欢迎页，
@@ -139,9 +140,21 @@ export default function RootLayout() {
         startupPage: loadStartupPage(),
     });
 
+    const publishPath = "/new-resource";
+    const isPublishEntry = location.pathname === publishPath;
+    const pendingPublish = useRef(false);
+    const resumePublish = embedded && canUseConsole && isSetupPage && pendingPublish.current;
     useEffect(() => {
-        installAbEmbedBridge();
-    }, []);
+        if (embedded && isPublishEntry) pendingPublish.current = needsLogin;
+    }, [embedded, isPublishEntry, needsLogin]);
+
+    useEffect(() => {
+        if (!connected) return;
+        const title = isPublishEntry ? "发布资源" : NAV_ITEMS_IN_ORDER.find(
+            (item) => matchesNavPath(item.path, location.pathname),
+        )?.label;
+        reportAbRoute(title);
+    }, [connected, isPublishEntry, location.pathname]);
 
     useEffect(() => {
         if (startupRedirectPath) markStartupRedirectApplied();
@@ -176,7 +189,9 @@ export default function RootLayout() {
                         <AfdianAiAutoReplyHost />
                     </>
                 )}
-                {needsLogin ? (
+                {resumePublish ? (
+                    <Navigate to={publishPath} replace />
+                ) : needsLogin ? (
                     <Navigate to="/welcome" replace />
                 ) : startupRedirectPath ? (
                     // 先于常规内容渲染跳转，避免概览页闪一帧再跳走。
@@ -252,7 +267,6 @@ export default function RootLayout() {
                             （InboxButton 挂在页面 header，全链路无 Drawer）。 */}
                         <InboxDrawerProvider>
                             <div className="flex h-full min-h-0 w-full flex-col md:flex-row">
-                                <MobileTopNav />
                                 <Nav />
                                 <main className="flex-1 h-full min-h-0 min-w-0">
                                     <PageTransition />
