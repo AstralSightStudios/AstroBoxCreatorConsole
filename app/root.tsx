@@ -19,6 +19,8 @@ import {
 } from "./components/transition/transition-config";
 import { useFrozenOutlet } from "./components/transition/use-frozen-outlet";
 import Nav from "./layout/nav";
+import MobileTopNav from "./layout/mobile-top-nav";
+import { installAbEmbedBridge } from "./logic/ab-embed-bridge";
 import AutoUpdateChecker from "./components/update/AutoUpdateChecker";
 import AutoBetaUpdateChecker from "./components/update/AutoBetaUpdateChecker";
 import BroadcastDialogHost from "./components/announcement/BroadcastDialogHost";
@@ -138,6 +140,10 @@ export default function RootLayout() {
     });
 
     useEffect(() => {
+        installAbEmbedBridge();
+    }, []);
+
+    useEffect(() => {
         if (startupRedirectPath) markStartupRedirectApplied();
     }, [startupRedirectPath]);
 
@@ -245,9 +251,10 @@ export default function RootLayout() {
                             连带收起侧栏并把信箱一起卸载。结构对齐 AstroBox 端
                             （InboxButton 挂在页面 header，全链路无 Drawer）。 */}
                         <InboxDrawerProvider>
-                            <div className="flex h-full min-h-0 w-full flex-row">
+                            <div className="flex h-full min-h-0 w-full flex-col md:flex-row">
+                                <MobileTopNav />
                                 <Nav />
-                                <main className="flex-1 h-full min-w-0">
+                                <main className="flex-1 h-full min-h-0 min-w-0">
                                     <PageTransition />
                                 </main>
                             </div>
