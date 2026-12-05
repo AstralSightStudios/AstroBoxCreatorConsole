@@ -7,18 +7,15 @@ import {
   Tooltip,
 } from "~/components/ScaleAwareThemes";
 import {
-  DownloadSimple,
   MagnifyingGlass,
-  PencilSimple,
   Plus,
   Trash,
   XIcon,
 } from "@phosphor-icons/react";
 import FloatingDrawer from "~/components/drawer/FloatingDrawer";
-import { AdminPage, Panel, formatDateTime } from "~/components/admin/AdminPage";
+import { AdminPage, Panel } from "~/components/admin/AdminPage";
 import {
   describeReviewAssistError,
-  usePresetImportDefaults,
   usePresetRemove,
   usePresetSave,
   useReviewPresets,
@@ -80,16 +77,8 @@ function PresetRow({
         <p className="mt-1 line-clamp-2 text-xs leading-5 text-white/50">
           {preset.body.trim() || "（仅引用准则，没有正文）"}
         </p>
-        <p className="mt-1 text-[11px] text-white/30">
-          {formatDateTime(preset.updatedAt)}
-          {preset.updatedBy ? ` · ${preset.updatedBy}` : ""}
-        </p>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <PencilSimple
-          size={15}
-          className="text-white/25 transition group-hover:text-white/70"
-        />
+      <div className="flex shrink-0 items-center">
         <Tooltip content="删除">
           <IconButton
             size="1"
@@ -223,7 +212,6 @@ function PresetEditorDrawer({
  */
 export default function ReviewPresetsPage() {
   const presets = useReviewPresets();
-  const importDefaults = usePresetImportDefaults();
   const [deleting, setDeleting] = useState<ReviewPreset | null>(null);
   const remove = usePresetRemove({ onSuccess: () => setDeleting(null) });
   const [query, setQuery] = useState("");
@@ -276,29 +264,13 @@ export default function ReviewPresetsPage() {
           <Plus size={14} weight="bold" />
           新建
         </Button>
-        <Button
-          variant="soft"
-          disabled={importDefaults.isPending}
-          onClick={() => importDefaults.mutate()}
-        >
-          <DownloadSimple size={14} weight="bold" />
-          {importDefaults.isPending ? "导入中…" : "导入默认"}
-        </Button>
       </div>
 
       {presets.presets.length === 0 ? (
         <Panel title="还没有预制回复">
-          <div className="flex flex-col items-start gap-3 py-2 text-sm text-white/60">
-            <p>可以先导入一份默认内容（整理自审核常用语），再按需修改。</p>
-            <Button
-              variant="soft"
-              disabled={importDefaults.isPending}
-              onClick={() => importDefaults.mutate()}
-            >
-              <DownloadSimple size={14} weight="bold" />
-              {importDefaults.isPending ? "导入中…" : "导入默认预制回复"}
-            </Button>
-          </div>
+          <p className="py-2 text-sm text-white/45">
+            服务端同步到内容后会自动显示在这里，也可以点「新建」自行添加。
+          </p>
         </Panel>
       ) : groups.length === 0 ? (
         <Panel title="没有匹配的预制回复">

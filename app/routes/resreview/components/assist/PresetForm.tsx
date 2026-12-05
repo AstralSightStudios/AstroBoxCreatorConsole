@@ -1,5 +1,6 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Select, TextArea, TextField } from "~/components/ScaleAwareThemes";
+import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import { guidelineLabel, resolveGuidelineRefs } from "~/logic/review-assist/guidelines";
 import {
   composePresetReply,
@@ -34,7 +35,6 @@ export function PresetForm({
 }: PresetFormProps) {
   const guidelines = useReviewGuidelines(active);
   const [pickingRules, setPickingRules] = useState(false);
-  const categoryListId = useId().replace(/:/g, "");
 
   useEffect(() => {
     if (!active) setPickingRules(false);
@@ -65,22 +65,36 @@ export function PresetForm({
             onChange={(event) => patch({ title: event.target.value })}
           />
         </label>
-        <label className="flex flex-col gap-1 text-xs text-white/60">
-          分组
-          <TextField.Root
-            radius="large"
-            value={draft.category}
-            maxLength={40}
-            placeholder="例如：封面"
-            list={categoryListId}
-            onChange={(event) => patch({ category: event.target.value })}
-          />
-          <datalist id={categoryListId}>
-            {categories.map((category) => (
-              <option key={category} value={category} />
-            ))}
-          </datalist>
-        </label>
+        <div className="flex flex-col gap-1.5 text-xs text-white/60">
+          <label className="flex flex-col gap-1">
+            分组
+            <TextField.Root
+              radius="large"
+              value={draft.category}
+              maxLength={40}
+              placeholder="直接输入新分组，或点下方已有分组"
+              onChange={(event) => patch({ category: event.target.value })}
+            />
+          </label>
+          {categories.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {categories.map((category) => (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => patch({ category })}
+                  className={`rounded-full border px-2 py-0.5 text-[11px] transition ${
+                    draft.category.trim() === category
+                      ? "border-sky-400/40 bg-sky-500/15 text-sky-100"
+                      : "border-white/10 bg-white/[0.04] text-white/50 hover:bg-white/10 hover:text-white/80"
+                  }`}
+                >
+                  {category}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       <label className="flex flex-col gap-1 text-xs text-white/60">
@@ -106,10 +120,22 @@ export function PresetForm({
           <span>引用的准则（原文按文档当前内容自动展开）</span>
           <button
             type="button"
-            className="text-sky-200 hover:text-sky-100"
+            aria-label={pickingRules ? "收起准则选择" : "展开准则选择"}
+            title={
+              pickingRules
+                ? "收起"
+                : draft.rules.length > 0
+                  ? "修改引用的准则"
+                  : "选择准则"
+            }
+            className="grid size-6 place-items-center rounded-md text-sky-200 transition hover:bg-white/10 hover:text-sky-100"
             onClick={() => setPickingRules((value) => !value)}
           >
-            {pickingRules ? "收起" : draft.rules.length > 0 ? "修改" : "选择准则"}
+            {pickingRules ? (
+              <CaretUpIcon size={14} weight="bold" />
+            ) : (
+              <CaretDownIcon size={14} weight="bold" />
+            )}
           </button>
         </div>
         {pickingRules ? (

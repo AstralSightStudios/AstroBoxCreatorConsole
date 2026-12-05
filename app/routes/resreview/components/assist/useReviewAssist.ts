@@ -74,7 +74,8 @@ export function useReviewPresets(enabled = true) {
     queryKey: REVIEW_PRESETS_QUERY_KEY,
     queryFn: async () => (await ReviewAssistApi.presets.list()).items,
     enabled: enabled && signedIn,
-    staleTime: 60_000,
+    // 进入页面 / 打开弹窗时向服务端拉最新；数据仍留在 Query 缓存里复用。
+    staleTime: 0,
     retry: false,
   });
   return { ...query, presets: query.data ?? [], signedIn };
@@ -142,22 +143,6 @@ export function usePresetRemove(options: PresetMutationCallbacks = {}) {
       void queryClient.invalidateQueries({ queryKey: REVIEW_PRESETS_QUERY_KEY });
       toast.success("预制回复已删除");
       options.onSuccess?.();
-    },
-    onError: (error) => toast.error(describeReviewAssistError(error)),
-  });
-}
-
-export function usePresetImportDefaults() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ReviewAssistApi.presets.importDefaults,
-    onSuccess: (result) => {
-      queryClient.setQueryData(REVIEW_PRESETS_QUERY_KEY, result.items);
-      toast.success(
-        result.added > 0
-          ? `已导入 ${result.added} 条默认预制回复`
-          : "默认预制回复都已经在列表里了",
-      );
     },
     onError: (error) => toast.error(describeReviewAssistError(error)),
   });
