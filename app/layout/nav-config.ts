@@ -1,6 +1,7 @@
 import type { Icon } from "@phosphor-icons/react";
 import {
   ArchiveIcon,
+  ArticleIcon,
   CalendarStarIcon,
   PackageIcon,
   ChartBarIcon,
@@ -76,6 +77,18 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         icon: CalendarStarIcon,
         label: "活动 Event",
         path: "/events",
+      },
+      {
+        id: "creator-articles",
+        icon: ArticleIcon,
+        label: "投稿文章",
+        path: "/articles",
+      },
+      {
+        id: "creator-boost",
+        icon: RocketLaunchIcon,
+        label: "作品推流",
+        path: "/boost",
       },
     ],
   },
