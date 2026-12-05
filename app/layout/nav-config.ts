@@ -90,6 +90,12 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         label: "作品推流",
         path: "/boost",
       },
+      {
+        id: "creator-orgs",
+        icon: UsersThreeIcon,
+        label: "组织共创",
+        path: "/orgs",
+      },
     ],
   },
   {
