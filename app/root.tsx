@@ -20,7 +20,11 @@ import {
 import { useFrozenOutlet } from "./components/transition/use-frozen-outlet";
 import Nav from "./layout/nav";
 import MobileTopNav from "./layout/mobile-top-nav";
-import { installAbEmbedBridge } from "./logic/ab-embed-bridge";
+import {
+    installAbEmbedBridge,
+    shouldHideAfdianInEmbed,
+    useAbEmbedState,
+} from "./logic/ab-embed-bridge";
 import AutoUpdateChecker from "./components/update/AutoUpdateChecker";
 import AutoBetaUpdateChecker from "./components/update/AutoBetaUpdateChecker";
 import BroadcastDialogHost from "./components/announcement/BroadcastDialogHost";
@@ -139,6 +143,14 @@ export default function RootLayout() {
         startupPage: loadStartupPage(),
     });
 
+    const embedState = useAbEmbedState();
+    const hideAfdian = shouldHideAfdianInEmbed(embedState);
+    const isBlockedAfdianRoute =
+        hideAfdian &&
+        (location.pathname === "/afdian-income" ||
+            location.pathname === "/afdian-messages" ||
+            location.pathname.startsWith("/afdian-"));
+
     useEffect(() => {
         installAbEmbedBridge();
     }, []);
@@ -172,12 +184,14 @@ export default function RootLayout() {
                 {canUseConsole && (
                     <>
                         <BroadcastDialogHost />
-                        <AfdianMessageNotificationHost />
-                        <AfdianAiAutoReplyHost />
+                        {!hideAfdian && <AfdianMessageNotificationHost />}
+                        {!hideAfdian && <AfdianAiAutoReplyHost />}
                     </>
                 )}
                 {needsLogin ? (
                     <Navigate to="/welcome" replace />
+                ) : isBlockedAfdianRoute ? (
+                    <Navigate to="/" replace />
                 ) : startupRedirectPath ? (
                     // 先于常规内容渲染跳转，避免概览页闪一帧再跳走。
                     <Navigate to={startupRedirectPath} replace />

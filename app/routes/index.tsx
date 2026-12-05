@@ -21,6 +21,7 @@ import { loadDeviceNameMap, resolveDeviceName } from "~/logic/devices/catalog";
 import { getCreatorAnalysisResources } from "~/api/astrobox/analysis";
 import { loadOwnedCatalogResourcesForCurrentUser } from "~/logic/publish/resources";
 import { useAccountState } from "~/logic/account/store";
+import { shouldHideAfdianInEmbed, useAbEmbedState } from "~/logic/ab-embed-bridge";
 
 const DEFAULT_FILTERS: {
     period: DashboardPeriod;
@@ -345,6 +346,8 @@ function normalizeDashboardDeviceNames(
 export default function Home() {
     const navigate = useNavigate();
     const accountState = useAccountState();
+    const embedState = useAbEmbedState();
+    const hideAfdian = shouldHideAfdianInEmbed(embedState);
     const astroboxToken = accountState.astrobox?.token;
     const [dashboardData, setDashboardData] =
         useState<CreatorConsoleDashboardResponse | null>(null);
@@ -570,7 +573,7 @@ export default function Home() {
                         : "请先登录 AstroBox 账号。"
                 }
             />
-            <AfdianIncomeOverview />
+            {!hideAfdian && <AfdianIncomeOverview />}
             <AnalysisSummary
                 data={dashboardData}
                 loading={dashboardLoading}

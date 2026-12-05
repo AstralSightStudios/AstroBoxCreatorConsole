@@ -1,8 +1,13 @@
 import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { useLocation, useNavigate } from "react-router";
 import { useAccountState } from "~/logic/account/store";
-import { closeToAbHost, useAbEmbedState } from "~/logic/ab-embed-bridge";
 import {
+  closeToAbHost,
+  shouldHideAfdianInEmbed,
+  useAbEmbedState,
+} from "~/logic/ab-embed-bridge";
+import {
+  isAfdianNavItem,
   isNavItemPermitted,
   matchesNavPath,
   NAV_ITEMS_IN_ORDER,
@@ -17,9 +22,14 @@ export default function MobileTopNav() {
   const navigate = useNavigate();
   const accountState = useAccountState();
   const roles = accountState.astrobox?.roles ?? [];
-  const { embedded, hostContext } = useAbEmbedState();
+  const embedState = useAbEmbedState();
+  const { embedded, hostContext } = embedState;
+  const hideAfdian = shouldHideAfdianInEmbed(embedState);
 
-  const items = NAV_ITEMS_IN_ORDER.filter((item) => isNavItemPermitted(item, roles));
+  const items = NAV_ITEMS_IN_ORDER.filter(
+    (item) =>
+      isNavItemPermitted(item, roles) && !(hideAfdian && isAfdianNavItem(item)),
+  );
   const safeTop = hostContext?.safeAreaInsets?.top ?? 0;
 
   return (

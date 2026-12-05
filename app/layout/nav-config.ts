@@ -352,3 +352,11 @@ export function getSegments(pathname: string) {
     .split("/")
     .filter((segment) => segment.length > 0);
 }
+
+export function isAfdianNavSection(section: Pick<NavSectionConfig, "id">) {
+  return section.id === "afdian";
+}
+
+export function isAfdianNavItem(item: Pick<NavLinkConfig, "id" | "path">) {
+  return item.id.startsWith("afdian-") || item.path.startsWith("/afdian");
+}

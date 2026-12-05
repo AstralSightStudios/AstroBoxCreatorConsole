@@ -6,6 +6,7 @@ import PageHeader from "~/components/page-header";
 import Page from "~/layout/page";
 import { hasCreatorPlusOrAbove } from "~/logic/account/permissions";
 import { useDisplayAccount } from "~/logic/account/store";
+import { shouldHideAfdianInEmbed, useAbEmbedState } from "~/logic/ab-embed-bridge";
 import {
   availableEncryptTabs,
   resolveEncryptTab,
@@ -24,10 +25,15 @@ const TAB_TRIGGER_CLASS =
 
 export default function ResourceEncrypt() {
   const displayAccount = useDisplayAccount();
+  const embedState = useAbEmbedState();
+  const hideAfdian = shouldHideAfdianInEmbed(embedState);
   const isVip = hasCreatorPlusOrAbove(displayAccount.plan);
   const [params, setParams] = useSearchParams();
-  const tab = resolveEncryptTab(params.get("tab"), isVip);
-  const tabs = availableEncryptTabs(isVip);
+  const allTabs = availableEncryptTabs(isVip);
+  const tabs = hideAfdian ? allTabs.filter((item) => item.key !== "reissue") : allTabs;
+  const resolvedTab = resolveEncryptTab(params.get("tab"), isVip);
+  const tab: EncryptTab =
+    hideAfdian && resolvedTab === "reissue" ? (tabs[0]?.key ?? "platform") : resolvedTab;
 
   // 分页签只在首次打开时才挂载（避免一进页面就并发拉取所有管理卡片的数据），
   // 挂载后保持存活、只隐藏：爱发电凭据、已拉取的订单、选中的资源切换页签不会丢。

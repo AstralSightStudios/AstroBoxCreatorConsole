@@ -1,6 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { setAstroboxTokens } from "~/logic/account/store";
+import {
+  logoutAccount,
+  upsertAstroboxAccountFromHost,
+} from "~/logic/account/store";
 import { refreshAstroboxAccount } from "~/logic/account/astrobox";
+import {
+  setAstroboxServerUrl,
+  type AstroboxServerNodeId,
+} from "~/config/abserver";
 
 export const AB_BRIDGE_CHANNEL = "ab-cc-bridge" as const;
 export const AB_BRIDGE_VERSION = 1 as const;
@@ -11,6 +18,9 @@ export interface AbHostContext {
   isMobileViewport: boolean;
   appearance: "light" | "dark";
   locale: string;
+  accountSource?: AstroboxServerNodeId;
+  apiBaseUrl?: string;
+  hideAfdian?: boolean;
   safeAreaInsets: {
     top: number;
     bottom: number;
@@ -20,13 +30,28 @@ export interface AbHostContext {
   initialPath?: string;
 }
 
+export interface AbHostSessionPayload {
+  authenticated: boolean;
+  userId?: string | null;
+  name?: string | null;
+  username?: string | null;
+  email?: string | null;
+  plan?: string | null;
+  githubUsername?: string | null;
+  avatar?: string | null;
+  token: string | null;
+  accountSource?: AstroboxServerNodeId;
+  apiBaseUrl?: string;
+}
+
 export interface AbEmbedState {
   embedded: boolean;
   connected: boolean;
   hostContext: AbHostContext | null;
+  hostGithubUsername: string | null;
 }
 
-function detectEmbeddedRuntime(): boolean {
+export function isAbEmbeddedRuntime(): boolean {
   if (typeof window === "undefined") return false;
   try {
     const params = new URLSearchParams(window.location.search);
@@ -38,9 +63,10 @@ function detectEmbeddedRuntime(): boolean {
 }
 
 let state: AbEmbedState = {
-  embedded: detectEmbeddedRuntime(),
+  embedded: isAbEmbeddedRuntime(),
   connected: false,
   hostContext: null,
+  hostGithubUsername: null,
 };
 
 const listeners = new Set<() => void>();
@@ -62,6 +88,12 @@ function notify() {
 function setState(patch: Partial<AbEmbedState>) {
   state = { ...state, ...patch };
   notify();
+}
+
+/** 嵌入 AstroBox 客户端内使用时隐藏全部爱发电功能（账号登录、收入、私信、自动回复与补单）。 */
+export function shouldHideAfdianInEmbed(current: AbEmbedState = state): boolean {
+  if (!current.embedded) return false;
+  return current.hostContext?.hideAfdian !== false;
 }
 
 function postToParent(payload: unknown) {
@@ -118,19 +150,43 @@ export function navigateAbHostApp(path: string, props?: Record<string, unknown>)
   });
 }
 
-async function syncSessionFromAbHost() {
+export async function syncSessionFromAbHost(forceRefresh = false): Promise<boolean> {
+  if (!state.embedded) return false;
   try {
-    const session = await invokeAbHostCommand<{
-      authenticated: boolean;
-      token: string | null;
-    }>("cc_auth_get_session");
-    if (session?.authenticated && session.token) {
-      setAstroboxTokens(session.token, "");
-      void refreshAstroboxAccount({ throttleMs: 0 });
+    const session = await invokeAbHostCommand<AbHostSessionPayload>(
+      "cc_auth_get_session",
+      forceRefresh ? { forceRefresh: true } : undefined,
+    );
+    if (session?.apiBaseUrl) {
+      setAstroboxServerUrl(session.apiBaseUrl, { persist: false });
     }
+    setState({
+      hostGithubUsername: session?.githubUsername?.trim() || null,
+    });
+    if (session?.authenticated && session.token) {
+      upsertAstroboxAccountFromHost({
+        token: session.token,
+        name: session.name,
+        username: session.username,
+        email: session.email,
+        avatar: session.avatar,
+        plan: session.plan,
+      });
+      void refreshAstroboxAccount({ throttleMs: 0 });
+      return true;
+    }
+    if (session && !session.authenticated) {
+      logoutAccount("astrobox");
+    }
+    return false;
   } catch {
-    // 宿主未登录或桥尚未就绪时静默忽略
+    return false;
   }
+}
+
+/** 供 API 层在 401/403 时委托 AstroBox 宿主静默续期 token。 */
+export async function refreshAstroboxSessionFromHost(): Promise<boolean> {
+  return syncSessionFromAbHost(true);
 }
 
 export function installAbEmbedBridge() {
@@ -168,14 +224,16 @@ export function installAbEmbedBridge() {
       const name = (data as { event?: unknown }).event;
       const payload = (data as { payload?: unknown }).payload;
       if (name === "host:ready" || name === "host:context_changed") {
+        const hostContext = (payload as AbHostContext) ?? null;
+        if (hostContext?.apiBaseUrl) {
+          setAstroboxServerUrl(hostContext.apiBaseUrl, { persist: false });
+        }
         setState({
           embedded: true,
           connected: true,
-          hostContext: (payload as AbHostContext) ?? null,
+          hostContext,
         });
-        if (name === "host:ready") {
-          void syncSessionFromAbHost();
-        }
+        void syncSessionFromAbHost(false);
         return;
       }
       if (name === "host:back_pressed") {

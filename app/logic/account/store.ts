@@ -390,8 +390,57 @@ export function getAstroboxToken(): string | undefined {
     return loadAccountState().astrobox?.token || undefined;
 }
 
+function detectEmbeddedRuntimeForGate(): boolean {
+    if (typeof window === "undefined") return false;
+    try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("ab_embed") === "1") return true;
+        return window.parent !== window;
+    } catch {
+        return false;
+    }
+}
+
 export function hasRequiredAccounts(state: AccountState): boolean {
-    return Boolean(state.astrobox?.token?.trim() && state.github?.token?.trim());
+    const hasAstrobox = Boolean(state.astrobox?.token?.trim());
+    if (!hasAstrobox) return false;
+    // 嵌入 AstroBox 客户端时复用宿主 AstroBox 账号即可进入控制台，
+    // GitHub 仅在涉及仓库 PR/审核操作时按需授权，不阻断社区/分析/测试分发等能力。
+    if (detectEmbeddedRuntimeForGate()) {
+        return true;
+    }
+    return Boolean(state.github?.token?.trim());
+}
+
+export function upsertAstroboxAccountFromHost(session: {
+    token: string;
+    name?: string | null;
+    username?: string | null;
+    email?: string | null;
+    avatar?: string | null;
+    plan?: string | null;
+}) {
+    const token = session.token.trim();
+    if (!token) return false;
+    const state = loadAccountState();
+    const prev = state.astrobox;
+    const next: AccountState = {
+        ...state,
+        activeProvider: state.activeProvider ?? "astrobox",
+        astrobox: {
+            avatar: session.avatar?.trim() || prev?.avatar || "",
+            name: session.name?.trim() || prev?.name || session.username?.trim() || "AstroBox 用户",
+            username: session.username?.trim() || prev?.username || "",
+            plan: session.plan?.trim() || prev?.plan || "None",
+            email: session.email?.trim() || prev?.email || "",
+            token,
+            refreshToken: prev?.refreshToken || "",
+            roles: prev?.roles ?? [],
+            activeSocialBan: prev?.activeSocialBan ?? null,
+        },
+    };
+    saveAccountState(next);
+    return true;
 }
 
 export function getAstroboxRefreshToken(): string | undefined {
