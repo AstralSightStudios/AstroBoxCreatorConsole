@@ -31,6 +31,7 @@ import {
   type EventPriority,
 } from "~/api/astrobox/events";
 import { getCreatorCommentsSummary } from "~/api/astrobox/interactions";
+import { listMyOrganizations } from "~/api/astrobox/org";
 
 const BADGE_OPTIONS: Array<{ value: EventBadgeType; label: string }> = [
   { value: "major_update", label: "重大更新" },
@@ -74,6 +75,7 @@ export default function CreatorEventsPage() {
   const [priority, setPriority] = useState<EventPriority>("high");
   const [selectedResources, setSelectedResources] = useState<string[]>([]);
   const [manualResourceIds, setManualResourceIds] = useState("");
+  const [organizationId, setOrganizationId] = useState<string>("none");
   const [startsAt, setStartsAt] = useState(initialDates.start);
   const [endsAt, setEndsAt] = useState(initialDates.end);
 
@@ -85,6 +87,11 @@ export default function CreatorEventsPage() {
   const resourcesQuery = useQuery({
     queryKey: ["creator-comments-summary"],
     queryFn: () => getCreatorCommentsSummary(),
+  });
+
+  const orgsQuery = useQuery({
+    queryKey: ["my-organizations"],
+    queryFn: () => listMyOrganizations(),
   });
 
   const createMutation = useMutation({
@@ -101,6 +108,7 @@ export default function CreatorEventsPage() {
         throw new Error("请填写活动标题和封面链接");
       }
       return createCreatorEvent({
+        organizationId: organizationId !== "none" ? organizationId : null,
         badgeType,
         badgeLabel: badgeLabel.trim() || "作者公告",
         title: title.trim(),
@@ -123,6 +131,7 @@ export default function CreatorEventsPage() {
       setBodyMarkdown("");
       setSelectedResources([]);
       setManualResourceIds("");
+      setOrganizationId("none");
       void queryClient.invalidateQueries({ queryKey: ["creator-events"] });
     },
     onError: (err) => {
@@ -158,6 +167,16 @@ export default function CreatorEventsPage() {
   });
 
   const ownedResources = resourcesQuery.data?.resources ?? [];
+  const myOrgs = orgsQuery.data?.items ?? [];
+  const activeOrg = myOrgs.find((o) => o.id === organizationId) ?? null;
+  const selectableResources = activeOrg
+    ? [
+        ...ownedResources,
+        ...activeOrg.resources
+          .filter((r) => !ownedResources.some((o) => o.resourceId === r.id))
+          .map((r) => ({ resourceId: r.id, resourceName: `${r.name}（组织共创）` })),
+      ]
+    : ownedResources;
   const items = eventsQuery.data?.items ?? [];
 
   const toggleResource = (id: string) => {
@@ -364,13 +383,34 @@ export default function CreatorEventsPage() {
               />
             </div>
 
+            {myOrgs.length > 0 && (
+              <div>
+                <Text as="label" size="1" color="gray">
+                  关联组织（可选：发起跨成员多作品的组织联合活动）
+                </Text>
+                <div className="mt-1">
+                  <Select.Root value={organizationId} onValueChange={setOrganizationId}>
+                    <Select.Trigger />
+                    <Select.Content>
+                      <Select.Item value="none">仅个人发布</Select.Item>
+                      {myOrgs.map((org) => (
+                        <Select.Item key={org.id} value={org.id}>
+                          {org.name}（{org.shortName}）
+                        </Select.Item>
+                      ))}
+                    </Select.Content>
+                  </Select.Root>
+                </div>
+              </div>
+            )}
+
             <div>
               <Text as="label" size="1" color="gray">
                 绑定作品（可多选，支持多作品联合促销）
               </Text>
-              {ownedResources.length > 0 && (
+              {selectableResources.length > 0 && (
                 <Flex gap="1.5" wrap="wrap" mt="1.5">
-                  {ownedResources.map((res) => {
+                  {selectableResources.map((res) => {
                     const active = selectedResources.includes(res.resourceId);
                     return (
                       <Button

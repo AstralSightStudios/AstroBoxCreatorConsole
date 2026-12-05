@@ -11,11 +11,18 @@ import {
     type GithubRequestIdentity,
 } from "../account/github-tokens";
 import { log } from "~/logic/logging";
+import {
+    isAbEmbeddedRuntime,
+    requestHttpViaAbHost,
+} from "~/logic/ab-embed-bridge";
 
 const isWeb =
     typeof window !== "undefined" && !(window as any).__TAURI_INTERNALS__;
 
 function proxyGithubUrl(url: string): string {
+    if (isAbEmbeddedRuntime()) {
+        return url;
+    }
     if (isWeb && url.startsWith("https://api.github.com/")) {
         return url.replace("https://api.github.com/", "/github-api/");
     }
@@ -341,15 +348,55 @@ export async function githubFetch<T>(
 
         let response: Response;
         try {
-            response = await fetch(proxyGithubUrl(url), {
-                ...init,
-                signal: controller.signal,
-                // GitHub REST API 的 GET 响应带 `Cache-Control: private, max-age=60`，
-                // WebView 会直接命中本地缓存返回 60 秒前的旧数据，导致刚提交的
-                // review/评论重新拉取时看不到（如 NEEDFIX 后状态不刷新）。一律绕过。
-                cache: method === "GET" ? "no-store" : undefined,
-                headers,
-            });
+            if (
+                isAbEmbeddedRuntime() &&
+                (init.body === undefined ||
+                    init.body === null ||
+                    typeof init.body === "string")
+            ) {
+                const headerMap: Record<string, string> = {
+                    "User-Agent": "AstroBoxCreatorConsole",
+                };
+                headers.forEach((value, key) => {
+                    headerMap[key] = value;
+                });
+                const hostRes = await requestHttpViaAbHost(
+                    {
+                        url,
+                        method,
+                        headers: headerMap,
+                        bodyText:
+                            typeof init.body === "string"
+                                ? init.body
+                                : undefined,
+                        responseType: "text",
+                    },
+                    timeoutMs,
+                );
+                const noBodyStatus =
+                    hostRes.status === 204 ||
+                    hostRes.status === 205 ||
+                    hostRes.status === 304;
+                response = new Response(
+                    noBodyStatus ? null : (hostRes.bodyText ?? ""),
+                    {
+                        status: hostRes.status,
+                        headers: hostRes.contentType
+                            ? { "content-type": hostRes.contentType }
+                            : undefined,
+                    },
+                );
+            } else {
+                response = await fetch(proxyGithubUrl(url), {
+                    ...init,
+                    signal: controller.signal,
+                    // GitHub REST API 的 GET 响应带 `Cache-Control: private, max-age=60`，
+                    // WebView 会直接命中本地缓存返回 60 秒前的旧数据，导致刚提交的
+                    // review/评论重新拉取时看不到（如 NEEDFIX 后状态不刷新）。一律绕过。
+                    cache: method === "GET" ? "no-store" : undefined,
+                    headers,
+                });
+            }
         } catch (error) {
             clearTimeout(timer);
             const aborted = (error as Error)?.name === "AbortError";

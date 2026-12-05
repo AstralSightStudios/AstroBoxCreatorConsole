@@ -1,5 +1,12 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
-import { ASTROBOX_SERVER_CONFIG } from "~/config/abserver";
+import {
+    ASTROBOX_SERVER_CONFIG,
+    subscribeAstroboxServerUrl,
+} from "~/config/abserver";
+import {
+    isAbEmbeddedRuntime,
+    refreshAstroboxSessionFromHost,
+} from "~/logic/ab-embed-bridge";
 import { log } from "~/logic/logging";
 import {
     getAstroboxToken,
@@ -112,6 +119,11 @@ function classifyRefreshFailure(error: unknown): "invalid" | "transient" {
 async function performTokenRefresh(): Promise<RefreshResult> {
     const refreshToken = getAstroboxRefreshToken();
     if (!refreshToken) {
+        // 嵌入 AstroBox 客户端时由宿主保管 refreshToken，委托宿主静默续期并同步新 token
+        if (isAbEmbeddedRuntime()) {
+            const refreshed = await refreshAstroboxSessionFromHost();
+            return refreshed ? "success" : "invalid";
+        }
         return "invalid";
     }
 
@@ -179,7 +191,11 @@ const astroboxApi = axios.create({
     baseURL: ASTROBOX_SERVER_CONFIG.serverUrl,
 });
 
-// 请求耗时统计：所有请求记录开始时间，响应侧计算 durationMs。
+subscribeAstroboxServerUrl((nextUrl) => {
+    astroboxApi.defaults.baseURL = nextUrl;
+});
+
+// 请求耗时统计：所有请求记录开始时间，并始终跟随当前所选服务节点。
 astroboxApi.interceptors.request.use((config) => {
     config.baseURL = ASTROBOX_SERVER_CONFIG.serverUrl;
     (config as RetryableAxiosRequestConfig)._startedAt = Date.now();

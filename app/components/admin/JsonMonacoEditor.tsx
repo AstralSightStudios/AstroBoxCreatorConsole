@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import * as monaco from "monaco-editor";
+import * as monaco from "monaco-editor/esm/vs/editor/editor.api.js";
+import { jsonDefaults } from "monaco-editor/esm/vs/language/json/monaco.contribution.js";
 
 interface JsonMonacoEditorProps {
   value: string;
@@ -93,7 +94,7 @@ export default function JsonMonacoEditor({
   useEffect(() => {
     const model = modelRef.current;
     if (!model) return;
-    const diagnostics = monaco.json.jsonDefaults.diagnosticsOptions;
+    const diagnostics = jsonDefaults.diagnosticsOptions;
     const next = {
       ...diagnostics,
       validate: true,
@@ -108,7 +109,7 @@ export default function JsonMonacoEditor({
           ]
         : [],
     };
-    monaco.json.jsonDefaults.setDiagnosticsOptions(next);
+    jsonDefaults.setDiagnosticsOptions(next);
   }, [schema]);
 
   return (

@@ -1,4 +1,3 @@
-import { navigateAbHostApp, useAbEmbedState } from "~/logic/ab-embed-bridge";
 import { useCallback, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -38,6 +37,19 @@ import {
   type GithubReaderAccount,
 } from "~/logic/account/store";
 import { useCommunityRepoManageAccess } from "~/logic/account/repo-permission";
+import {
+  copyTextViaAbHost,
+  openExternalUrlViaAbHost,
+  shouldHideAfdianInEmbed,
+  useAbEmbedState,
+} from "~/logic/ab-embed-bridge";
+import {
+  ASTROBOX_SERVER_NODES,
+  getAstroboxServerNodeId,
+  getAstroboxServerUrl,
+  setAstroboxServerNode,
+  type AstroboxServerNodeId,
+} from "~/config/abserver";
 import AddGithubReaderDialog from "./AddGithubReaderDialog";
 import AfdianAccountSection from "./AfdianAccountSection";
 import GithubAccountsDrawer from "./GithubAccountsDrawer";
@@ -57,7 +69,15 @@ export default function AccountsSection({
   cardClassName?: string;
 }) {
   const accounts = useAccountState();
-  const { connected } = useAbEmbedState();
+  const embedState = useAbEmbedState();
+  const hideAfdian = shouldHideAfdianInEmbed(embedState);
+  const [serverNode, setServerNode] = useState<AstroboxServerNodeId>(() =>
+    getAstroboxServerNodeId(getAstroboxServerUrl()),
+  );
+  const effectiveNodeId = embedState.hostContext?.accountSource ?? serverNode;
+  const activeNodeMeta =
+    ASTROBOX_SERVER_NODES.find((n) => n.id === effectiveNodeId) ??
+    ASTROBOX_SERVER_NODES[0]!;
   const githubLogin = useGithubLoginState();
   const access = useCommunityRepoManageAccess();
 
@@ -131,10 +151,28 @@ export default function AccountsSection({
       githubSession?.verificationUriComplete ||
       githubSession?.verificationUri;
     if (!url) return;
+    if (embedState.embedded && (await openExternalUrlViaAbHost(url))) {
+      return;
+    }
     try {
       await openUrl(url);
     } catch {
       window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleCopyUserCode = async () => {
+    const code = githubSession?.userCode;
+    if (!code) return;
+    if (embedState.embedded && (await copyTextViaAbHost(code))) {
+      toast.success("已复制设备授权码");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success("已复制设备授权码");
+    } catch {
+      toast.error("复制失败，请手动复制");
     }
   };
 
@@ -155,7 +193,9 @@ export default function AccountsSection({
         }
         description={
           <Text color="gray">
-            AstroBox 和 GitHub 主账号必须登录；读取账号仅对具备社区仓库审核权限的主账号开放，用于审核者绕过 API 速率限制。
+            {embedState.embedded
+              ? `已自动复用 AstroBox 客户端账号与服务节点（${activeNodeMeta.label}）。GitHub 仅在提审/管理仓库 PR 时按需授权${embedState.hostGithubUsername ? `（已绑定 @${embedState.hostGithubUsername}）` : ""}。`
+              : "AstroBox 和 GitHub 主账号必须登录；读取账号仅对具备社区仓库审核权限的主账号开放，用于审核者绕过 API 速率限制。"}
           </Text>
         }
         className={cardClassName}
@@ -189,8 +229,6 @@ export default function AccountsSection({
                 <SignOutIcon size={15} />
                 退出登录
               </Button>
-            ) : connected ? (
-              <Button onClick={() => navigateAbHostApp("/login/native")}>登录 AstroBox</Button>
             ) : (
               <Button asChild>
                 <Link to="/login">登录 AstroBox</Link>
@@ -249,6 +287,13 @@ export default function AccountsSection({
                   <ArrowSquareOutIcon />
                   打开授权页面
                 </Button>
+                <Button
+                  variant="soft"
+                  color="gray"
+                  onClick={() => void handleCopyUserCode()}
+                >
+                  复制授权码
+                </Button>
               </Flex>
             </Flex>
           )}
@@ -263,9 +308,49 @@ export default function AccountsSection({
             </Callout.Root>
           )}
 
-          <div id="afdian-account" className="border-t border-[var(--gray-a5)]">
-            <AfdianAccountSection showNotifications={!hideNotificationSwitch} />
+          <div className="border-t border-[var(--gray-a5)] pt-3">
+            <Flex justify="between" align="center" gap="3" wrap="wrap">
+              <div className="flex flex-col gap-0.5">
+                <Text size="2" weight="medium">
+                  账号系统服务节点
+                </Text>
+                <Text size="1" color="gray">
+                  {embedState.embedded
+                    ? `跟随 AstroBox 客户端节点：${activeNodeMeta.label}`
+                    : "切换 AstroBox 账号与社区接口节点，切换后立即生效"}
+                </Text>
+              </div>
+              {embedState.embedded ? (
+                <Badge color="indigo" variant="soft">
+                  {activeNodeMeta.label}
+                </Badge>
+              ) : (
+                <Flex gap="2" wrap="wrap">
+                  {ASTROBOX_SERVER_NODES.map((node) => (
+                    <Button
+                      key={node.id}
+                      size="1"
+                      variant={effectiveNodeId === node.id ? "solid" : "soft"}
+                      color={effectiveNodeId === node.id ? "indigo" : "gray"}
+                      onClick={() => {
+                        setAstroboxServerNode(node.id);
+                        setServerNode(node.id);
+                        toast.success(`已切换至 ${node.label}`);
+                      }}
+                    >
+                      {node.label}
+                    </Button>
+                  ))}
+                </Flex>
+              )}
+            </Flex>
           </div>
+
+          {!hideAfdian && (
+            <div id="afdian-account" className="border-t border-[var(--gray-a5)]">
+              <AfdianAccountSection showNotifications={!hideNotificationSwitch} />
+            </div>
+          )}
         </div>
       </SectionCard>
 

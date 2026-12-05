@@ -1,8 +1,12 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { getAstroboxToken } from "~/logic/account/store";
-import { clearAstroboxAccount, persistAstroboxAccount } from "~/logic/account/astrobox";
-import { getSelfUserInfo } from "~/api/astrobox/auth";
-import { setEmbeddedApiBase } from "~/config/abserver";
+import {
+  logoutAccount,
+  upsertAstroboxAccountFromHost,
+} from "~/logic/account/store";
+import {
+  setAstroboxServerUrl,
+  type AstroboxServerNodeId,
+} from "~/config/abserver";
 
 export const AB_BRIDGE_CHANNEL = "ab-cc-bridge" as const;
 export const AB_BRIDGE_VERSION = 1 as const;
@@ -13,6 +17,10 @@ export interface AbHostContext {
   isMobileViewport: boolean;
   appearance: "light" | "dark";
   locale: string;
+  accountSource?: AstroboxServerNodeId;
+  apiBaseUrl?: string;
+  hideAfdian?: boolean;
+  hasHostTitlebar?: boolean;
   safeAreaInsets: {
     top: number;
     bottom: number;
@@ -20,6 +28,19 @@ export interface AbHostContext {
     right: number;
   };
   initialPath?: string;
+}
+
+export interface AbHostSessionPayload {
+  authenticated: boolean;
+  userId?: string | null;
+  name?: string | null;
+  username?: string | null;
+  email?: string | null;
+  plan?: string | null;
+  githubUsername?: string | null;
+  avatar?: string | null;
+  token: string | null;
+  accountSource?: AstroboxServerNodeId;
   apiBaseUrl?: string;
 }
 
@@ -27,9 +48,10 @@ export interface AbEmbedState {
   embedded: boolean;
   connected: boolean;
   hostContext: AbHostContext | null;
+  hostGithubUsername: string | null;
 }
 
-function detectEmbeddedRuntime(): boolean {
+export function isAbEmbeddedRuntime(): boolean {
   if (typeof window === "undefined") return false;
   try {
     const params = new URLSearchParams(window.location.search);
@@ -41,9 +63,10 @@ function detectEmbeddedRuntime(): boolean {
 }
 
 let state: AbEmbedState = {
-  embedded: detectEmbeddedRuntime(),
+  embedded: isAbEmbeddedRuntime(),
   connected: false,
   hostContext: null,
+  hostGithubUsername: null,
 };
 
 const listeners = new Set<() => void>();
@@ -65,6 +88,12 @@ function notify() {
 function setState(patch: Partial<AbEmbedState>) {
   state = { ...state, ...patch };
   notify();
+}
+
+/** 嵌入 AstroBox 客户端内使用时隐藏全部爱发电功能（账号登录、收入、私信、自动回复与补单）。 */
+export function shouldHideAfdianInEmbed(current: AbEmbedState = state): boolean {
+  if (!current.embedded) return false;
+  return current.hostContext?.hideAfdian !== false;
 }
 
 function postToParent(payload: unknown) {
@@ -102,6 +131,89 @@ export function invokeAbHostCommand<T = unknown>(
   });
 }
 
+export interface AbHostHttpRequest {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  bodyText?: string;
+  bodyJson?: unknown;
+  responseType?: "text" | "bytes";
+}
+
+export interface AbHostHttpResponse {
+  status: number;
+  ok: boolean;
+  finalUrl: string;
+  contentType?: string;
+  bodyText?: string;
+  bodyBase64?: string;
+}
+
+let customBackHandler: (() => boolean) | null = null;
+
+/** 允许 React Router 根组件接管宿主返回按键/标题栏返回按钮。返回 true 表示页面内已消费。 */
+export function registerAbBackHandler(handler: () => boolean): () => void {
+  customBackHandler = handler;
+  return () => {
+    if (customBackHandler === handler) {
+      customBackHandler = null;
+    }
+  };
+}
+
+export function requestHttpViaAbHost(
+  request: AbHostHttpRequest,
+  timeoutMs = 30_000,
+): Promise<AbHostHttpResponse> {
+  return invokeAbHostCommand<AbHostHttpResponse>(
+    "cc_http_request",
+    {
+      url: request.url,
+      method: request.method ?? "GET",
+      headers: request.headers,
+      bodyText: request.bodyText,
+      bodyJson: request.bodyJson,
+      responseType: request.responseType ?? "text",
+    },
+    timeoutMs,
+  );
+}
+
+export async function openExternalUrlViaAbHost(url: string): Promise<boolean> {
+  if (!state.embedded) return false;
+  try {
+    await invokeAbHostCommand("cc_open_external_url", { url }, 10_000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function copyTextViaAbHost(text: string): Promise<boolean> {
+  if (!state.embedded) return false;
+  try {
+    await invokeAbHostCommand("cc_copy_text", { text }, 10_000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function notifyAbHostRouteChanged(payload: {
+  path: string;
+  title?: string;
+  canGoBack: boolean;
+}) {
+  if (!state.embedded) return;
+  postToParent({
+    channel: AB_BRIDGE_CHANNEL,
+    version: AB_BRIDGE_VERSION,
+    kind: "event",
+    event: "cc:route_changed",
+    payload,
+  });
+}
+
 export function closeToAbHost() {
   postToParent({
     channel: AB_BRIDGE_CHANNEL,
@@ -121,42 +233,45 @@ export function navigateAbHostApp(path: string, props?: Record<string, unknown>)
   });
 }
 
-export function reportAbRoute(title?: string) {
-  postToParent({
-    channel: AB_BRIDGE_CHANNEL,
-    version: AB_BRIDGE_VERSION,
-    kind: "event",
-    event: "cc:route_changed",
-    payload: { title },
-  });
+export async function syncSessionFromAbHost(forceRefresh = false): Promise<boolean> {
+  if (!state.embedded) return false;
+  try {
+    const session = await invokeAbHostCommand<AbHostSessionPayload>(
+      "cc_auth_get_session",
+      forceRefresh ? { forceRefresh: true } : undefined,
+    );
+    if (session?.apiBaseUrl) {
+      setAstroboxServerUrl(session.apiBaseUrl, { persist: false });
+    }
+    setState({
+      hostGithubUsername: session?.githubUsername?.trim() || null,
+    });
+    if (session?.authenticated && session.token) {
+      upsertAstroboxAccountFromHost({
+        token: session.token,
+        name: session.name,
+        username: session.username,
+        email: session.email,
+        avatar: session.avatar,
+        plan: session.plan,
+      });
+      void import("~/logic/account/astrobox").then(({ refreshAstroboxAccount }) =>
+        refreshAstroboxAccount({ throttleMs: 0 }),
+      );
+      return true;
+    }
+    if (session && !session.authenticated) {
+      logoutAccount("astrobox");
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
-let sessionRevision = 0;
-let importedToken: string | null = null;
-async function syncSessionFromAbHost() {
-  const revision = ++sessionRevision;
-  try {
-    const session = await invokeAbHostCommand<{
-      authenticated: boolean;
-      token: string | null;
-    }>("cc_auth_get_session");
-    if (revision !== sessionRevision) return;
-    if (!session.authenticated || !session.token) {
-      if (importedToken && getAstroboxToken() === importedToken) clearAstroboxAccount();
-      importedToken = null;
-      return;
-    }
-    if (session.token === getAstroboxToken()) {
-      importedToken = session.token;
-      return;
-    }
-    const profile = await getSelfUserInfo(session.token);
-    if (revision !== sessionRevision) return;
-    persistAstroboxAccount(profile, session.token);
-    importedToken = session.token;
-  } catch {
-    // 控制台仍允许通过账号引导完成登录。
-  }
+/** 供 API 层在 401/403 时委托 AstroBox 宿主静默续期 token。 */
+export async function refreshAstroboxSessionFromHost(): Promise<boolean> {
+  return syncSessionFromAbHost(true);
 }
 
 export function installAbEmbedBridge() {
@@ -165,7 +280,6 @@ export function installAbEmbedBridge() {
   if (!state.embedded) return;
 
   window.addEventListener("message", (event: MessageEvent) => {
-    if (event.source !== window.parent) return;
     const data = event.data;
     if (!data || typeof data !== "object") return;
     if (
@@ -196,22 +310,43 @@ export function installAbEmbedBridge() {
       const payload = (data as { payload?: unknown }).payload;
       if (name === "host:ready" || name === "host:context_changed") {
         const hostContext = (payload as AbHostContext) ?? null;
-        setEmbeddedApiBase(hostContext?.apiBaseUrl);
-        setState({ embedded: true, connected: true, hostContext });
-        void syncSessionFromAbHost();
+        if (hostContext?.apiBaseUrl) {
+          setAstroboxServerUrl(hostContext.apiBaseUrl, { persist: false });
+        }
+        setState({
+          embedded: true,
+          connected: true,
+          hostContext,
+        });
+        void syncSessionFromAbHost(false);
         return;
       }
       if (name === "host:back_pressed") {
-        const canGoBack = Number(window.history.state?.idx) > 0;
-        if (canGoBack) {
-          window.history.back();
+        let handled = false;
+        if (customBackHandler) {
+          try {
+            handled = customBackHandler();
+          } catch {
+            handled = false;
+          }
+        } else {
+          const idx =
+            typeof window.history.state === "object" &&
+            window.history.state !== null &&
+            typeof (window.history.state as { idx?: unknown }).idx === "number"
+              ? (window.history.state as { idx: number }).idx
+              : 0;
+          handled = idx > 0;
+          if (handled) {
+            window.history.back();
+          }
         }
         postToParent({
           channel: AB_BRIDGE_CHANNEL,
           version: AB_BRIDGE_VERSION,
           kind: "event",
           event: "cc:back_handled",
-          payload: { handled: canGoBack },
+          payload: { handled },
         });
       }
     }

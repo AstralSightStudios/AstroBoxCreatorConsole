@@ -92,6 +92,7 @@ import {
 import { useBetaUpdateEnabled } from "~/config/betaUpdate";
 import Page from "~/layout/page";
 import {
+  isAfdianNavSection,
   isNavItemPermitted,
   NAV_PRIMARY_ACTION,
   NAV_SECTIONS,
@@ -99,6 +100,7 @@ import {
   type NavLinkConfig,
   type NavSectionConfig,
 } from "~/layout/nav-config";
+import { shouldHideAfdianInEmbed, useAbEmbedState } from "~/logic/ab-embed-bridge";
 import { useAccountState } from "~/logic/account/store";
 import { SectionCard } from "./resource/publish/components/shared";
 
@@ -631,9 +633,13 @@ function NavigationItemsSettings({
   preferences: NavItemPreferences;
   roles: readonly string[];
 }) {
+  const embedState = useAbEmbedState();
+  const hideAfdian = shouldHideAfdianInEmbed(embedState);
   const [dragState, setDragState] = useState<NavDragState | null>(null);
   const dragStateRef = useRef<NavDragState | null>(null);
-  const availableSections = NAV_PREFERENCE_SECTIONS.map((section) => ({
+  const availableSections = NAV_PREFERENCE_SECTIONS.filter(
+    (section) => !(hideAfdian && isAfdianNavSection(section)),
+  ).map((section) => ({
     section,
     items: sortNavItems(section.items, preferences.itemOrder).filter((item) =>
       isNavItemPermitted(item, roles),
@@ -844,6 +850,8 @@ export default function Settings({
   hideSections?: SettingsSectionId[];
 }) {
   const hiddenSections = new Set(hideSections);
+  const embedState = useAbEmbedState();
+  const hideAfdian = shouldHideAfdianInEmbed(embedState);
   const location = useLocation();
   const accountState = useAccountState();
   const currentEnv = useRepoEnvId();
@@ -1056,7 +1064,9 @@ export default function Settings({
             <AccountsSection />
           </section>
         )}
-        {!hiddenSections.has("aiAutoReply") && <AfdianAiAutoReplySection />}
+        {!hiddenSections.has("aiAutoReply") && !hideAfdian && (
+          <AfdianAiAutoReplySection />
+        )}
 
         {/* 界面显示比例 */}
         {!hiddenSections.has("uiScale") && (

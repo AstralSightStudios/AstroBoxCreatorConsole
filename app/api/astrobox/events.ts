@@ -16,6 +16,7 @@ export interface CreatorEventItem {
     authorId: string;
     authorName: string;
     authorAvatar: string;
+    organizationId?: string | null;
     badgeType: EventBadgeType;
     badgeLabel: string;
     title: string;
@@ -36,6 +37,7 @@ export interface CreatorEventItem {
 }
 
 export interface CreateEventPayload {
+    organizationId?: string | null;
     badgeType?: EventBadgeType;
     badgeLabel: string;
     title: string;

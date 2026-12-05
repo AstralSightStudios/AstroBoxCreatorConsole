@@ -8,15 +8,10 @@ declare module "geojson-world-map" {
     export default worldMapGeoJson;
 }
 
-declare module "china-map-geojson" {
+declare module "china-map-geojson/lib/china.js" {
     const chinaMapGeoJson: {
-        ChinaData: {
-            type: "FeatureCollection";
-            features: any[];
-            [key: string]: any;
-        };
-        ProvinceData: Record<string, any>;
-        [key: string]: any;
+        type: "FeatureCollection";
+        features: any[];
     };
 
     export default chinaMapGeoJson;

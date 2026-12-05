@@ -29,12 +29,25 @@ import {
   type GithubAccount,
   type GithubReaderAccount,
 } from "~/logic/account/store";
+import {
+  copyTextViaAbHost,
+  isAbEmbeddedRuntime,
+  openExternalUrlViaAbHost,
+} from "~/logic/ab-embed-bridge";
 
 const PAT_CREATE_URL = "https://github.com/settings/personal-access-tokens/new";
 
 type ReaderDeviceStatus = "idle" | "requesting" | "waiting" | "error";
 
 function openExternal(url: string) {
+  if (isAbEmbeddedRuntime()) {
+    void openExternalUrlViaAbHost(url).then((ok) => {
+      if (!ok) {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    });
+    return;
+  }
   void openUrl(url).catch(() => {
     window.open(url, "_blank", "noopener,noreferrer");
   });
@@ -101,6 +114,10 @@ export default function AddGithubReaderDialog({
   };
 
   const handleCopy = async (text: string, successMessage: string) => {
+    if (isAbEmbeddedRuntime() && (await copyTextViaAbHost(text))) {
+      toast.success(successMessage);
+      return;
+    }
     try {
       await navigator.clipboard.writeText(text);
       toast.success(successMessage);
@@ -130,9 +147,7 @@ export default function AddGithubReaderDialog({
       const link = session.verificationUriComplete || session.verificationUri;
       if (link) {
         // 不阻塞轮询：自动打开失败时，对话框里的手动按钮仍然可用。
-        void openUrl(link).catch(() => {
-          // 手动按钮会兜底。
-        });
+        openExternal(link);
       }
 
       const payload = await pollGithubDeviceSession(session, {

@@ -12,6 +12,7 @@ import FeaturedNotesPage from "~/routes/featured-notes";
 import CreatorEventsPage from "~/routes/events";
 import ArticlesPage from "~/routes/articles";
 import ResourceBoostPage from "~/routes/boost";
+import OrganizationsPage from "~/routes/orgs";
 import AdminCommunityPage from "~/routes/admin/community";
 import AfdianIncomePage from "~/routes/afdian-income";
 import AfdianMessagesPage from "~/routes/afdian-messages";
@@ -50,7 +51,7 @@ const isMacOS = typeof navigator !== "undefined" && isDesktopMac({
   maxTouchPoints: navigator.maxTouchPoints,
 });
 
-if (isMacOS && window.parent === window && "__TAURI_INTERNALS__" in window) {
+if (isMacOS && typeof document !== "undefined") {
   document.documentElement.classList.add("macos");
 }
 
@@ -71,6 +72,7 @@ const router = createBrowserRouter([
       { path: "events", element: <CreatorEventsPage /> },
       { path: "articles", element: <ArticlesPage /> },
       { path: "boost", element: <ResourceBoostPage /> },
+      { path: "orgs", element: <OrganizationsPage /> },
       { path: "afdian-income", element: <AfdianIncomePage /> },
       { path: "afdian-messages", element: <AfdianMessagesPage /> },
       { path: "publish", element: <ResourcePublish /> },

@@ -3,7 +3,7 @@ import "./app.css";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Link, Navigate, Outlet, useLocation } from "react-router";
+import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Button, Flex, Heading, Theme } from "@radix-ui/themes";
 import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { CONSOLE_THEME_PROPS } from "./components/ConsoleTheme";
@@ -19,8 +19,15 @@ import {
 } from "./components/transition/transition-config";
 import { useFrozenOutlet } from "./components/transition/use-frozen-outlet";
 import Nav from "./layout/nav";
-import { reportAbRoute, useAbEmbedState } from "./logic/ab-embed-bridge";
+import MobileTopNav from "./layout/mobile-top-nav";
 import { matchesNavPath, NAV_ITEMS_IN_ORDER } from "./layout/nav-config";
+import {
+    installAbEmbedBridge,
+    notifyAbHostRouteChanged,
+    registerAbBackHandler,
+    shouldHideAfdianInEmbed,
+    useAbEmbedState,
+} from "./logic/ab-embed-bridge";
 import AutoUpdateChecker from "./components/update/AutoUpdateChecker";
 import AutoBetaUpdateChecker from "./components/update/AutoBetaUpdateChecker";
 import BroadcastDialogHost from "./components/announcement/BroadcastDialogHost";
@@ -126,7 +133,6 @@ export default function RootLayout() {
     const location = useLocation();
     const frozenOutlet = useFrozenOutlet();
     const accounts = useAccountState();
-    const { embedded, connected } = useAbEmbedState();
     const canUseConsole = hasRequiredAccounts(accounts);
     const isWelcome = location.pathname === "/welcome";
     // 未登录时只保留欢迎页与内置登录页；设置（含退出登录后）一律回到欢迎页，
@@ -140,21 +146,56 @@ export default function RootLayout() {
         startupPage: loadStartupPage(),
     });
 
-    const publishPath = "/new-resource";
-    const isPublishEntry = location.pathname === publishPath;
-    const pendingPublish = useRef(false);
-    const resumePublish = embedded && canUseConsole && isSetupPage && pendingPublish.current;
-    useEffect(() => {
-        if (embedded && isPublishEntry) pendingPublish.current = needsLogin;
-    }, [embedded, isPublishEntry, needsLogin]);
+    const navigate = useNavigate();
+    const embedState = useAbEmbedState();
+    const hideAfdian = shouldHideAfdianInEmbed(embedState);
+    const isBlockedAfdianRoute =
+        hideAfdian &&
+        (location.pathname === "/afdian-income" ||
+            location.pathname === "/afdian-messages" ||
+            location.pathname.startsWith("/afdian-"));
 
     useEffect(() => {
-        if (!connected) return;
-        const title = isPublishEntry ? "发布资源" : NAV_ITEMS_IN_ORDER.find(
-            (item) => matchesNavPath(item.path, location.pathname),
-        )?.label;
-        reportAbRoute(title);
-    }, [connected, isPublishEntry, location.pathname]);
+        installAbEmbedBridge();
+    }, []);
+
+    useEffect(() => {
+        if (!embedState.embedded) return;
+        const getHistoryIdx = () =>
+            typeof window !== "undefined" &&
+            typeof window.history.state === "object" &&
+            window.history.state !== null &&
+            typeof (window.history.state as { idx?: unknown }).idx === "number"
+                ? (window.history.state as { idx: number }).idx
+                : 0;
+
+        return registerAbBackHandler(() => {
+            if (getHistoryIdx() > 0) {
+                navigate(-1);
+                return true;
+            }
+            return false;
+        });
+    }, [embedState.embedded, navigate]);
+
+    useEffect(() => {
+        if (!embedState.embedded) return;
+        const matched = NAV_ITEMS_IN_ORDER.find((item) =>
+            matchesNavPath(item.path, location.pathname),
+        );
+        const idx =
+            typeof window !== "undefined" &&
+            typeof window.history.state === "object" &&
+            window.history.state !== null &&
+            typeof (window.history.state as { idx?: unknown }).idx === "number"
+                ? (window.history.state as { idx: number }).idx
+                : 0;
+        notifyAbHostRouteChanged({
+            path: location.pathname,
+            title: matched?.label,
+            canGoBack: idx > 0,
+        });
+    }, [embedState.embedded, embedState.connected, location.pathname]);
 
     useEffect(() => {
         if (startupRedirectPath) markStartupRedirectApplied();
@@ -185,14 +226,14 @@ export default function RootLayout() {
                 {canUseConsole && (
                     <>
                         <BroadcastDialogHost />
-                        <AfdianMessageNotificationHost />
-                        <AfdianAiAutoReplyHost />
+                        {!hideAfdian && <AfdianMessageNotificationHost />}
+                        {!hideAfdian && <AfdianAiAutoReplyHost />}
                     </>
                 )}
-                {resumePublish ? (
-                    <Navigate to={publishPath} replace />
-                ) : needsLogin ? (
+                {needsLogin ? (
                     <Navigate to="/welcome" replace />
+                ) : isBlockedAfdianRoute ? (
+                    <Navigate to="/" replace />
                 ) : startupRedirectPath ? (
                     // 先于常规内容渲染跳转，避免概览页闪一帧再跳走。
                     <Navigate to={startupRedirectPath} replace />
@@ -267,6 +308,7 @@ export default function RootLayout() {
                             （InboxButton 挂在页面 header，全链路无 Drawer）。 */}
                         <InboxDrawerProvider>
                             <div className="flex h-full min-h-0 w-full flex-col md:flex-row">
+                                <MobileTopNav />
                                 <Nav />
                                 <main className="flex-1 h-full min-h-0 min-w-0">
                                     <PageTransition />

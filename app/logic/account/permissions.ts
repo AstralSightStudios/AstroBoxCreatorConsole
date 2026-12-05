@@ -18,6 +18,12 @@ export function hasCreatorPlusOrAbove(plan?: string) {
     return false;
 }
 
+export function hasCreatorPro(plan?: string) {
+    const normalized = (plan || "").trim().toLowerCase();
+    if (!normalized) return false;
+    return normalized === "creatorpro" || normalized.includes("creatorpro");
+}
+
 export function canAccessAnalysisByPlan(plan?: string) {
     return hasCreatorPlusOrAbove(plan);
 }

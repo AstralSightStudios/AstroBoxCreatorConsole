@@ -13,6 +13,10 @@ import {
     type GithubReaderAccount,
 } from "./store";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import {
+    isAbEmbeddedRuntime,
+    openExternalUrlViaAbHost,
+} from "~/logic/ab-embed-bridge";
 
 export type { GithubDeviceSession };
 export type GithubLoginStatus = "idle" | "requesting" | "waiting" | "success" | "error";
@@ -113,11 +117,16 @@ export async function startGithubLogin(
 
         const linkToOpen = session.verificationUriComplete || session.verificationUri;
         if (linkToOpen) {
-            try {
-                await openUrl(linkToOpen);
-            } catch (e) {
-                console.warn("Failed to open URL via Tauri opener, trying window.open", e);
-                window.open(linkToOpen, "_blank", "noopener,noreferrer");
+            const openedViaHost = isAbEmbeddedRuntime()
+                ? await openExternalUrlViaAbHost(linkToOpen)
+                : false;
+            if (!openedViaHost) {
+                try {
+                    await openUrl(linkToOpen);
+                } catch (e) {
+                    console.warn("Failed to open URL via Tauri opener, trying window.open", e);
+                    window.open(linkToOpen, "_blank", "noopener,noreferrer");
+                }
             }
         }
 

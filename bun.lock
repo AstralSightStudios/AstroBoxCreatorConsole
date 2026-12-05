@@ -6,8 +6,9 @@
       "name": "astrobox-creator-console-web",
       "dependencies": {
         "@ai-sdk/openai-compatible": "3.0.44",
-        "@antv/l7": "^2.23.2",
-        "@antv/l7-maps": "^2.23.2",
+        "@antv/l7-layers": "2.23.2",
+        "@antv/l7-maps": "2.23.2",
+        "@antv/l7-scene": "2.23.2",
         "@claralight-design/wallpaper-engine": "^0.3.1",
         "@phosphor-icons/react": "^2.1.10",
         "@radix-ui/react-scroll-area": "^1.2.10",
@@ -75,8 +76,6 @@
     "@antv/async-hook": ["@antv/async-hook@2.2.9", "", { "dependencies": { "async": "^3.1.1" } }, "sha512-4BUp2ZUaTi2fYL67Ltkf6eV912rYJeSBokGhd5fhhnpUkMA1LEI1mg97Pqmx3yC50VEQ+LKXZxj9ePZs80ECfw=="],
 
     "@antv/g-device-api": ["@antv/g-device-api@1.6.13", "", { "dependencies": { "@antv/util": "^3.3.4", "@webgpu/types": "^0.1.34", "eventemitter3": "^5.0.1", "gl-matrix": "^3.4.3", "tslib": "^2.5.3" } }, "sha512-lTvlSHYDZyWJnAR1W8DOQLwUo32VpRopbS/BPQqStcOV6FqaC+u5YjT50KbJ+oBWcorpzfknhICRwEA3Xm8t9Q=="],
-
-    "@antv/l7": ["@antv/l7@2.23.2", "", { "dependencies": { "@antv/l7-component": "2.23.2", "@antv/l7-core": "2.23.2", "@antv/l7-layers": "2.23.2", "@antv/l7-maps": "2.23.2", "@antv/l7-scene": "2.23.2", "@antv/l7-source": "2.23.2", "@antv/l7-utils": "2.23.2", "@babel/runtime": "^7.7.7" } }, "sha512-QDvd5Vw69HUG8hOEgybRzpAUsZ9fFuF/b4Fud/ZxIcEhUigUReMjllL3DVqQzUhW2cH/Qkt6jO07yAqw+oJIMg=="],
 
     "@antv/l7-component": ["@antv/l7-component@2.23.2", "", { "dependencies": { "@antv/l7-core": "2.23.2", "@antv/l7-layers": "2.23.2", "@antv/l7-utils": "2.23.2", "@babel/runtime": "^7.7.7", "eventemitter3": "^4.0.0", "supercluster": "^7.0.0" } }, "sha512-4r6eWLr23YyhOwU259PkLBmbgPBU/oxxkW40gNujK2KX1djRn6HRyowfK7VdTL3aEQeTT3UpHaJKrfKk3SjHKA=="],
 

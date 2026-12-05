@@ -16,6 +16,7 @@ import {
   type DisplayAccount,
 } from "~/logic/account/store";
 import {
+  isAfdianNavSection,
   isNavItemPermitted,
   NAV_PRIMARY_ACTION,
   NAV_SECTIONS,
@@ -23,6 +24,7 @@ import {
   type NavSectionConfig,
   matchesNavPath,
 } from "./nav-config";
+import { shouldHideAfdianInEmbed, useAbEmbedState } from "~/logic/ab-embed-bridge";
 import { useNavVisibility } from "./nav-visibility-context";
 import InboxBell from "~/components/inbox/InboxBell";
 import { useInboxDrawer } from "~/components/inbox/drawer-context";
@@ -236,6 +238,12 @@ function NavContent({
   hideFunctionButton,
   hideHeader,
 }: NavContentProps) {
+  const embedState = useAbEmbedState();
+  const hideAfdian = shouldHideAfdianInEmbed(embedState);
+  const visibleSections = hideAfdian
+    ? NAV_SECTIONS.filter((section) => !isAfdianNavSection(section))
+    : NAV_SECTIONS;
+
   const navMaskImage = `linear-gradient(to bottom, ${
     navScrollState.canScrollUp
       ? "transparent 0, #000 56px, "
@@ -273,7 +281,7 @@ function NavContent({
             onScroll={onNavScroll}
           >
             <div className="flex flex-col gap-0 py-14">
-              {NAV_SECTIONS.map((section) => (
+              {visibleSections.map((section) => (
                 <NavSection
                   key={section.id}
                   {...section}

@@ -55,7 +55,11 @@ import {
   inspectPluginInstall,
 } from "~/logic/publish/plugin-install";
 import { formatCanopusManagerVersion, inspectCanopusManager } from "~/logic/publish/canopus-manager";
-import { canopusEntryProblems } from "~/logic/publish/canopus-package";
+import {
+  canopusEntryProblems,
+  isTarArchive,
+  readCanopusPackage,
+} from "~/logic/publish/canopus-package";
 import {
   formatResourceType,
   isDeviceVendorSupportedByResourceType,
@@ -139,6 +143,7 @@ import {
 export type DetectedPackageType =
   | "watchface"
   | "quick_app"
+  | "canopus"
   | "firmware"
   | "abp"
   | "zip"
@@ -159,7 +164,7 @@ export interface PackageCheckResult {
   /** 「更新包体 versionCode 已递增」检查按设备给出的问题清单，逐条展示供人工核对。 */
   versionCodeNotes?: string[];
   detectedType: DetectedPackageType;
-  effectiveCategory: "watchface" | "quick_app" | "other";
+  effectiveCategory: "watchface" | "quick_app" | "canopus" | "other";
   typeMatch: "match" | "mismatch" | "inconclusive";
   detectedId?: string;
   idMatch: "match" | "mismatch" | "skipped";
@@ -625,7 +630,17 @@ export async function detectPackageType(
     if (ext === "rpk") return "quick_app"; // Vivo 快应用 rpk
     return "zip";
   }
-  // 1. 小米表盘魔数 5a a5 34 12
+  // 1. 原生 Canopus 模块包是未压缩 tar。魔数只是粗筛，必须按发布链路的
+  //    同一套规则读出 manifest，避免把任意 tar 当成 .canopus。
+  if (isTarArchive(bytes)) {
+    try {
+      readCanopusPackage(bytes);
+      return "canopus";
+    } catch {
+      // 清单不合法仍落到 binary；canopus 资源的专项检查会给出具体原因。
+    }
+  }
+  // 2. 小米表盘魔数 5a a5 34 12
   if (bytesStartWith(bytes, WATCHFACE_MAGIC)) return "watchface";
   return "binary";
 }
@@ -633,9 +648,10 @@ export async function detectPackageType(
 function effectiveCategory(
   detected: DetectedPackageType,
   fileName: string,
-): "watchface" | "quick_app" | "other" {
+): "watchface" | "quick_app" | "canopus" | "other" {
   if (detected === "watchface") return "watchface";
   if (detected === "quick_app") return "quick_app";
+  if (detected === "canopus") return "canopus";
   if (detected === "zip") {
     const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
     if (["mwz", "bin", "face"].includes(ext)) return "watchface";
@@ -2831,7 +2847,8 @@ export async function runResourceRuleChecks(options: {
           result.typeMatch = "inconclusive";
         } else if (
           (restype === "watchface" && result.effectiveCategory === "watchface") ||
-          (restype === "quick_app" && result.effectiveCategory === "quick_app")
+          (restype === "quick_app" && result.effectiveCategory === "quick_app") ||
+          (restype === "canopus" && result.effectiveCategory === "canopus")
         ) {
           result.typeMatch = "match";
         } else {
@@ -3200,6 +3217,8 @@ function resultTypeLabel(t: DetectedPackageType): string {
       return "表盘";
     case "quick_app":
       return "快应用";
+    case "canopus":
+      return "Canopus 模块";
     case "firmware":
       return "固件";
     case "abp":

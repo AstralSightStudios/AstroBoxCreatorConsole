@@ -16,7 +16,11 @@ import {
 import { CheckIcon, ProhibitIcon, XIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { listAdminEvents, reviewAdminEvent } from "~/api/astrobox/events";
-import { listAdminArticles, reviewAdminArticle } from "~/api/astrobox/articles";
+import {
+  listAdminArticles,
+  reviewAdminArticle,
+  setAdminArticleRecommendBlocked,
+} from "~/api/astrobox/articles";
 import {
   listAdminFeaturedNotes,
   setAdminNoteRecommendBlocked,
@@ -77,6 +81,16 @@ export default function AdminCommunityPage() {
       void queryClient.invalidateQueries({ queryKey: ["admin-events"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "审核失败"),
+  });
+
+  const blockArticleMutation = useMutation({
+    mutationFn: ({ articleId, blocked }: { articleId: string; blocked: boolean }) =>
+      setAdminArticleRecommendBlocked(articleId, blocked),
+    onSuccess: (_, vars) => {
+      toast.success(vars.blocked ? "已移出探索页专题推荐池" : "已恢复专题进入推荐池");
+      void queryClient.invalidateQueries({ queryKey: ["admin-articles"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "操作失败"),
   });
 
   const blockNoteMutation = useMutation({
@@ -252,6 +266,9 @@ export default function AdminCommunityPage() {
                       <Flex direction="column" gap="1.5" className="min-w-0 flex-1">
                         <Flex gap="2" align="center" wrap="wrap">
                           <Badge color="indigo">{article.tag}</Badge>
+                          {article.recommendBlocked && (
+                            <Badge color="red">已屏蔽推流</Badge>
+                          )}
                           <Text size="1" color="gray">
                             投稿人：{article.author.displayName}
                           </Text>
@@ -308,6 +325,22 @@ export default function AdminCommunityPage() {
                       >
                         <XIcon size={14} weight="bold" /> 驳回
                       </Button>
+                      {article.status === "approved" && (
+                        <Button
+                          color={article.recommendBlocked ? "green" : "amber"}
+                          variant="soft"
+                          disabled={blockArticleMutation.isPending}
+                          onClick={() =>
+                            blockArticleMutation.mutate({
+                              articleId: article.id,
+                              blocked: !article.recommendBlocked,
+                            })
+                          }
+                        >
+                          <ProhibitIcon size={14} />
+                          {article.recommendBlocked ? "恢复推流" : "移出推荐池"}
+                        </Button>
+                      )}
                     </Flex>
                   </Flex>
                 </Card>

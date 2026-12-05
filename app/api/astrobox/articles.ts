@@ -22,6 +22,7 @@ export interface CommunityArticleItem {
     pluginNames: string[];
     status?: ArticleStatus;
     reviewReason?: string | null;
+    recommendBlocked?: boolean;
     publishedAt: string;
     createdAt: string;
     updatedAt: string;
@@ -93,5 +94,14 @@ export function reviewAdminArticle(
         "POST",
         undefined,
         payload,
+    );
+}
+
+export function setAdminArticleRecommendBlocked(articleId: string, blocked: boolean) {
+    return sendApiRequest<CommunityArticleItem>(
+        `/admin/articles/${encodeURIComponent(articleId)}/recommend-block`,
+        "POST",
+        undefined,
+        { blocked },
     );
 }

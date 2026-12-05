@@ -27,9 +27,13 @@ import {
   type CreatorCommentItem,
 } from "~/api/astrobox/interactions";
 import { ApiError } from "~/api/astrobox/request";
+import { hasCreatorPlusOrAbove } from "~/logic/account/permissions";
+import { useDisplayAccount } from "~/logic/account/store";
 
 export default function FeaturedNotesPage() {
   const queryClient = useQueryClient();
+  const account = useDisplayAccount();
+  const canFeatureNotes = hasCreatorPlusOrAbove(account.plan);
   const [selectedResourceId, setSelectedResourceId] = useState<string>("all");
   const [onlyFeatured, setOnlyFeatured] = useState(false);
 
@@ -56,12 +60,18 @@ export default function FeaturedNotesPage() {
     onSuccess: (res, vars) => {
       toast.success(
         vars.featured
-          ? `已精选入推荐池（当前作品 ${res.featuredCount}/${res.maxFeatured}）`
+          ? res.entersExplorePool === false
+            ? `已精选展示在作品页（${res.featuredCount}/${res.maxFeatured}，升级 CreatorPlus 后将自动进入探索页推荐池）`
+            : `已精选入探索推荐池（当前作品 ${res.featuredCount}/${res.maxFeatured}）`
           : `已取消精选（当前作品 ${res.featuredCount}/${res.maxFeatured}）`,
       );
       void queryClient.invalidateQueries({ queryKey: ["creator-notes"] });
     },
     onError: (err) => {
+      if (err instanceof ApiError && err.status === 402) {
+        toast.error("精选社区笔记需要 CreatorPlus 或更高档位会员");
+        return;
+      }
       if (err instanceof ApiError && err.status === 409) {
         toast.error("该作品最多精选 5 条笔记，请先取消一条旧精选后再替换");
         return;
@@ -118,6 +128,14 @@ export default function FeaturedNotesPage() {
         </Flex>
       </Flex>
 
+      {!canFeatureNotes && (
+        <Callout.Root color="purple" variant="soft">
+          <Callout.Text>
+            所有作者均可在自己的作品详情页顶部精选最多 5 条优质评测；升级 <strong>CreatorPlus</strong> 或更高档位会员后，你的精选笔记还会自动进入 AstroBox 探索页「社区笔记」推荐池获得全站推流。
+          </Callout.Text>
+        </Callout.Root>
+      )}
+
       <Callout.Root color="amber" variant="soft">
         <Callout.Icon>
           <GiftIcon size={18} />
@@ -171,8 +189,10 @@ export default function FeaturedNotesPage() {
                             </Badge>
                           )}
                           {item.isFeatured && (
-                            <Badge variant="solid" color="amber">
-                              已精选（{count}/5）
+                            <Badge variant="solid" color={canFeatureNotes ? "amber" : "gray"}>
+                              {canFeatureNotes
+                                ? `已精选 · 探索推流（${count}/5）`
+                                : `已精选 · 仅作品页展示（${count}/5）`}
                             </Badge>
                           )}
                           {item.recommendBlocked && (
@@ -203,7 +223,11 @@ export default function FeaturedNotesPage() {
                         size={14}
                         weight={item.isFeatured ? "fill" : "regular"}
                       />
-                      {item.isFeatured ? "取消精选" : "精选入池"}
+                      {item.isFeatured
+                        ? "取消精选"
+                        : canFeatureNotes
+                          ? "精选入池"
+                          : "精选到作品页"}
                     </Button>
                   </Flex>
 

@@ -1,8 +1,11 @@
 import { MapPinIcon, WarningOctagonIcon } from "@phosphor-icons/react";
-import { HeatmapLayer, LineLayer, PointLayer, PolygonLayer, Scene } from "@antv/l7";
-import { Map as L7Map } from "@antv/l7-maps";
+import { HeatmapLayer, LineLayer, PointLayer, PolygonLayer } from "@antv/l7-layers";
+// 仅加载当前使用的本地渲染器，避免引入第三方地图适配器。
+import L7Map from "@antv/l7-maps/es/map/index.js";
+import { Scene } from "@antv/l7-scene";
 import worldMapGeoJson from "geojson-world-map";
-import chinaMapGeoJson from "china-map-geojson";
+// 包入口还会载入各省明细，底图只需要全国边界。
+import chinaMapGeoJson from "china-map-geojson/lib/china.js";
 import {
     Bar,
     BarChart,
@@ -94,7 +97,7 @@ function asFeatureCollection(input: unknown): FeatureCollection {
 }
 
 const WORLD_GEOJSON = asFeatureCollection(worldMapGeoJson);
-const CHINA_GEOJSON = asFeatureCollection((chinaMapGeoJson as any)?.ChinaData);
+const CHINA_GEOJSON = asFeatureCollection(chinaMapGeoJson);
 
 function formatNumber(value?: number | null) {
     if (typeof value !== "number" || Number.isNaN(value)) return "--";
