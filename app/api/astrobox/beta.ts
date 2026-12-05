@@ -54,6 +54,9 @@ export interface BetaProgram {
     resourceId: string | null;
     watchfaceId: string | null;
     status: "active" | "closed";
+    showOnProfile?: boolean;
+    allowPublicJoin?: boolean;
+    publicInviteCode?: string | null;
     owner: BetaProfile;
     latestBuild: BetaBuild | null;
     testerCount?: number;
@@ -194,6 +197,9 @@ export const BetaApi = {
             watchfaceId: string | null;
             status: "active" | "closed";
             iconFileId: string | null;
+            showOnProfile: boolean;
+            allowPublicJoin: boolean;
+            publicInviteMaxUses: number | null;
         }>,
     ) => post<BetaProgram>("author/program/update", { programId, ...input }),
     deleteProgram: (programId: string) => post<{ ok: true }>("author/program/delete", { programId }),

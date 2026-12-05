@@ -25,6 +25,7 @@ import {
     Badge,
     Button,
     Spinner,
+    Switch,
     Tabs,
     Text,
     TextArea,
@@ -360,6 +361,7 @@ function SettingsPanel({
     const [saving, setSaving] = useState(false);
     const [iconUploading, setIconUploading] = useState(false);
     const [togglingStatus, setTogglingStatus] = useState(false);
+    const [savingProfileVisibility, setSavingProfileVisibility] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
 
     const dirty =
@@ -401,6 +403,19 @@ function SettingsPanel({
             toast.error(`上传失败：${describeBetaError(err)}`);
         } finally {
             setIconUploading(false);
+        }
+    };
+
+    const updateProfileVisibility = async (patch: { showOnProfile?: boolean; allowPublicJoin?: boolean }) => {
+        setSavingProfileVisibility(true);
+        try {
+            const updated = await BetaApi.updateProgram(program.id, patch);
+            apply(updated);
+            toast.success("个人主页展示设置已更新");
+        } catch (err) {
+            toast.error(`更新失败：${describeBetaError(err)}`);
+        } finally {
+            setSavingProfileVisibility(false);
         }
     };
 
@@ -477,6 +492,49 @@ function SettingsPanel({
                             保存
                         </Button>
                     </div>
+                </div>
+            </SectionCard>
+
+            <SectionCard title="个人主页展示" className={BETA_CARD_CLASS}>
+                <div className="flex flex-col gap-3 px-1.5 pb-1.5">
+                    <div className="flex items-center justify-between gap-4">
+                        <div className="flex flex-col gap-0.5">
+                            <Text size="2" weight="medium">
+                                在我的创作者主页展示此测试项目
+                            </Text>
+                            <Text size="1" color="gray">
+                                开启后，访问你 AstroBox 主页的用户可以看到该测试卡片
+                            </Text>
+                        </div>
+                        <Switch
+                            checked={Boolean(program.showOnProfile)}
+                            disabled={savingProfileVisibility}
+                            onCheckedChange={(checked) =>
+                                void updateProfileVisibility({ showOnProfile: checked })
+                            }
+                        />
+                    </div>
+                    {program.showOnProfile && (
+                        <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-3">
+                            <div className="flex flex-col gap-0.5">
+                                <Text size="2" weight="medium">
+                                    允许主页访客一键加入测试
+                                </Text>
+                                <Text size="1" color="gray">
+                                    {program.allowPublicJoin !== false
+                                        ? `已开启：将自动绑定公开邀请码${program.publicInviteCode ? `（${program.publicInviteCode}）` : ""}`
+                                        : "已关闭：主页仅做项目预告展示，访客无法一键加入（仍需私信邀请）"}
+                                </Text>
+                            </div>
+                            <Switch
+                                checked={program.allowPublicJoin !== false}
+                                disabled={savingProfileVisibility}
+                                onCheckedChange={(checked) =>
+                                    void updateProfileVisibility({ allowPublicJoin: checked })
+                                }
+                            />
+                        </div>
+                    )}
                 </div>
             </SectionCard>
 
