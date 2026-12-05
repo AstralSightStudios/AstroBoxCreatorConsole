@@ -1,8 +1,12 @@
 import { sendApiRequest } from "./request";
 
+export type BoostTargetType = "resource" | "article";
+
 export interface ResourceBoostItem {
     id: string;
+    targetType: BoostTargetType;
     resourceId: string;
+    articleId: string | null;
     resourceName: string;
     resourceIcon: string;
     weight: number;
@@ -18,6 +22,7 @@ export interface ResourceBoostListResponse {
     items: ResourceBoostItem[];
     activeCount: number;
     maxActive: number;
+    eligible?: boolean;
 }
 
 export function listResourceBoosts() {
@@ -30,7 +35,9 @@ export function listResourceBoosts() {
 }
 
 export function createResourceBoost(payload: {
-    resourceId: string;
+    targetType?: BoostTargetType;
+    resourceId?: string;
+    articleId?: string;
     durationDays?: number;
     weight?: number;
     note?: string;

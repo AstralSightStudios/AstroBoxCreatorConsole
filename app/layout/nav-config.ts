@@ -70,6 +70,7 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         id: "featured-notes",
         icon: NotePencilIcon,
         label: "精选笔记",
+        isPlus: true,
         path: "/featured-notes",
       },
       {
@@ -87,13 +88,15 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
       {
         id: "creator-boost",
         icon: RocketLaunchIcon,
-        label: "作品推流",
+        label: "内容推流",
+        isPlus: true,
         path: "/boost",
       },
       {
         id: "creator-orgs",
         icon: UsersThreeIcon,
         label: "组织共创",
+        isPlus: true,
         path: "/orgs",
       },
     ],

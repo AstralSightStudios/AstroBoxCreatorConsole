@@ -4,6 +4,7 @@ import {
   Avatar,
   Badge,
   Button,
+  Callout,
   Card,
   Checkbox,
   Dialog,
@@ -18,6 +19,7 @@ import {
 import {
   CheckCircleIcon,
   CubeIcon,
+  LockIcon,
   PlusIcon,
   SealCheckIcon,
   TrashIcon,
@@ -36,9 +38,13 @@ import {
   type OrganizationDetailDTO,
 } from "~/api/astrobox/org";
 import { getCreatorCommentsSummary } from "~/api/astrobox/interactions";
+import { ApiError } from "~/api/astrobox/request";
+import { hasCreatorPro } from "~/logic/account/permissions";
+import { useDisplayAccount } from "~/logic/account/store";
 
 export default function OrganizationsPage() {
   const queryClient = useQueryClient();
+  const account = useDisplayAccount();
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [shortName, setShortName] = useState("");
@@ -81,7 +87,17 @@ export default function OrganizationsPage() {
       setAvatar("");
       void queryClient.invalidateQueries({ queryKey: ["my-organizations"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "创建组织失败"),
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 402) {
+        toast.error("创建组织需要 CreatorPro 会员");
+        return;
+      }
+      if (err instanceof ApiError && err.status === 409) {
+        toast.error("每人最多创建 5 个组织");
+        return;
+      }
+      toast.error(err instanceof Error ? err.message : "创建组织失败");
+    },
   });
 
   const badgeMutation = useMutation({
@@ -159,6 +175,10 @@ export default function OrganizationsPage() {
 
   const orgs = orgsQuery.data?.items ?? [];
   const activeOrgBadgeId = orgsQuery.data?.activeOrgBadgeId ?? null;
+  const ownedCount = orgsQuery.data?.ownedCount ?? 0;
+  const maxOwned = orgsQuery.data?.maxOwned ?? 5;
+  const canCreateOrg = orgsQuery.data?.canCreateOrg ?? hasCreatorPro(account.plan);
+  const reachedOrgLimit = ownedCount >= maxOwned;
   const myResources = resourcesQuery.data?.resources ?? [];
 
   const getMemberForm = (orgId: string) =>
@@ -173,16 +193,42 @@ export default function OrganizationsPage() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6">
       <Flex justify="between" align="center" gap="3" wrap="wrap">
         <div>
-          <Heading size="6">组织共创</Heading>
+          <Flex align="center" gap="2" wrap="wrap">
+            <Heading size="6">组织共创</Heading>
+            <Badge color="amber" variant="soft">
+              创建需 CreatorPro
+            </Badge>
+            <Badge color={reachedOrgLimit ? "red" : "indigo"} variant="soft">
+              已创建 {ownedCount} / {maxOwned}
+            </Badge>
+          </Flex>
           <Text size="2" color="gray">
             创建或管理创作团队：绑定共创作品并标注参与成员（自动汇总至每位成员个人主页）、佩戴组织微型徽标。
           </Text>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
-          <PlusIcon size={16} />
-          创建组织
+        <Button
+          disabled={!canCreateOrg || reachedOrgLimit}
+          onClick={() => setCreateOpen(true)}
+        >
+          {!canCreateOrg ? <LockIcon size={15} /> : <PlusIcon size={16} />}
+          {!canCreateOrg
+            ? "需要 CreatorPro"
+            : reachedOrgLimit
+              ? `已达上限 (${maxOwned})`
+              : "创建组织"}
         </Button>
       </Flex>
+
+      {!canCreateOrg && (
+        <Callout.Root color="amber" variant="soft">
+          <Callout.Icon>
+            <LockIcon size={16} />
+          </Callout.Icon>
+          <Callout.Text>
+            创建新组织需要 <strong>CreatorPro</strong> 会员（每人最多创建 {maxOwned} 个）。如果你已受邀加入其他组织，仍可在此查看并佩戴组织微型徽标。
+          </Callout.Text>
+        </Callout.Root>
+      )}
 
       {orgsQuery.isLoading ? (
         <Flex justify="center" py="9">

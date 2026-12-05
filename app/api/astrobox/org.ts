@@ -50,6 +50,9 @@ export function listMyOrganizations() {
     return sendApiRequest<{
         items: OrganizationDetailDTO[];
         activeOrgBadgeId: string | null;
+        ownedCount?: number;
+        maxOwned?: number;
+        canCreateOrg?: boolean;
     }>("/org/mine/list", "POST", undefined, {});
 }
 

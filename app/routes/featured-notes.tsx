@@ -27,9 +27,13 @@ import {
   type CreatorCommentItem,
 } from "~/api/astrobox/interactions";
 import { ApiError } from "~/api/astrobox/request";
+import { hasCreatorPlusOrAbove } from "~/logic/account/permissions";
+import { useDisplayAccount } from "~/logic/account/store";
 
 export default function FeaturedNotesPage() {
   const queryClient = useQueryClient();
+  const account = useDisplayAccount();
+  const canFeatureNotes = hasCreatorPlusOrAbove(account.plan);
   const [selectedResourceId, setSelectedResourceId] = useState<string>("all");
   const [onlyFeatured, setOnlyFeatured] = useState(false);
 
@@ -62,6 +66,10 @@ export default function FeaturedNotesPage() {
       void queryClient.invalidateQueries({ queryKey: ["creator-notes"] });
     },
     onError: (err) => {
+      if (err instanceof ApiError && err.status === 402) {
+        toast.error("精选社区笔记需要 CreatorPlus 或更高档位会员");
+        return;
+      }
       if (err instanceof ApiError && err.status === 409) {
         toast.error("该作品最多精选 5 条笔记，请先取消一条旧精选后再替换");
         return;
@@ -117,6 +125,14 @@ export default function FeaturedNotesPage() {
           </Button>
         </Flex>
       </Flex>
+
+      {!canFeatureNotes && (
+        <Callout.Root color="purple" variant="soft">
+          <Callout.Text>
+            精选社区笔记入探索推荐池需要 <strong>CreatorPlus</strong> 或更高档位会员。升级后即可挑选最多 5 条优质用户评测进入推荐池。
+          </Callout.Text>
+        </Callout.Root>
+      )}
 
       <Callout.Root color="amber" variant="soft">
         <Callout.Icon>
@@ -191,7 +207,7 @@ export default function FeaturedNotesPage() {
                       size="2"
                       variant={item.isFeatured ? "soft" : "solid"}
                       color={item.isFeatured ? "gray" : "amber"}
-                      disabled={featureMutation.isPending}
+                      disabled={featureMutation.isPending || (!item.isFeatured && !canFeatureNotes)}
                       onClick={() =>
                         featureMutation.mutate({
                           commentId: item.id,
@@ -203,7 +219,7 @@ export default function FeaturedNotesPage() {
                         size={14}
                         weight={item.isFeatured ? "fill" : "regular"}
                       />
-                      {item.isFeatured ? "取消精选" : "精选入池"}
+                      {item.isFeatured ? "取消精选" : canFeatureNotes ? "精选入池" : "需要 CreatorPlus"}
                     </Button>
                   </Flex>
 
