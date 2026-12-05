@@ -8,6 +8,9 @@ import RouteErrorFallback from "~/components/RouteErrorFallback";
 import Home from "~/routes/index";
 import Analysis from "~/routes/analysis";
 import Interactions from "~/routes/interactions";
+import FeaturedNotesPage from "~/routes/featured-notes";
+import CreatorEventsPage from "~/routes/events";
+import AdminCommunityPage from "~/routes/admin/community";
 import AfdianIncomePage from "~/routes/afdian-income";
 import AfdianMessagesPage from "~/routes/afdian-messages";
 import Profile from "~/routes/profile";
@@ -62,6 +65,8 @@ const router = createBrowserRouter([
       { index: true, element: <Home /> },
       { path: "analysis", element: <Analysis /> },
       { path: "interactions", element: <Interactions /> },
+      { path: "featured-notes", element: <FeaturedNotesPage /> },
+      { path: "events", element: <CreatorEventsPage /> },
       { path: "afdian-income", element: <AfdianIncomePage /> },
       { path: "afdian-messages", element: <AfdianMessagesPage /> },
       { path: "publish", element: <ResourcePublish /> },
@@ -83,6 +88,7 @@ const router = createBrowserRouter([
       { path: "admin/account-deletion", element: <AdminAccountDeletionPage /> },
       { path: "admin/hotupdate", element: <AdminHotUpdatePage /> },
       { path: "admin/feed", element: <AdminFeedPage /> },
+      { path: "admin/community", element: <AdminCommunityPage /> },
       { path: "new-resource", element: <NewResourcePublishPage /> },
       { path: "publish/edit", element: <ResourceEditPage /> },
       { path: "publish/wallpaper", element: <WallpaperEditorPage /> },

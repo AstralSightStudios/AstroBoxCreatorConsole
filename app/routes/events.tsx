@@ -1,0 +1,460 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  Flex,
+  Heading,
+  Select,
+  Spinner,
+  Text,
+  TextArea,
+  TextField,
+} from "@radix-ui/themes";
+import {
+  CalendarBlankIcon,
+  PlusIcon,
+  StopCircleIcon,
+  TrashIcon,
+} from "@phosphor-icons/react";
+import { toast } from "sonner";
+import {
+  createCreatorEvent,
+  deleteCreatorEvent,
+  endCreatorEvent,
+  listCreatorEvents,
+  submitCreatorEvent,
+  type CreatorEventItem,
+  type EventBadgeType,
+  type EventPriority,
+} from "~/api/astrobox/events";
+import { getCreatorCommentsSummary } from "~/api/astrobox/interactions";
+
+const BADGE_OPTIONS: Array<{ value: EventBadgeType; label: string }> = [
+  { value: "major_update", label: "重大更新" },
+  { value: "promotion", label: "限时促销" },
+  { value: "challenge", label: "社区活动" },
+  { value: "premiere", label: "新品首发" },
+  { value: "announcement", label: "作者公告" },
+];
+
+const STATUS_META: Record<
+  CreatorEventItem["status"],
+  { label: string; color: "gray" | "amber" | "green" | "red" }
+> = {
+  draft: { label: "草稿", color: "gray" },
+  pending: { label: "待审核", color: "amber" },
+  approved: { label: "已生效", color: "green" },
+  rejected: { label: "已驳回", color: "red" },
+  ended: { label: "已结束", color: "gray" },
+};
+
+function defaultDateRange() {
+  const now = new Date();
+  const end = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+  return {
+    start: now.toISOString().slice(0, 16),
+    end: end.toISOString().slice(0, 16),
+  };
+}
+
+export default function CreatorEventsPage() {
+  const queryClient = useQueryClient();
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  const initialDates = defaultDateRange();
+  const [badgeType, setBadgeType] = useState<EventBadgeType>("major_update");
+  const [badgeLabel, setBadgeLabel] = useState("重大更新");
+  const [title, setTitle] = useState("");
+  const [subtitle, setSubtitle] = useState("");
+  const [coverUrl, setCoverUrl] = useState("");
+  const [bodyMarkdown, setBodyMarkdown] = useState("");
+  const [priority, setPriority] = useState<EventPriority>("high");
+  const [selectedResources, setSelectedResources] = useState<string[]>([]);
+  const [manualResourceIds, setManualResourceIds] = useState("");
+  const [startsAt, setStartsAt] = useState(initialDates.start);
+  const [endsAt, setEndsAt] = useState(initialDates.end);
+
+  const eventsQuery = useQuery({
+    queryKey: ["creator-events"],
+    queryFn: () => listCreatorEvents(),
+  });
+
+  const resourcesQuery = useQuery({
+    queryKey: ["creator-comments-summary"],
+    queryFn: () => getCreatorCommentsSummary(),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (submit: boolean) => {
+      const manual = manualResourceIds
+        .split(/[\s,，]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const resourceIds = Array.from(new Set([...selectedResources, ...manual]));
+      if (resourceIds.length === 0) {
+        throw new Error("请至少绑定一个作品");
+      }
+      if (!title.trim() || !coverUrl.trim()) {
+        throw new Error("请填写活动标题和封面链接");
+      }
+      return createCreatorEvent({
+        badgeType,
+        badgeLabel: badgeLabel.trim() || "作者公告",
+        title: title.trim(),
+        subtitle: subtitle.trim(),
+        coverUrl: coverUrl.trim(),
+        bodyMarkdown,
+        resourceIds,
+        priority,
+        startsAt: new Date(startsAt).toISOString(),
+        endsAt: new Date(endsAt).toISOString(),
+        submit,
+      });
+    },
+    onSuccess: (_, submit) => {
+      toast.success(submit ? "活动已提交审核" : "活动草稿已保存");
+      setDialogOpen(false);
+      setTitle("");
+      setSubtitle("");
+      setCoverUrl("");
+      setBodyMarkdown("");
+      setSelectedResources([]);
+      setManualResourceIds("");
+      void queryClient.invalidateQueries({ queryKey: ["creator-events"] });
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : "创建失败");
+    },
+  });
+
+  const submitMutation = useMutation({
+    mutationFn: (id: string) => submitCreatorEvent(id),
+    onSuccess: () => {
+      toast.success("已提交审核");
+      void queryClient.invalidateQueries({ queryKey: ["creator-events"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "提交失败"),
+  });
+
+  const endMutation = useMutation({
+    mutationFn: (id: string) => endCreatorEvent(id),
+    onSuccess: () => {
+      toast.success("活动已结束");
+      void queryClient.invalidateQueries({ queryKey: ["creator-events"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "操作失败"),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteCreatorEvent(id),
+    onSuccess: () => {
+      toast.success("活动已删除");
+      void queryClient.invalidateQueries({ queryKey: ["creator-events"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "删除失败"),
+  });
+
+  const ownedResources = resourcesQuery.data?.resources ?? [];
+  const items = eventsQuery.data?.items ?? [];
+
+  const toggleResource = (id: string) => {
+    setSelectedResources((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-4 md:p-6">
+      <Flex justify="between" align="center" wrap="wrap" gap="3">
+        <div>
+          <Heading size="6">活动 Event</Heading>
+          <Text size="2" color="gray">
+            为单个或多个作品创建 App Store 风格活动卡片，审核通过后将在探索页与资源详情页展示
+          </Text>
+        </div>
+        <Button onClick={() => setDialogOpen(true)}>
+          <PlusIcon size={15} weight="bold" />
+          新建活动
+        </Button>
+      </Flex>
+
+      {eventsQuery.isLoading ? (
+        <Flex justify="center" py="9">
+          <Spinner size="3" />
+        </Flex>
+      ) : items.length === 0 ? (
+        <Card size="3">
+          <Flex direction="column" align="center" py="6" gap="2">
+            <CalendarBlankIcon size={32} className="opacity-50" />
+            <Text size="3" weight="medium">
+              还没有创建过活动
+            </Text>
+            <Text size="2" color="gray">
+              发布大版本更新预告或组合促销活动，审核通过后即可在资源详情页高亮露出。
+            </Text>
+          </Flex>
+        </Card>
+      ) : (
+        <Flex direction="column" gap="3">
+          {items.map((ev) => {
+            const meta = STATUS_META[ev.status];
+            return (
+              <Card key={ev.id} size="2">
+                <Flex gap="4" wrap="wrap" align="start">
+                  <img
+                    src={ev.coverUrl}
+                    alt={ev.title}
+                    className="h-24 w-42 shrink-0 rounded-xl object-cover bg-white/5"
+                  />
+                  <Flex direction="column" gap="2" className="min-w-0 flex-1">
+                    <Flex align="center" gap="2" wrap="wrap">
+                      <Badge color={meta.color}>{meta.label}</Badge>
+                      <Badge variant="soft" color="indigo">
+                        {ev.badgeLabel}
+                      </Badge>
+                      <Badge variant="outline" color={ev.priority === "high" ? "orange" : "gray"}>
+                        {ev.priority === "high" ? "高优先度（预览图前）" : "低优先度（预览图后）"}
+                      </Badge>
+                    </Flex>
+                    <Heading size="4">{ev.title}</Heading>
+                    {ev.subtitle && (
+                      <Text size="2" color="gray">
+                        {ev.subtitle}
+                      </Text>
+                    )}
+                    <Text size="1" color="gray">
+                      绑定作品（{ev.resourceIds.length}）：{ev.resourceIds.join("、")}
+                    </Text>
+                    <Text size="1" color="gray">
+                      时间：{new Date(ev.startsAt).toLocaleString()} ~ {new Date(ev.endsAt).toLocaleString()}
+                    </Text>
+                    {ev.reviewReason && (
+                      <Text size="1" color="red">
+                        审核说明：{ev.reviewReason}
+                      </Text>
+                    )}
+                  </Flex>
+                  <Flex gap="2" wrap="wrap">
+                    {(ev.status === "draft" || ev.status === "rejected") && (
+                      <Button
+                        size="2"
+                        onClick={() => submitMutation.mutate(ev.id)}
+                        disabled={submitMutation.isPending}
+                      >
+                        提交审核
+                      </Button>
+                    )}
+                    {ev.status === "approved" && (
+                      <Button
+                        size="2"
+                        variant="soft"
+                        color="amber"
+                        onClick={() => endMutation.mutate(ev.id)}
+                        disabled={endMutation.isPending}
+                      >
+                        <StopCircleIcon size={14} /> 提前结束
+                      </Button>
+                    )}
+                    <Button
+                      size="2"
+                      variant="ghost"
+                      color="red"
+                      onClick={() => deleteMutation.mutate(ev.id)}
+                      disabled={deleteMutation.isPending}
+                    >
+                      <TrashIcon size={14} />
+                    </Button>
+                  </Flex>
+                </Flex>
+              </Card>
+            );
+          })}
+        </Flex>
+      )}
+
+      <Dialog.Root open={dialogOpen} onOpenChange={setDialogOpen}>
+        <Dialog.Content maxWidth="560px">
+          <Dialog.Title>新建作品活动（Event）</Dialog.Title>
+          <Flex direction="column" gap="3" mt="3">
+            <Flex gap="3" wrap="wrap">
+              <div className="flex-1 min-w-[160px]">
+                <Text as="label" size="1" color="gray">
+                  活动类型
+                </Text>
+                <Select.Root
+                  value={badgeType}
+                  onValueChange={(v) => {
+                    const next = v as EventBadgeType;
+                    setBadgeType(next);
+                    const found = BADGE_OPTIONS.find((opt) => opt.value === next);
+                    if (found) setBadgeLabel(found.label);
+                  }}
+                >
+                  <Select.Trigger className="w-full mt-1" />
+                  <Select.Content>
+                    {BADGE_OPTIONS.map((opt) => (
+                      <Select.Item key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </Select.Item>
+                    ))}
+                  </Select.Content>
+                </Select.Root>
+              </div>
+              <div className="flex-1 min-w-[160px]">
+                <Text as="label" size="1" color="gray">
+                  资源页展示优先度
+                </Text>
+                <Select.Root
+                  value={priority}
+                  onValueChange={(v) => setPriority(v as EventPriority)}
+                >
+                  <Select.Trigger className="w-full mt-1" />
+                  <Select.Content>
+                    <Select.Item value="high">高优先度（显示在预览图前）</Select.Item>
+                    <Select.Item value="low">低优先度（显示在预览图后）</Select.Item>
+                  </Select.Content>
+                </Select.Root>
+              </div>
+            </Flex>
+
+            <div>
+              <Text as="label" size="1" color="gray">
+                徽标文案 & 活动标题
+              </Text>
+              <Flex gap="2" mt="1">
+                <TextField.Root
+                  value={badgeLabel}
+                  onChange={(e) => setBadgeLabel(e.target.value)}
+                  placeholder="如：重大更新"
+                  className="w-32"
+                />
+                <TextField.Root
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="活动标题（必填）"
+                  className="flex-1"
+                />
+              </Flex>
+            </div>
+
+            <div>
+              <Text as="label" size="1" color="gray">
+                简介（1~2 行）
+              </Text>
+              <TextField.Root
+                mt="1"
+                value={subtitle}
+                onChange={(e) => setSubtitle(e.target.value)}
+                placeholder="用一句话概括更新亮点或促销信息"
+              />
+            </div>
+
+            <div>
+              <Text as="label" size="1" color="gray">
+                16:9 封面图 URL（必填）
+              </Text>
+              <TextField.Root
+                mt="1"
+                value={coverUrl}
+                onChange={(e) => setCoverUrl(e.target.value)}
+                placeholder="https://..."
+              />
+            </div>
+
+            <div>
+              <Text as="label" size="1" color="gray">
+                绑定作品（可多选，支持多作品联合促销）
+              </Text>
+              {ownedResources.length > 0 && (
+                <Flex gap="1.5" wrap="wrap" mt="1.5">
+                  {ownedResources.map((res) => {
+                    const active = selectedResources.includes(res.resourceId);
+                    return (
+                      <Button
+                        key={res.resourceId}
+                        type="button"
+                        size="1"
+                        variant={active ? "solid" : "soft"}
+                        onClick={() => toggleResource(res.resourceId)}
+                      >
+                        {res.resourceName}
+                      </Button>
+                    );
+                  })}
+                </Flex>
+              )}
+              <TextField.Root
+                mt="2"
+                value={manualResourceIds}
+                onChange={(e) => setManualResourceIds(e.target.value)}
+                placeholder="或手动输入作品 ID（逗号分隔）"
+              />
+            </div>
+
+            <Flex gap="3" wrap="wrap">
+              <div className="flex-1 min-w-[180px]">
+                <Text as="label" size="1" color="gray">
+                  开始时间
+                </Text>
+                <TextField.Root
+                  mt="1"
+                  type="datetime-local"
+                  value={startsAt}
+                  onChange={(e) => setStartsAt(e.target.value)}
+                />
+              </div>
+              <div className="flex-1 min-w-[180px]">
+                <Text as="label" size="1" color="gray">
+                  结束时间
+                </Text>
+                <TextField.Root
+                  mt="1"
+                  type="datetime-local"
+                  value={endsAt}
+                  onChange={(e) => setEndsAt(e.target.value)}
+                />
+              </div>
+            </Flex>
+
+            <div>
+              <Text as="label" size="1" color="gray">
+                正文详情（支持 Markdown 与 ::resource / ::plugin 指令）
+              </Text>
+              <TextArea
+                mt="1"
+                rows={4}
+                value={bodyMarkdown}
+                onChange={(e) => setBodyMarkdown(e.target.value)}
+                placeholder="活动详细说明..."
+              />
+            </div>
+
+            <Flex justify="end" gap="2" mt="2">
+              <Dialog.Close>
+                <Button variant="soft" color="gray">
+                  取消
+                </Button>
+              </Dialog.Close>
+              <Button
+                variant="soft"
+                disabled={createMutation.isPending}
+                onClick={() => createMutation.mutate(false)}
+              >
+                存为草稿
+              </Button>
+              <Button
+                disabled={createMutation.isPending}
+                onClick={() => createMutation.mutate(true)}
+              >
+                创建并提交审核
+              </Button>
+            </Flex>
+          </Flex>
+        </Dialog.Content>
+      </Dialog.Root>
+    </div>
+  );
+}

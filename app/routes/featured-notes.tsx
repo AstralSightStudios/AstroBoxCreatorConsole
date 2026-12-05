@@ -1,0 +1,232 @@
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Callout,
+  Card,
+  Flex,
+  Heading,
+  Select,
+  Separator,
+  Spinner,
+  Text,
+} from "@radix-ui/themes";
+import {
+  GiftIcon,
+  HeartIcon,
+  ProhibitIcon,
+  StarIcon,
+} from "@phosphor-icons/react";
+import { toast } from "sonner";
+import {
+  featureCreatorComment,
+  getCreatorCommentsSummary,
+  listCreatorComments,
+  type CreatorCommentItem,
+} from "~/api/astrobox/interactions";
+import { ApiError } from "~/api/astrobox/request";
+
+export default function FeaturedNotesPage() {
+  const queryClient = useQueryClient();
+  const [selectedResourceId, setSelectedResourceId] = useState<string>("all");
+  const [onlyFeatured, setOnlyFeatured] = useState(false);
+
+  const summaryQuery = useQuery({
+    queryKey: ["creator-comments-summary"],
+    queryFn: () => getCreatorCommentsSummary(),
+  });
+
+  const notesQuery = useQuery({
+    queryKey: ["creator-notes", selectedResourceId, onlyFeatured],
+    queryFn: () =>
+      listCreatorComments({
+        resourceId: selectedResourceId === "all" ? undefined : selectedResourceId,
+        onlyNotes: true,
+        onlyFeatured,
+        page: 1,
+        pageSize: 50,
+      }),
+  });
+
+  const featureMutation = useMutation({
+    mutationFn: ({ commentId, featured }: { commentId: string; featured: boolean }) =>
+      featureCreatorComment({ commentId, featured }),
+    onSuccess: (res, vars) => {
+      toast.success(
+        vars.featured
+          ? `已精选入推荐池（当前作品 ${res.featuredCount}/${res.maxFeatured}）`
+          : `已取消精选（当前作品 ${res.featuredCount}/${res.maxFeatured}）`,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["creator-notes"] });
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 409) {
+        toast.error("该作品最多精选 5 条笔记，请先取消一条旧精选后再替换");
+        return;
+      }
+      toast.error(err instanceof Error ? err.message : "操作失败");
+    },
+  });
+
+  const comments = notesQuery.data?.comments ?? [];
+  const featuredCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of comments) {
+      if (item.isFeatured) {
+        map.set(item.resourceId, (map.get(item.resourceId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [comments]);
+
+  const resources = summaryQuery.data?.resources ?? [];
+
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-4 md:p-6">
+      <Flex justify="between" align="center" wrap="wrap" gap="3">
+        <div>
+          <Heading size="6">精选笔记</Heading>
+          <Text size="2" color="gray">
+            挑选高质量用户长评评测（每作品最多 5 条），进入探索页「社区笔记」推荐池为作品引流
+          </Text>
+        </div>
+        <Flex align="center" gap="2">
+          <Select.Root
+            value={selectedResourceId}
+            onValueChange={setSelectedResourceId}
+          >
+            <Select.Trigger placeholder="筛选作品" />
+            <Select.Content>
+              <Select.Item value="all">全部作品</Select.Item>
+              {resources.map((res) => (
+                <Select.Item key={res.resourceId} value={res.resourceId}>
+                  {res.resourceName}
+                </Select.Item>
+              ))}
+            </Select.Content>
+          </Select.Root>
+          <Button
+            variant={onlyFeatured ? "solid" : "soft"}
+            color="amber"
+            onClick={() => setOnlyFeatured((v) => !v)}
+          >
+            <StarIcon size={15} weight={onlyFeatured ? "fill" : "regular"} />
+            只看已精选
+          </Button>
+        </Flex>
+      </Flex>
+
+      <Callout.Root color="amber" variant="soft">
+        <Callout.Icon>
+          <GiftIcon size={18} />
+        </Callout.Icon>
+        <Callout.Text>
+          小贴士：被你精选的笔记会随机进入 AstroBox 探索页「社区笔记」推荐池，相当于为你的作品持续免费推流。不妨在社区里发起一个小奖池或赠码活动，鼓励大家写出更走心的体验评测！
+        </Callout.Text>
+      </Callout.Root>
+
+      {notesQuery.isLoading ? (
+        <Flex justify="center" py="9">
+          <Spinner size="3" />
+        </Flex>
+      ) : comments.length === 0 ? (
+        <Card size="3">
+          <Flex direction="column" align="center" py="6" gap="2">
+            <Text size="3" weight="medium">
+              {onlyFeatured ? "还没有已精选的笔记" : "暂无符合条件的长评或笔记"}
+            </Text>
+            <Text size="2" color="gray">
+              用户在资源页发布笔记或撰写 ≥ 30 字的长评后，会出现在这里供你挑选。
+            </Text>
+          </Flex>
+        </Card>
+      ) : (
+        <Flex direction="column" gap="3">
+          {comments.map((item: CreatorCommentItem) => {
+            const count = featuredCountMap.get(item.resourceId) ?? 0;
+            return (
+              <Card key={item.id} size="2">
+                <Flex direction="column" gap="3">
+                  <Flex justify="between" align="start" gap="3" wrap="wrap">
+                    <Flex align="center" gap="2.5">
+                      <Avatar
+                        size="2"
+                        radius="full"
+                        src={item.senderAvatar || undefined}
+                        fallback={(item.senderDisplayName || "U").slice(0, 1)}
+                      />
+                      <div>
+                        <Flex align="center" gap="2" wrap="wrap">
+                          <Text size="2" weight="medium">
+                            {item.senderDisplayName}
+                          </Text>
+                          <Badge variant="soft" color="gray">
+                            {item.resourceName}
+                          </Badge>
+                          {item.isNote && (
+                            <Badge variant="soft" color="indigo">
+                              社区笔记
+                            </Badge>
+                          )}
+                          {item.isFeatured && (
+                            <Badge variant="solid" color="amber">
+                              已精选（{count}/5）
+                            </Badge>
+                          )}
+                          {item.recommendBlocked && (
+                            <Badge variant="soft" color="red">
+                              <ProhibitIcon size={12} /> 已被管理员限制推荐
+                            </Badge>
+                          )}
+                        </Flex>
+                        <Text size="1" color="gray">
+                          {new Date(item.timestamp).toLocaleString()}
+                        </Text>
+                      </div>
+                    </Flex>
+
+                    <Button
+                      size="2"
+                      variant={item.isFeatured ? "soft" : "solid"}
+                      color={item.isFeatured ? "gray" : "amber"}
+                      disabled={featureMutation.isPending}
+                      onClick={() =>
+                        featureMutation.mutate({
+                          commentId: item.id,
+                          featured: !item.isFeatured,
+                        })
+                      }
+                    >
+                      <StarIcon
+                        size={14}
+                        weight={item.isFeatured ? "fill" : "regular"}
+                      />
+                      {item.isFeatured ? "取消精选" : "精选入池"}
+                    </Button>
+                  </Flex>
+
+                  <Text size="2" className="whitespace-pre-wrap leading-relaxed">
+                    {item.content}
+                  </Text>
+
+                  <Separator size="4" />
+                  <Flex align="center" gap="3">
+                    <Flex align="center" gap="1" className="opacity-70">
+                      <HeartIcon size={14} />
+                      <Text size="1">{item.likes}</Text>
+                    </Flex>
+                    <Text size="1" color="gray">
+                      {item.content.trim().length} 字
+                    </Text>
+                  </Flex>
+                </Flex>
+              </Card>
+            );
+          })}
+        </Flex>
+      )}
+    </div>
+  );
+}

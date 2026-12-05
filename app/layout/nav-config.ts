@@ -1,6 +1,7 @@
 import type { Icon } from "@phosphor-icons/react";
 import {
   ArchiveIcon,
+  CalendarStarIcon,
   PackageIcon,
   ChartBarIcon,
   ChartPieSliceIcon,
@@ -14,10 +15,12 @@ import {
   GearFineIcon,
   GitPullRequestIcon,
   IdentificationBadgeIcon,
+  NotePencilIcon,
   SparkleIcon,
   ListMagnifyingGlassIcon,
   ReceiptIcon,
   RocketLaunchIcon,
+  ShieldCheckIcon,
   UploadIcon,
   UsersThreeIcon,
 } from "@phosphor-icons/react";
@@ -61,6 +64,18 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         icon: ChatsCircleIcon,
         label: "互动管理",
         path: "/interactions",
+      },
+      {
+        id: "featured-notes",
+        icon: NotePencilIcon,
+        label: "精选笔记",
+        path: "/featured-notes",
+      },
+      {
+        id: "creator-events",
+        icon: CalendarStarIcon,
+        label: "活动 Event",
+        path: "/events",
       },
     ],
   },
@@ -202,6 +217,13 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         label: "Feed 管理",
         path: "/admin/feed",
         requireRoles: ["admin"],
+      },
+      {
+        id: "admin-community",
+        icon: ShieldCheckIcon,
+        label: "社区审核",
+        path: "/admin/community",
+        requireRoles: ["admin", "moderator"],
       },
     ],
   },
