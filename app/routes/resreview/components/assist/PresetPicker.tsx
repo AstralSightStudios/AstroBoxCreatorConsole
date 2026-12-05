@@ -7,9 +7,7 @@ import {
   TextField,
 } from "~/components/ScaleAwareThemes";
 import {
-  DownloadSimple,
   MagnifyingGlass,
-  PencilSimple,
   Plus,
   Trash,
   WarningCircle,
@@ -28,7 +26,6 @@ import { renderCommentMarkdownHtml } from "../../utils/comment";
 import { PresetForm } from "./PresetForm";
 import {
   describeReviewAssistError,
-  usePresetImportDefaults,
   usePresetRemove,
   usePresetSave,
   useReviewGuidelines,
@@ -195,7 +192,6 @@ export function PresetPickerDialog({
     [presets.presets],
   );
 
-  const importDefaults = usePresetImportDefaults();
   const remove = usePresetRemove({ onSuccess: () => setDeleting(null) });
 
   const insert = (preset: ReviewPreset) => {
@@ -262,19 +258,9 @@ export function PresetPickerDialog({
                   <span className="min-w-0 break-words">{describeReviewAssistError(loadError)}</span>
                 </div>
               ) : presets.presets.length === 0 ? (
-                <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
-                  <p className="text-sm text-white/55">
-                    还没有预制回复。可以先导入一份默认内容（整理自审核常用语），再按需修改。
-                  </p>
-                  <Button
-                    variant="soft"
-                    disabled={importDefaults.isPending}
-                    onClick={() => importDefaults.mutate()}
-                  >
-                    <DownloadSimple size={14} weight="bold" />
-                    {importDefaults.isPending ? "导入中…" : "导入默认预制回复"}
-                  </Button>
-                </div>
+                <p className="px-3 py-6 text-center text-sm text-white/45">
+                  还没有预制回复，可以在「预制回复」管理页新建。
+                </p>
               ) : groups.length === 0 ? (
                 <p className="px-3 py-6 text-center text-sm text-white/40">没有匹配的预制回复</p>
               ) : (
@@ -299,14 +285,6 @@ export function PresetPickerDialog({
                         >
                           <span className="truncate text-sm text-white/85">{preset.title}</span>
                           <ActionBadge action={preset.action} />
-                        </button>
-                        <button
-                          type="button"
-                          className="text-white/35 opacity-0 transition hover:text-white focus:opacity-100 group-hover:opacity-100"
-                          onClick={() => setEditor({ preset })}
-                          aria-label={`编辑「${preset.title}」`}
-                        >
-                          <PencilSimple size={14} />
                         </button>
                         <button
                           type="button"
@@ -360,19 +338,7 @@ export function PresetPickerDialog({
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            {presets.presets.length > 0 ? (
-              <button
-                type="button"
-                className="text-xs text-white/45 hover:text-white disabled:opacity-50"
-                disabled={importDefaults.isPending}
-                onClick={() => importDefaults.mutate()}
-              >
-                补入缺少的默认预制回复
-              </button>
-            ) : (
-              <span />
-            )}
+          <div className="mt-4 flex justify-end">
             <Button variant="soft" color="gray" onClick={() => onOpenChange(false)}>
               关闭
             </Button>
