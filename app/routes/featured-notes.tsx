@@ -60,7 +60,9 @@ export default function FeaturedNotesPage() {
     onSuccess: (res, vars) => {
       toast.success(
         vars.featured
-          ? `已精选入推荐池（当前作品 ${res.featuredCount}/${res.maxFeatured}）`
+          ? res.entersExplorePool === false
+            ? `已精选展示在作品页（${res.featuredCount}/${res.maxFeatured}，升级 CreatorPlus 后将自动进入探索页推荐池）`
+            : `已精选入探索推荐池（当前作品 ${res.featuredCount}/${res.maxFeatured}）`
           : `已取消精选（当前作品 ${res.featuredCount}/${res.maxFeatured}）`,
       );
       void queryClient.invalidateQueries({ queryKey: ["creator-notes"] });
@@ -129,7 +131,7 @@ export default function FeaturedNotesPage() {
       {!canFeatureNotes && (
         <Callout.Root color="purple" variant="soft">
           <Callout.Text>
-            精选社区笔记入探索推荐池需要 <strong>CreatorPlus</strong> 或更高档位会员。升级后即可挑选最多 5 条优质用户评测进入推荐池。
+            所有作者均可在自己的作品详情页顶部精选最多 5 条优质评测；升级 <strong>CreatorPlus</strong> 或更高档位会员后，你的精选笔记还会自动进入 AstroBox 探索页「社区笔记」推荐池获得全站推流。
           </Callout.Text>
         </Callout.Root>
       )}
@@ -187,8 +189,10 @@ export default function FeaturedNotesPage() {
                             </Badge>
                           )}
                           {item.isFeatured && (
-                            <Badge variant="solid" color="amber">
-                              已精选（{count}/5）
+                            <Badge variant="solid" color={canFeatureNotes ? "amber" : "gray"}>
+                              {canFeatureNotes
+                                ? `已精选 · 探索推流（${count}/5）`
+                                : `已精选 · 仅作品页展示（${count}/5）`}
                             </Badge>
                           )}
                           {item.recommendBlocked && (
@@ -207,7 +211,7 @@ export default function FeaturedNotesPage() {
                       size="2"
                       variant={item.isFeatured ? "soft" : "solid"}
                       color={item.isFeatured ? "gray" : "amber"}
-                      disabled={featureMutation.isPending || (!item.isFeatured && !canFeatureNotes)}
+                      disabled={featureMutation.isPending}
                       onClick={() =>
                         featureMutation.mutate({
                           commentId: item.id,
@@ -219,7 +223,11 @@ export default function FeaturedNotesPage() {
                         size={14}
                         weight={item.isFeatured ? "fill" : "regular"}
                       />
-                      {item.isFeatured ? "取消精选" : canFeatureNotes ? "精选入池" : "需要 CreatorPlus"}
+                      {item.isFeatured
+                        ? "取消精选"
+                        : canFeatureNotes
+                          ? "精选入池"
+                          : "精选到作品页"}
                     </Button>
                   </Flex>
 

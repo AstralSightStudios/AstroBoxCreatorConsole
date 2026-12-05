@@ -69,6 +69,7 @@ export interface FeatureCommentResponse {
     ok: true;
     featuredCount: number;
     maxFeatured: number;
+    entersExplorePool?: boolean;
 }
 
 export function featureCreatorComment(params: {
