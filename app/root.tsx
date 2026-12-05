@@ -19,7 +19,6 @@ import {
 } from "./components/transition/transition-config";
 import { useFrozenOutlet } from "./components/transition/use-frozen-outlet";
 import Nav from "./layout/nav";
-import MobileTopNav from "./layout/mobile-top-nav";
 import { matchesNavPath, NAV_ITEMS_IN_ORDER } from "./layout/nav-config";
 import {
     installAbEmbedBridge,
@@ -308,7 +307,6 @@ export default function RootLayout() {
                             （InboxButton 挂在页面 header，全链路无 Drawer）。 */}
                         <InboxDrawerProvider>
                             <div className="flex h-full min-h-0 w-full flex-col md:flex-row">
-                                <MobileTopNav />
                                 <Nav />
                                 <main className="flex-1 h-full min-h-0 min-w-0">
                                     <PageTransition />
