@@ -1,0 +1,97 @@
+import { sendApiRequest } from "./request";
+
+export type ArticleStatus = "draft" | "pending" | "approved" | "rejected";
+
+export interface CommunityArticleItem {
+    id: string;
+    source: "server";
+    title: string;
+    subtitle?: string;
+    tag: string;
+    introduction: string;
+    coverUrl: string;
+    accentColor?: string;
+    textToBlack: boolean;
+    bodyMarkdown?: string;
+    author: {
+        userId: string;
+        displayName: string;
+        avatar?: string;
+    };
+    resourceIds: string[];
+    pluginNames: string[];
+    status?: ArticleStatus;
+    reviewReason?: string | null;
+    publishedAt: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface CreateArticlePayload {
+    title: string;
+    subtitle?: string;
+    tag?: string;
+    introduction: string;
+    coverUrl: string;
+    accentColor?: string;
+    textToBlack?: boolean;
+    bodyMarkdown: string;
+    resourceIds?: string[];
+    pluginNames?: string[];
+    submitImmediately?: boolean;
+}
+
+export function listMyArticles() {
+    return sendApiRequest<{ items: CommunityArticleItem[] }>(
+        "/article/mine/list",
+        "POST",
+        undefined,
+        {},
+    );
+}
+
+export function createMyArticle(payload: CreateArticlePayload) {
+    return sendApiRequest<{ item: CommunityArticleItem }>(
+        "/article/mine/create",
+        "POST",
+        undefined,
+        payload,
+    );
+}
+
+export function submitMyArticle(id: string) {
+    return sendApiRequest<{ item: CommunityArticleItem }>(
+        "/article/mine/submit",
+        "POST",
+        undefined,
+        { id },
+    );
+}
+
+export function deleteMyArticle(id: string) {
+    return sendApiRequest<{ ok: boolean }>(
+        "/article/mine/delete",
+        "POST",
+        undefined,
+        { id },
+    );
+}
+
+export function listAdminArticles(statusFilter = "pending") {
+    return sendApiRequest<{ items: CommunityArticleItem[] }>(
+        `/admin/articles?status=${encodeURIComponent(statusFilter)}`,
+        "GET",
+    );
+}
+
+export function reviewAdminArticle(
+    articleId: string,
+    payload: { decision: "approved" | "rejected"; reason?: string },
+) {
+    return sendApiRequest<CommunityArticleItem>(
+        `/admin/articles/${encodeURIComponent(articleId)}/review`,
+        "POST",
+        undefined,
+        payload,
+    );
+}

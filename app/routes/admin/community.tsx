@@ -16,6 +16,7 @@ import {
 import { CheckIcon, ProhibitIcon, XIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { listAdminEvents, reviewAdminEvent } from "~/api/astrobox/events";
+import { listAdminArticles, reviewAdminArticle } from "~/api/astrobox/articles";
 import {
   listAdminFeaturedNotes,
   setAdminNoteRecommendBlocked,
@@ -24,7 +25,9 @@ import {
 export default function AdminCommunityPage() {
   const queryClient = useQueryClient();
   const [eventStatus, setEventStatus] = useState("pending");
+  const [articleStatus, setArticleStatus] = useState("pending");
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
+  const [articleRejectReasons, setArticleRejectReasons] = useState<Record<string, string>>({});
   const [blockedFilter, setBlockedFilter] = useState<"all" | "0" | "1">("all");
 
   const eventsQuery = useQuery({
@@ -32,9 +35,31 @@ export default function AdminCommunityPage() {
     queryFn: () => listAdminEvents(eventStatus),
   });
 
+  const articlesQuery = useQuery({
+    queryKey: ["admin-articles", articleStatus],
+    queryFn: () => listAdminArticles(articleStatus),
+  });
+
   const notesQuery = useQuery({
     queryKey: ["admin-featured-notes", blockedFilter],
     queryFn: () => listAdminFeaturedNotes(blockedFilter),
+  });
+
+  const reviewArticleMutation = useMutation({
+    mutationFn: ({
+      articleId,
+      decision,
+      reason,
+    }: {
+      articleId: string;
+      decision: "approved" | "rejected";
+      reason?: string;
+    }) => reviewAdminArticle(articleId, { decision, reason }),
+    onSuccess: (_, vars) => {
+      toast.success(vars.decision === "approved" ? "已通过该专题投稿" : "已驳回该专题投稿");
+      void queryClient.invalidateQueries({ queryKey: ["admin-articles"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "审核失败"),
   });
 
   const reviewMutation = useMutation({
@@ -65,6 +90,7 @@ export default function AdminCommunityPage() {
   });
 
   const events = eventsQuery.data?.items ?? [];
+  const articles = articlesQuery.data?.items ?? [];
   const notes = notesQuery.data?.items ?? [];
 
   return (
@@ -72,13 +98,14 @@ export default function AdminCommunityPage() {
       <div>
         <Heading size="6">社区审核与推荐池</Heading>
         <Text size="2" color="gray">
-          审核创作者提交的 Event 活动，并治理进入探索页推荐池的精选笔记
+          审核创作者提交的 Event 活动与社区专题投稿，并治理进入探索页推荐池的精选笔记
         </Text>
       </div>
 
       <Tabs.Root defaultValue="events">
         <Tabs.List>
           <Tabs.Trigger value="events">Event 审核</Tabs.Trigger>
+          <Tabs.Trigger value="articles">专题投稿审核</Tabs.Trigger>
           <Tabs.Trigger value="notes">笔记推荐池治理</Tabs.Trigger>
         </Tabs.List>
 
@@ -175,6 +202,107 @@ export default function AdminCommunityPage() {
                             eventId: ev.id,
                             decision: "rejected",
                             reason: rejectReasons[ev.id],
+                          })
+                        }
+                      >
+                        <XIcon size={14} weight="bold" /> 驳回
+                      </Button>
+                    </Flex>
+                  </Flex>
+                </Card>
+              ))
+            )}
+          </Flex>
+        </Tabs.Content>
+
+        <Tabs.Content value="articles">
+          <Flex direction="column" gap="3" mt="4">
+            <Flex justify="end">
+              <Select.Root value={articleStatus} onValueChange={setArticleStatus}>
+                <Select.Trigger />
+                <Select.Content>
+                  <Select.Item value="pending">待审核</Select.Item>
+                  <Select.Item value="approved">已通过</Select.Item>
+                  <Select.Item value="rejected">已驳回</Select.Item>
+                  <Select.Item value="all">全部状态</Select.Item>
+                </Select.Content>
+              </Select.Root>
+            </Flex>
+
+            {articlesQuery.isLoading ? (
+              <Flex justify="center" py="8">
+                <Spinner size="3" />
+              </Flex>
+            ) : articles.length === 0 ? (
+              <Card size="3">
+                <Text size="2" color="gray">
+                  当前筛选下暂无专题投稿。
+                </Text>
+              </Card>
+            ) : (
+              articles.map((article) => (
+                <Card key={article.id} size="2">
+                  <Flex direction="column" gap="3">
+                    <Flex gap="4" wrap="wrap" align="start">
+                      <img
+                        src={article.coverUrl}
+                        alt={article.title}
+                        className="h-24 w-42 shrink-0 rounded-xl bg-white/5 object-cover"
+                      />
+                      <Flex direction="column" gap="1.5" className="min-w-0 flex-1">
+                        <Flex gap="2" align="center" wrap="wrap">
+                          <Badge color="indigo">{article.tag}</Badge>
+                          <Text size="1" color="gray">
+                            投稿人：{article.author.displayName}
+                          </Text>
+                        </Flex>
+                        <Heading size="4">{article.title}</Heading>
+                        <Text size="2" color="gray">
+                          {article.introduction}
+                        </Text>
+                        <Text size="1" color="gray">
+                          引用作品：{article.resourceIds.join("、") || "无"} · 插件：{article.pluginNames.join("、") || "无"}
+                        </Text>
+                      </Flex>
+                    </Flex>
+                    {article.bodyMarkdown && (
+                      <Text size="2" className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-white/4 p-3">
+                        {article.bodyMarkdown}
+                      </Text>
+                    )}
+                    <Flex gap="2" align="center" wrap="wrap">
+                      <TextField.Root
+                        className="min-w-[200px] flex-1"
+                        placeholder="驳回原因（可选）"
+                        value={articleRejectReasons[article.id] ?? ""}
+                        onChange={(e) =>
+                          setArticleRejectReasons((prev) => ({
+                            ...prev,
+                            [article.id]: e.target.value,
+                          }))
+                        }
+                      />
+                      <Button
+                        color="green"
+                        disabled={reviewArticleMutation.isPending}
+                        onClick={() =>
+                          reviewArticleMutation.mutate({
+                            articleId: article.id,
+                            decision: "approved",
+                          })
+                        }
+                      >
+                        <CheckIcon size={14} weight="bold" /> 通过
+                      </Button>
+                      <Button
+                        color="red"
+                        variant="soft"
+                        disabled={reviewArticleMutation.isPending}
+                        onClick={() =>
+                          reviewArticleMutation.mutate({
+                            articleId: article.id,
+                            decision: "rejected",
+                            reason: articleRejectReasons[article.id],
                           })
                         }
                       >
