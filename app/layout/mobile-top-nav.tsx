@@ -31,15 +31,20 @@ export default function MobileTopNav() {
       isNavItemPermitted(item, roles) && !(hideAfdian && isAfdianNavItem(item)),
   );
   const safeTop = hostContext?.safeAreaInsets?.top ?? 0;
+  const hasHostTitlebar = Boolean(embedded && hostContext?.hasHostTitlebar);
 
   return (
     <header
       className="flex md:hidden shrink-0 items-center gap-1.5 border-b border-white/8 bg-[#121215]/95 px-2.5 pb-2"
       style={{
-        paddingTop: safeTop > 0 ? `${safeTop + 8}px` : "max(10px, env(safe-area-inset-top))",
+        paddingTop: hasHostTitlebar
+          ? "8px"
+          : safeTop > 0
+            ? `${safeTop + 8}px`
+            : "max(10px, env(safe-area-inset-top))",
       }}
     >
-      {embedded && (
+      {embedded && !hasHostTitlebar && (
         <button
           type="button"
           onClick={closeToAbHost}

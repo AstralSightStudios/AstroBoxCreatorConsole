@@ -1,22 +1,16 @@
 import axios from "axios";
 import { invoke } from "@tauri-apps/api/core";
 import { GITHUB_OAUTH_CONFIG } from "~/config/github";
+import {
+    isAbEmbeddedRuntime,
+    requestHttpViaAbHost,
+} from "~/logic/ab-embed-bridge";
 import { setGithubAccount, type GithubAccount } from "./store";
 
-const isWeb = typeof window !== "undefined" && !(window as any).__TAURI_INTERNALS__;
-
-const DEVICE_CODE_URL = isWeb
-  ? "/github-login/login/device/code"
-  : "https://github.com/login/device/code";
-const TOKEN_URL = isWeb
-  ? "/github-login/login/oauth/access_token"
-  : "https://github.com/login/oauth/access_token";
-const PROFILE_URL = isWeb
-  ? "/github-api/user"
-  : "https://api.github.com/user";
-const EMAILS_URL = isWeb
-  ? "/github-api/user/emails"
-  : "https://api.github.com/user/emails";
+const DIRECT_DEVICE_CODE_URL = "https://github.com/login/device/code";
+const DIRECT_TOKEN_URL = "https://github.com/login/oauth/access_token";
+const DIRECT_PROFILE_URL = "https://api.github.com/user";
+const DIRECT_EMAILS_URL = "https://api.github.com/user/emails";
 
 function isTauriEnvironment() {
     return (
@@ -27,6 +21,34 @@ function isTauriEnvironment() {
                 (window as any).__TAURI_IPC__,
         )
     );
+}
+
+function shouldUseDirectGithubUrl() {
+    return isTauriEnvironment() || isAbEmbeddedRuntime();
+}
+
+function getDeviceCodeUrl() {
+    return shouldUseDirectGithubUrl()
+        ? DIRECT_DEVICE_CODE_URL
+        : "/github-login/login/device/code";
+}
+
+function getTokenUrl() {
+    return shouldUseDirectGithubUrl()
+        ? DIRECT_TOKEN_URL
+        : "/github-login/login/oauth/access_token";
+}
+
+function getProfileUrl() {
+    return shouldUseDirectGithubUrl()
+        ? DIRECT_PROFILE_URL
+        : "/github-api/user";
+}
+
+function getEmailsUrl() {
+    return shouldUseDirectGithubUrl()
+        ? DIRECT_EMAILS_URL
+        : "/github-api/user/emails";
 }
 
 const DEFAULT_GITHUB_REQUEST_TIMEOUT_MS = 30_000;
@@ -83,6 +105,34 @@ async function githubRequest<T>(options: {
         timeoutMs = DEFAULT_GITHUB_REQUEST_TIMEOUT_MS,
         allowHttpErrorBody = false,
     } = options;
+
+    if (isAbEmbeddedRuntime()) {
+        const res = await requestHttpViaAbHost(
+            {
+                url,
+                method,
+                headers: {
+                    "User-Agent": "AstroBoxCreatorConsole",
+                    ...headers,
+                },
+                bodyText: body,
+                responseType: "text",
+            },
+            timeoutMs,
+        );
+        const rawBody = res.bodyText ?? "";
+        if (res.ok) {
+            return (rawBody ? JSON.parse(rawBody) : undefined) as T;
+        }
+        if (allowHttpErrorBody && rawBody) {
+            try {
+                return JSON.parse(rawBody) as T;
+            } catch {
+                // 非 JSON 错误体继续按 HTTP 错误抛出。
+            }
+        }
+        throw new GithubProxyHttpError(res.status, rawBody);
+    }
 
     if (isTauriEnvironment()) {
         try {
@@ -208,7 +258,7 @@ export async function startGithubDeviceSession(
     });
 
     const data = await githubRequest<any>({
-        url: DEVICE_CODE_URL,
+        url: getDeviceCodeUrl(),
         method: "POST",
         headers: {
             "Content-Type": "application/x-www-form-urlencoded",
@@ -274,7 +324,7 @@ export async function pollGithubDeviceSession(
         });
 
         const data = await githubRequest<GithubTokenResponse>({
-            url: TOKEN_URL,
+            url: getTokenUrl(),
             method: "POST",
             headers: {
                 "Content-Type": "application/x-www-form-urlencoded",
@@ -323,7 +373,7 @@ async function fetchGithubProfile(
     };
 
     const data = await githubRequest<any>({
-        url: PROFILE_URL,
+        url: getProfileUrl(),
         headers,
         allowHttpErrorBody: true,
     });
@@ -340,7 +390,7 @@ async function fetchGithubProfile(
     if (!email && options.includeEmail !== false) {
         try {
             const emails = await githubRequest<any[]>({
-                url: EMAILS_URL,
+                url: getEmailsUrl(),
                 headers,
             });
             const primary =
@@ -399,7 +449,7 @@ export async function validateGithubReaderToken(
     }
 
     const profile = await githubRequest<any>({
-        url: PROFILE_URL,
+        url: getProfileUrl(),
         headers: {
             Authorization: `Bearer ${trimmed}`,
             Accept: "application/vnd.github+json",

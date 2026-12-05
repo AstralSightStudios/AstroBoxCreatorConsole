@@ -38,6 +38,8 @@ import {
 } from "~/logic/account/store";
 import { useCommunityRepoManageAccess } from "~/logic/account/repo-permission";
 import {
+  copyTextViaAbHost,
+  openExternalUrlViaAbHost,
   shouldHideAfdianInEmbed,
   useAbEmbedState,
 } from "~/logic/ab-embed-bridge";
@@ -149,10 +151,28 @@ export default function AccountsSection({
       githubSession?.verificationUriComplete ||
       githubSession?.verificationUri;
     if (!url) return;
+    if (embedState.embedded && (await openExternalUrlViaAbHost(url))) {
+      return;
+    }
     try {
       await openUrl(url);
     } catch {
       window.open(url, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleCopyUserCode = async () => {
+    const code = githubSession?.userCode;
+    if (!code) return;
+    if (embedState.embedded && (await copyTextViaAbHost(code))) {
+      toast.success("已复制设备授权码");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success("已复制设备授权码");
+    } catch {
+      toast.error("复制失败，请手动复制");
     }
   };
 
@@ -266,6 +286,13 @@ export default function AccountsSection({
                 >
                   <ArrowSquareOutIcon />
                   打开授权页面
+                </Button>
+                <Button
+                  variant="soft"
+                  color="gray"
+                  onClick={() => void handleCopyUserCode()}
+                >
+                  复制授权码
                 </Button>
               </Flex>
             </Flex>

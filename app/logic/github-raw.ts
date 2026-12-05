@@ -11,6 +11,17 @@ export function isTauriRuntime(): boolean {
   );
 }
 
+function isEmbeddedInAstroBox(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("ab_embed") === "1") return true;
+    return window.parent !== window;
+  } catch {
+    return false;
+  }
+}
+
 export interface ParsedRawGithubUrl {
   owner: string;
   repo: string;
@@ -90,9 +101,9 @@ export function rawGithubUrlToBlobUrl(rawUrl: string): string | null {
   return `https://github.com/${encodeUrlPathPart(parsed.owner)}/${encodeUrlPathPart(parsed.repo)}/blob/${ref}/${path}`;
 }
 
-/** Web（非 Tauri）环境把 api.github.com 转成同源代理，规避 CORS。 */
+/** Web（非 Tauri 且非 AstroBox 嵌入）环境把 api.github.com 转成同源代理，规避 CORS。 */
 export function toProxiedApiUrl(apiUrl: string): string {
-  if (isTauriRuntime()) return apiUrl;
+  if (isTauriRuntime() || isEmbeddedInAstroBox()) return apiUrl;
   return apiUrl.startsWith(`${GITHUB_API_ORIGIN}/`)
     ? apiUrl.replace(`${GITHUB_API_ORIGIN}/`, "/github-api/")
     : apiUrl;

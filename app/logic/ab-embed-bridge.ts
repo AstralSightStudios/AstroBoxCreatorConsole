@@ -3,7 +3,6 @@ import {
   logoutAccount,
   upsertAstroboxAccountFromHost,
 } from "~/logic/account/store";
-import { refreshAstroboxAccount } from "~/logic/account/astrobox";
 import {
   setAstroboxServerUrl,
   type AstroboxServerNodeId,
@@ -21,6 +20,7 @@ export interface AbHostContext {
   accountSource?: AstroboxServerNodeId;
   apiBaseUrl?: string;
   hideAfdian?: boolean;
+  hasHostTitlebar?: boolean;
   safeAreaInsets: {
     top: number;
     bottom: number;
@@ -131,6 +131,89 @@ export function invokeAbHostCommand<T = unknown>(
   });
 }
 
+export interface AbHostHttpRequest {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  bodyText?: string;
+  bodyJson?: unknown;
+  responseType?: "text" | "bytes";
+}
+
+export interface AbHostHttpResponse {
+  status: number;
+  ok: boolean;
+  finalUrl: string;
+  contentType?: string;
+  bodyText?: string;
+  bodyBase64?: string;
+}
+
+let customBackHandler: (() => boolean) | null = null;
+
+/** 允许 React Router 根组件接管宿主返回按键/标题栏返回按钮。返回 true 表示页面内已消费。 */
+export function registerAbBackHandler(handler: () => boolean): () => void {
+  customBackHandler = handler;
+  return () => {
+    if (customBackHandler === handler) {
+      customBackHandler = null;
+    }
+  };
+}
+
+export function requestHttpViaAbHost(
+  request: AbHostHttpRequest,
+  timeoutMs = 30_000,
+): Promise<AbHostHttpResponse> {
+  return invokeAbHostCommand<AbHostHttpResponse>(
+    "cc_http_request",
+    {
+      url: request.url,
+      method: request.method ?? "GET",
+      headers: request.headers,
+      bodyText: request.bodyText,
+      bodyJson: request.bodyJson,
+      responseType: request.responseType ?? "text",
+    },
+    timeoutMs,
+  );
+}
+
+export async function openExternalUrlViaAbHost(url: string): Promise<boolean> {
+  if (!state.embedded) return false;
+  try {
+    await invokeAbHostCommand("cc_open_external_url", { url }, 10_000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function copyTextViaAbHost(text: string): Promise<boolean> {
+  if (!state.embedded) return false;
+  try {
+    await invokeAbHostCommand("cc_copy_text", { text }, 10_000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function notifyAbHostRouteChanged(payload: {
+  path: string;
+  title?: string;
+  canGoBack: boolean;
+}) {
+  if (!state.embedded) return;
+  postToParent({
+    channel: AB_BRIDGE_CHANNEL,
+    version: AB_BRIDGE_VERSION,
+    kind: "event",
+    event: "cc:route_changed",
+    payload,
+  });
+}
+
 export function closeToAbHost() {
   postToParent({
     channel: AB_BRIDGE_CHANNEL,
@@ -172,7 +255,9 @@ export async function syncSessionFromAbHost(forceRefresh = false): Promise<boole
         avatar: session.avatar,
         plan: session.plan,
       });
-      void refreshAstroboxAccount({ throttleMs: 0 });
+      void import("~/logic/account/astrobox").then(({ refreshAstroboxAccount }) =>
+        refreshAstroboxAccount({ throttleMs: 0 }),
+      );
       return true;
     }
     if (session && !session.authenticated) {
@@ -237,16 +322,31 @@ export function installAbEmbedBridge() {
         return;
       }
       if (name === "host:back_pressed") {
-        const canGoBack = window.history.length > 1;
-        if (canGoBack) {
-          window.history.back();
+        let handled = false;
+        if (customBackHandler) {
+          try {
+            handled = customBackHandler();
+          } catch {
+            handled = false;
+          }
+        } else {
+          const idx =
+            typeof window.history.state === "object" &&
+            window.history.state !== null &&
+            typeof (window.history.state as { idx?: unknown }).idx === "number"
+              ? (window.history.state as { idx: number }).idx
+              : 0;
+          handled = idx > 0;
+          if (handled) {
+            window.history.back();
+          }
         }
         postToParent({
           channel: AB_BRIDGE_CHANNEL,
           version: AB_BRIDGE_VERSION,
           kind: "event",
           event: "cc:back_handled",
-          payload: { handled: canGoBack },
+          payload: { handled },
         });
       }
     }

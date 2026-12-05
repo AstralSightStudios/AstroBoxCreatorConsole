@@ -3,7 +3,7 @@ import "./app.css";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Link, Navigate, Outlet, useLocation } from "react-router";
+import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { Button, Flex, Heading, Theme } from "@radix-ui/themes";
 import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { CONSOLE_THEME_PROPS } from "./components/ConsoleTheme";
@@ -20,8 +20,11 @@ import {
 import { useFrozenOutlet } from "./components/transition/use-frozen-outlet";
 import Nav from "./layout/nav";
 import MobileTopNav from "./layout/mobile-top-nav";
+import { matchesNavPath, NAV_ITEMS_IN_ORDER } from "./layout/nav-config";
 import {
     installAbEmbedBridge,
+    notifyAbHostRouteChanged,
+    registerAbBackHandler,
     shouldHideAfdianInEmbed,
     useAbEmbedState,
 } from "./logic/ab-embed-bridge";
@@ -143,6 +146,7 @@ export default function RootLayout() {
         startupPage: loadStartupPage(),
     });
 
+    const navigate = useNavigate();
     const embedState = useAbEmbedState();
     const hideAfdian = shouldHideAfdianInEmbed(embedState);
     const isBlockedAfdianRoute =
@@ -154,6 +158,44 @@ export default function RootLayout() {
     useEffect(() => {
         installAbEmbedBridge();
     }, []);
+
+    useEffect(() => {
+        if (!embedState.embedded) return;
+        const getHistoryIdx = () =>
+            typeof window !== "undefined" &&
+            typeof window.history.state === "object" &&
+            window.history.state !== null &&
+            typeof (window.history.state as { idx?: unknown }).idx === "number"
+                ? (window.history.state as { idx: number }).idx
+                : 0;
+
+        return registerAbBackHandler(() => {
+            if (getHistoryIdx() > 0) {
+                navigate(-1);
+                return true;
+            }
+            return false;
+        });
+    }, [embedState.embedded, navigate]);
+
+    useEffect(() => {
+        if (!embedState.embedded) return;
+        const matched = NAV_ITEMS_IN_ORDER.find((item) =>
+            matchesNavPath(item.path, location.pathname),
+        );
+        const idx =
+            typeof window !== "undefined" &&
+            typeof window.history.state === "object" &&
+            window.history.state !== null &&
+            typeof (window.history.state as { idx?: unknown }).idx === "number"
+                ? (window.history.state as { idx: number }).idx
+                : 0;
+        notifyAbHostRouteChanged({
+            path: location.pathname,
+            title: matched?.label,
+            canGoBack: idx > 0,
+        });
+    }, [embedState.embedded, embedState.connected, location.pathname]);
 
     useEffect(() => {
         if (startupRedirectPath) markStartupRedirectApplied();

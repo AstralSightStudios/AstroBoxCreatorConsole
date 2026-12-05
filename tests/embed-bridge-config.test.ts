@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "bun:test";
 import {
   ASTROBOX_SERVER_NODES,
@@ -33,5 +35,19 @@ describe("Embed server node switching and Afdian hiding", () => {
       expect(isAfdianNavItem(item)).toBe(true);
     }
     expect(isAfdianNavItem({ id: "overview", path: "/" })).toBe(false);
+  });
+
+  it("routes embedded GitHub OAuth & API requests through AstroBox Rust bridge instead of /github-login", () => {
+    const rootDir = resolve(import.meta.dir, "..");
+    const githubSrc = readFileSync(resolve(rootDir, "app/logic/account/github.ts"), "utf8");
+    expect(githubSrc).toContain("requestHttpViaAbHost");
+    expect(githubSrc).toContain("isTauriEnvironment() || isAbEmbeddedRuntime()");
+
+    const actionsSrc = readFileSync(resolve(rootDir, "app/logic/publish/github-actions.ts"), "utf8");
+    expect(actionsSrc).toContain("requestHttpViaAbHost");
+    expect(actionsSrc).toContain("if (isAbEmbeddedRuntime())");
+
+    const rawSrc = readFileSync(resolve(rootDir, "app/logic/github-raw.ts"), "utf8");
+    expect(rawSrc).toContain("isEmbeddedInAstroBox()");
   });
 });
