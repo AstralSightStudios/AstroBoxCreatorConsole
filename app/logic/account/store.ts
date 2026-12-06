@@ -463,6 +463,12 @@ export function setAstroboxTokens(token: string, refreshToken: string): boolean 
     return true;
 }
 
+export function reloadAccountStateFromStorage(): AccountState {
+    cachedState = readStateFromStorage();
+    notifySubscribers();
+    return cachedState;
+}
+
 export function useAccountState(): AccountState {
     attachStorageListener();
     return useSyncExternalStore(

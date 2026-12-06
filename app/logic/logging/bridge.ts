@@ -5,6 +5,7 @@
  * 仅在 Tauri 运行时激活；在 main.tsx 顶部 import 即生效。
  */
 import { log } from "./core";
+import { isAbEmbeddedRuntime } from "~/logic/ab-embed-bridge";
 
 type ConsoleMethod = "debug" | "log" | "info" | "warn" | "error";
 
@@ -43,7 +44,7 @@ let installed = false;
 
 export function installFrontendLogBridge(): void {
   if (installed || typeof window === "undefined") return;
-  if (!("__TAURI_INTERNALS__" in window)) return;
+  if (!("__TAURI_INTERNALS__" in window) && !isAbEmbeddedRuntime()) return;
   installed = true;
 
   const original: Partial<Record<ConsoleMethod, (...args: unknown[]) => void>> = {};

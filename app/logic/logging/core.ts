@@ -9,6 +9,7 @@
  * 所有路径 fire-and-forget：日志失败绝不影响业务运行。
  */
 import { invoke } from "@tauri-apps/api/core";
+import { appendLogsToAbHost, isAbEmbeddedRuntime } from "~/logic/ab-embed-bridge";
 import { redactText, sanitizeData } from "./mask";
 
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error";
@@ -106,6 +107,39 @@ function toSingleLine(text: string): string {
 let pendingLines: string[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
+// 嵌入 AstroBox 模式：同时保留内存环形缓冲并批量刷盘到宿主 AppData 日志文件
+const MAX_EMBEDDED_MEMORY_LINES = 5_000;
+const EMBEDDED_FLUSH_INTERVAL_MS = 600;
+const EMBEDDED_FLUSH_BATCH = 20;
+const embeddedMemoryLines: string[] = [];
+let embeddedPendingLines: string[] = [];
+let embeddedFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let embeddedWriteChain: Promise<void> = Promise.resolve();
+
+function flushEmbeddedGlobalSync(): void {
+  if (!embeddedPendingLines.length || !isAbEmbeddedRuntime()) return;
+  const batch = embeddedPendingLines;
+  embeddedPendingLines = [];
+  embeddedWriteChain = embeddedWriteChain
+    .then(() => appendLogsToAbHost("global", batch))
+    .catch(() => undefined);
+}
+
+/** 等待嵌入模式下尚未落盘的全局日志全部送达宿主。 */
+export async function flushEmbeddedGlobalLogs(): Promise<void> {
+  if (embeddedFlushTimer) {
+    clearTimeout(embeddedFlushTimer);
+    embeddedFlushTimer = null;
+  }
+  flushEmbeddedGlobalSync();
+  await embeddedWriteChain;
+}
+
+/** 读取当前页面会话在内存里保留的完整脱敏日志行（供日志包合并兜底）。 */
+export function getEmbeddedMemoryLogs(): string[] {
+  return [...embeddedMemoryLines];
+}
+
 function flushPendingSync(): void {
   if (!pendingLines.length || !sessionSink) return;
   const lines = pendingLines;
@@ -122,11 +156,17 @@ export function flushSessionLines(): void {
   flushPendingSync();
 }
 
-// 页面隐藏/关闭前尽力刷出未落盘的会话日志。
+// 页面隐藏/关闭前尽力刷出未落盘的会话日志与嵌入全局日志。
 if (typeof window !== "undefined") {
-  window.addEventListener("pagehide", flushPendingSync);
+  window.addEventListener("pagehide", () => {
+    flushPendingSync();
+    flushEmbeddedGlobalSync();
+  });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") flushPendingSync();
+    if (document.visibilityState === "hidden") {
+      flushPendingSync();
+      flushEmbeddedGlobalSync();
+    }
   });
 }
 
@@ -163,14 +203,39 @@ function emit(
       }
     }
 
-    // GlobalSink：立即发送，时间戳由 Rust 端统一生成。
-    if (passesGlobal && isTauriRuntime()) {
-      const globalMessage = dataJson ? `${cleanMessage} | ${dataJson}` : cleanMessage;
-      void invoke("frontend_log", {
-        level,
-        target: safeScope,
-        message: globalMessage,
-      }).catch(() => {});
+    // GlobalSink：独立 Tauri 走 frontend_log；嵌入 AstroBox 走内存缓冲 + 宿主 AppData 日志落盘。
+    if (passesGlobal) {
+      if (isTauriRuntime()) {
+        const globalMessage = dataJson ? `${cleanMessage} | ${dataJson}` : cleanMessage;
+        void invoke("frontend_log", {
+          level,
+          target: safeScope,
+          message: globalMessage,
+        }).catch(() => {});
+      } else if (isAbEmbeddedRuntime()) {
+        const ts = formatTimestamp(new Date());
+        const formatted = dataJson
+          ? `[${ts}][${LEVEL_LABEL[level]}][${safeScope}] ${cleanMessage} | ${dataJson}`
+          : `[${ts}][${LEVEL_LABEL[level]}][${safeScope}] ${cleanMessage}`;
+        embeddedMemoryLines.push(formatted);
+        if (embeddedMemoryLines.length > MAX_EMBEDDED_MEMORY_LINES) {
+          embeddedMemoryLines.splice(0, embeddedMemoryLines.length - MAX_EMBEDDED_MEMORY_LINES);
+        }
+        if (embeddedPendingLines.length < MAX_EMBEDDED_MEMORY_LINES) {
+          embeddedPendingLines.push(formatted);
+          if (!embeddedFlushTimer) {
+            embeddedFlushTimer = setTimeout(() => {
+              embeddedFlushTimer = null;
+              flushEmbeddedGlobalSync();
+            }, EMBEDDED_FLUSH_INTERVAL_MS);
+          }
+          if (embeddedPendingLines.length >= EMBEDDED_FLUSH_BATCH) {
+            clearTimeout(embeddedFlushTimer);
+            embeddedFlushTimer = null;
+            flushEmbeddedGlobalSync();
+          }
+        }
+      }
     }
 
     // SessionSink：带本地毫秒级时间戳的完整行，批量写入会话文件。

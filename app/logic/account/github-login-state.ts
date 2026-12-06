@@ -14,6 +14,7 @@ import {
 } from "./store";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
+    flushAbHostStorage,
     isAbEmbeddedRuntime,
     openExternalUrlViaAbHost,
 } from "~/logic/ab-embed-bridge";
@@ -183,6 +184,9 @@ export async function startGithubLogin(
             statusMessage: "Login Successful",
         });
 
+        if (isAbEmbeddedRuntime()) {
+            await flushAbHostStorage();
+        }
         window.location.reload();
     } catch (error) {
         const message = error instanceof Error ? error.message : "GitHub登录失败";

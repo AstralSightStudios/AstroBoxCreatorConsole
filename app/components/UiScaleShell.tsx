@@ -17,6 +17,11 @@ import {
     useUiScale,
     type SafeAreaInsets,
 } from "~/config/uiScale";
+import {
+    isAbEmbeddedRuntime,
+    useAbEmbedState,
+    type AbHostContext,
+} from "~/logic/ab-embed-bridge";
 
 interface PhysicalViewport {
     width: number;
@@ -57,8 +62,12 @@ const EMPTY_SAFE_AREA: SafeAreaInsets = {
     left: 0,
 };
 
-function readViewport(probe: HTMLDivElement | null): PhysicalViewport {
-    const safeArea = probe
+function readViewport(
+    probe: HTMLDivElement | null,
+    hostContext?: AbHostContext | null,
+): PhysicalViewport {
+    const embedded = isAbEmbeddedRuntime();
+    const probeSafeArea = probe
         ? (() => {
             const style = getComputedStyle(probe);
             return {
@@ -69,6 +78,19 @@ function readViewport(probe: HTMLDivElement | null): PhysicalViewport {
             };
         })()
         : EMPTY_SAFE_AREA;
+
+    // 嵌入 AstroBox 时，顶部安全区已由宿主标题栏承接，绝不采用 WKWebView 透传进 iframe 的 env(safe-area-inset-top)
+    const safeArea: SafeAreaInsets = embedded
+        ? {
+            top:
+                hostContext?.hasHostTitlebar === false
+                    ? (hostContext.safeAreaInsets?.top ?? 0)
+                    : 0,
+            right: hostContext?.safeAreaInsets?.right ?? probeSafeArea.right,
+            bottom: hostContext?.safeAreaInsets?.bottom ?? probeSafeArea.bottom,
+            left: hostContext?.safeAreaInsets?.left ?? probeSafeArea.left,
+        }
+        : probeSafeArea;
 
     return {
         width: window.innerWidth,
@@ -91,6 +113,7 @@ export default function UiScaleShell({
     disabled = false,
 }: UiScaleShellProps) {
     const savedFactor = useUiScale();
+    const embedState = useAbEmbedState();
     const factor = disabled ? 1 : savedFactor;
     const safeAreaProbeRef = useRef<HTMLDivElement>(null);
     const animationFrameRef = useRef<number | null>(null);
@@ -103,13 +126,16 @@ export default function UiScaleShell({
 
     const syncViewport = useCallback(() => {
         if (typeof window === "undefined") return;
-        const nextViewport = readViewport(safeAreaProbeRef.current);
+        const nextViewport = readViewport(
+            safeAreaProbeRef.current,
+            embedState.hostContext,
+        );
         setPhysicalViewport((currentViewport) =>
             hasSameViewport(currentViewport, nextViewport)
                 ? currentViewport
                 : nextViewport
         );
-    }, []);
+    }, [embedState.hostContext]);
 
     useLayoutEffect(() => {
         const scheduleSync = () => {

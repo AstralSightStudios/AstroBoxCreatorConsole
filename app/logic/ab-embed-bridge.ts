@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import {
   logoutAccount,
+  reloadAccountStateFromStorage,
   upsertAstroboxAccountFromHost,
 } from "~/logic/account/store";
 import {
@@ -21,6 +22,7 @@ export interface AbHostContext {
   apiBaseUrl?: string;
   hideAfdian?: boolean;
   hasHostTitlebar?: boolean;
+  persistedStorage?: Record<string, string>;
   safeAreaInsets: {
     top: number;
     bottom: number;
@@ -214,6 +216,206 @@ export function notifyAbHostRouteChanged(payload: {
   });
 }
 
+// ---------------------------------------------------------------------------
+// 宿主持久化存储桥接（解决 iOS/macOS WKWebView 跨源 iframe 重启丢失 localStorage）
+// ---------------------------------------------------------------------------
+
+let storageBridgeInstalled = false;
+let hydratingFromHost = false;
+let storageWriteChain: Promise<unknown> = Promise.resolve();
+let nativeSetItem: ((key: string, value: string) => void) | null = null;
+let nativeRemoveItem: ((key: string) => void) | null = null;
+
+function enqueueHostStorageWrite(patch: {
+  set?: Record<string, string>;
+  remove?: string[];
+  clear?: boolean;
+}) {
+  if (!state.embedded || hydratingFromHost) return;
+  const run = invokeAbHostCommand("cc_storage_write", patch, 10_000).catch(
+    () => undefined,
+  );
+  storageWriteChain = storageWriteChain.then(() => run, () => run);
+}
+
+/** 等待所有待落盘的 localStorage 写操作已由宿主写入 AppData（reload 前调用）。 */
+export async function flushAbHostStorage(): Promise<void> {
+  if (!state.embedded) return;
+  try {
+    await storageWriteChain;
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 拦截嵌入模式下的 window.localStorage 写入，透明同步到 AstroBox 宿主 AppData。
+ * 这样 GitHub 登录、读取账号、缩放比例、日志级别等所有偏好重启后都会保留。
+ */
+export function installAbStorageBridge(): void {
+  if (storageBridgeInstalled || typeof window === "undefined") return;
+  if (!state.embedded) return;
+  storageBridgeInstalled = true;
+
+  try {
+    const proto = Storage.prototype;
+    const origSet = proto.setItem;
+    const origRemove = proto.removeItem;
+    const origClear = proto.clear;
+    nativeSetItem = (k, v) => origSet.call(window.localStorage, k, v);
+    nativeRemoveItem = (k) => origRemove.call(window.localStorage, k);
+
+    proto.setItem = function setItemPatched(key: string, value: string) {
+      origSet.call(this, key, value);
+      if (this === window.localStorage && !hydratingFromHost) {
+        enqueueHostStorageWrite({ set: { [String(key)]: String(value) } });
+      }
+    };
+
+    proto.removeItem = function removeItemPatched(key: string) {
+      origRemove.call(this, key);
+      if (this === window.localStorage && !hydratingFromHost) {
+        enqueueHostStorageWrite({ remove: [String(key)] });
+      }
+    };
+
+    proto.clear = function clearPatched() {
+      origClear.call(this);
+      if (this === window.localStorage && !hydratingFromHost) {
+        enqueueHostStorageWrite({ clear: true });
+      }
+    };
+  } catch {
+    // 某些受限环境可能禁止覆盖 Storage.prototype，忽略即可
+  }
+}
+
+function hydrateStorageFromHost(entries: Record<string, string> | undefined) {
+  if (!entries || typeof window === "undefined") return;
+  const keys = Object.keys(entries);
+  if (keys.length === 0) return;
+
+  hydratingFromHost = true;
+  try {
+    for (const [key, value] of Object.entries(entries)) {
+      if (typeof value !== "string") continue;
+      let nextValue = value;
+      // 合并 ACCOUNT_STATE_V2：保留持久化的 github / githubReaders，同时不丢弃刚同步的宿主 astrobox 会话
+      if (key === "ACCOUNT_STATE_V2") {
+        try {
+          const currentRaw = window.localStorage.getItem(key);
+          if (currentRaw) {
+            const currentParsed = JSON.parse(currentRaw) as Record<string, unknown>;
+            const hostParsed = JSON.parse(value) as Record<string, unknown>;
+            const merged = {
+              ...hostParsed,
+              ...(currentParsed.astrobox ? { astrobox: currentParsed.astrobox } : {}),
+              ...(hostParsed.github
+                ? { github: hostParsed.github }
+                : currentParsed.github
+                  ? { github: currentParsed.github }
+                  : {}),
+              ...(Array.isArray(hostParsed.githubReaders) && hostParsed.githubReaders.length > 0
+                ? { githubReaders: hostParsed.githubReaders }
+                : currentParsed.githubReaders
+                  ? { githubReaders: currentParsed.githubReaders }
+                  : {}),
+            };
+            nextValue = JSON.stringify(merged);
+          }
+        } catch {
+          // 保持宿主的原始值
+        }
+      }
+      if (nativeSetItem) {
+        nativeSetItem(key, nextValue);
+      } else {
+        window.localStorage.setItem(key, nextValue);
+      }
+    }
+  } finally {
+    hydratingFromHost = false;
+  }
+
+  // 触发各模块 useSyncExternalStore 监听的 storage 事件并刷新账号缓存
+  reloadAccountStateFromStorage();
+  for (const key of keys) {
+    try {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key,
+          newValue: window.localStorage.getItem(key),
+        }),
+      );
+    } catch {
+      try {
+        window.dispatchEvent(new Event("storage"));
+      } catch {
+        // ignore
+      }
+      break;
+    }
+  }
+}
+
+export function clearNativeStorageKey(key: string) {
+  if (nativeRemoveItem) nativeRemoveItem(key);
+  else if (typeof window !== "undefined") window.localStorage.removeItem(key);
+}
+
+// ---------------------------------------------------------------------------
+// 宿主日志桥接（落盘 AppData + 打包导出/系统分享 .tar.gz）
+// ---------------------------------------------------------------------------
+
+export interface AbHostLogFileEntry {
+  name: string;
+  content: string;
+}
+
+export interface AbHostLogsBundleData {
+  daily: AbHostLogFileEntry[];
+  resource: AbHostLogFileEntry[];
+}
+
+export async function appendLogsToAbHost(
+  channel: "global" | "resource",
+  lines: string[],
+  fileName?: string,
+): Promise<void> {
+  if (!state.embedded || lines.length === 0) return;
+  await invokeAbHostCommand(
+    "cc_log_append",
+    {
+      channel,
+      ...(fileName ? { fileName } : {}),
+      lines,
+    },
+    10_000,
+  ).catch(() => undefined);
+}
+
+export function readAllLogsFromAbHost(): Promise<AbHostLogsBundleData> {
+  return invokeAbHostCommand<AbHostLogsBundleData>("cc_log_read_all", undefined, 20_000);
+}
+
+export async function openLogDirViaAbHost(): Promise<{ path: string }> {
+  return invokeAbHostCommand<{ path: string }>("cc_open_log_dir", undefined, 10_000);
+}
+
+export function exportLogBundleViaAbHost(payload: {
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+  mode: "save" | "share";
+}): Promise<{
+  savedPath?: string;
+  fileSize?: number;
+  shared?: boolean;
+  canceled?: boolean;
+}> {
+  return invokeAbHostCommand("cc_export_log_bundle", payload, 60_000);
+}
+
 export function closeToAbHost() {
   postToParent({
     channel: AB_BRIDGE_CHANNEL,
@@ -310,6 +512,9 @@ export function installAbEmbedBridge() {
       const payload = (data as { payload?: unknown }).payload;
       if (name === "host:ready" || name === "host:context_changed") {
         const hostContext = (payload as AbHostContext) ?? null;
+        if (name === "host:ready" && hostContext?.persistedStorage) {
+          hydrateStorageFromHost(hostContext.persistedStorage);
+        }
         if (hostContext?.apiBaseUrl) {
           setAstroboxServerUrl(hostContext.apiBaseUrl, { persist: false });
         }

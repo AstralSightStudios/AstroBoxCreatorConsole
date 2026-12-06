@@ -220,8 +220,8 @@ export default function RootLayout() {
         <UiScaleShell disabled={canUseConsole && isWallpaperEditor}>
             <Theme {...CONSOLE_THEME_PROPS}>
                 <AstroboxAccountRefresher />
-                <AutoUpdateChecker />
-                <AutoBetaUpdateChecker />
+                {!embedState.embedded && <AutoUpdateChecker />}
+                {!embedState.embedded && <AutoBetaUpdateChecker />}
                 {canUseConsole && (
                     <>
                         <BroadcastDialogHost />

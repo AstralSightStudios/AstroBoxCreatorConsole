@@ -42,20 +42,35 @@ import Welcome from "~/routes/welcome";
 import { isDesktopMac } from "~/config/uiScale";
 import { installFrontendLogBridge } from "~/logic/logging";
 import {
+  installAbStorageBridge,
+  isAbEmbeddedRuntime,
+} from "~/logic/ab-embed-bridge";
+import {
   NewResourcePublishPage,
   ResourceEditPage,
 } from "./routes/resource/publish/new";
 
-const isMacOS = typeof navigator !== "undefined" && isDesktopMac({
-  userAgent: navigator.userAgent,
-  platform: navigator.platform,
-  maxTouchPoints: navigator.maxTouchPoints,
-});
+const isEmbeddedInAstroBox = isAbEmbeddedRuntime();
+// 嵌入 AstroBox 内使用时，宿主标题栏已负责 macOS 红绿灯避让与窗口拖拽，iframe 内不再启用 .macos 避让样式。
+const isMacOS =
+  !isEmbeddedInAstroBox &&
+  typeof navigator !== "undefined" &&
+  isDesktopMac({
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    maxTouchPoints: navigator.maxTouchPoints,
+  });
 
-if (isMacOS && typeof document !== "undefined") {
-  document.documentElement.classList.add("macos");
+if (typeof document !== "undefined") {
+  if (isEmbeddedInAstroBox) {
+    document.documentElement.dataset.abEmbed = "true";
+  }
+  if (isMacOS) {
+    document.documentElement.classList.add("macos");
+  }
 }
 
+installAbStorageBridge();
 installFrontendLogBridge();
 
 const queryClient = new QueryClient();

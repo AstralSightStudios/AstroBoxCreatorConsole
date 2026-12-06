@@ -100,7 +100,15 @@ import {
   type NavLinkConfig,
   type NavSectionConfig,
 } from "~/layout/nav-config";
-import { shouldHideAfdianInEmbed, useAbEmbedState } from "~/logic/ab-embed-bridge";
+import {
+  exportLogBundleViaAbHost,
+  isAbEmbeddedRuntime,
+  openExternalUrlViaAbHost,
+  openLogDirViaAbHost,
+  shouldHideAfdianInEmbed,
+  useAbEmbedState,
+} from "~/logic/ab-embed-bridge";
+import { buildEmbeddedLogsArchive } from "~/logic/logging/embed-archive";
 import { useAccountState } from "~/logic/account/store";
 import { SectionCard } from "./resource/publish/components/shared";
 
@@ -156,12 +164,19 @@ function isShareCanceled(error: unknown): boolean {
 
 /** 日志与诊断：级别调节、打开日志目录、导出日志包。 */
 function LogsSection() {
+  const embedState = useAbEmbedState();
   const [level, setLevelState] = useState<LogLevel>(getLogLevel());
   const [exporting, setExporting] = useState(false);
   const [platform, setPlatform] = useState<string | null>(() =>
-    isTauriRuntime() ? detectPlatformFromUserAgent() : "web",
+    isTauriRuntime() || isAbEmbeddedRuntime()
+      ? detectPlatformFromUserAgent()
+      : "web",
   );
-  const isNativeMobile = platform === "android" || platform === "ios";
+  const effectivePlatform = embedState.embedded
+    ? (embedState.hostContext?.platform ?? platform ?? detectPlatformFromUserAgent())
+    : platform;
+  const isNativeMobile =
+    effectivePlatform === "android" || effectivePlatform === "ios";
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -186,7 +201,16 @@ function LogsSection() {
   };
 
   const handleOpenLogDir = async () => {
-    if (!isTauriRuntime) return;
+    if (embedState.embedded) {
+      try {
+        await openLogDirViaAbHost();
+        reportSuccess("settings/logs", "已打开日志文件夹");
+      } catch (error) {
+        reportFailure("settings/logs", "无法打开日志文件夹", error);
+      }
+      return;
+    }
+    if (!isTauriRuntime()) return;
     try {
       await openPath(await appLogDir());
       reportSuccess("settings/logs", "已打开日志文件夹");
@@ -198,6 +222,31 @@ function LogsSection() {
   const handleExportArchive = async () => {
     setExporting(true);
     try {
+      const clientDiagnostics = buildClientDiagnostics();
+      if (embedState.embedded) {
+        const archive = await buildEmbeddedLogsArchive(
+          clientDiagnostics,
+          embedState.hostContext,
+        );
+        const result = await exportLogBundleViaAbHost({
+          fileName: archive.fileName,
+          mimeType: archive.mimeType,
+          dataBase64: archive.dataBase64,
+          mode: isNativeMobile ? "share" : "save",
+        });
+        if (result.canceled) return;
+        if (result.shared) {
+          reportSuccess("settings/logs", "已通过系统分享导出日志包");
+        } else {
+          const sizeBytes = result.fileSize ?? archive.fileSize;
+          reportSuccess(
+            "settings/logs",
+            `日志包已保存（${(sizeBytes / 1024).toFixed(1)} KB）`,
+            { data: result },
+          );
+        }
+        return;
+      }
       const stamp = new Date()
         .toISOString()
         .replace(/[:T]/g, "-")
@@ -208,7 +257,6 @@ function LogsSection() {
         filters: [{ name: "日志包", extensions: ["gz"] }],
       });
       if (!targetPath) return;
-      const clientDiagnostics = buildClientDiagnostics();
       const result = await invoke<{
         savedPath: string;
         fileSize: number;
@@ -219,6 +267,7 @@ function LogsSection() {
         { data: result },
       );
     } catch (error) {
+      if (isShareCanceled(error)) return;
       reportFailure("settings/logs", "导出日志包失败", error);
     } finally {
       setExporting(false);
@@ -250,6 +299,22 @@ function LogsSection() {
   const handleShareArchive = async () => {
     setExporting(true);
     try {
+      if (embedState.embedded) {
+        const archive = await buildEmbeddedLogsArchive(
+          buildClientDiagnostics(),
+          embedState.hostContext,
+        );
+        const result = await exportLogBundleViaAbHost({
+          fileName: archive.fileName,
+          mimeType: archive.mimeType,
+          dataBase64: archive.dataBase64,
+          mode: "share",
+        });
+        if (!result.canceled) {
+          reportSuccess("settings/logs", "已通过系统分享导出日志包");
+        }
+        return;
+      }
       const archive = await invoke<LogArchivePayload>("prepare_logs_archive");
       if (platform === "android") {
         await invoke("share_logs_archive", { payload: archive });
@@ -399,6 +464,14 @@ function LogsSection() {
 }
 
 function openExternal(url: string) {
+  if (isAbEmbeddedRuntime()) {
+    void openExternalUrlViaAbHost(url).then((ok) => {
+      if (!ok) {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    });
+    return;
+  }
   openUrl(url).catch(() =>
     window.open(url, "_blank", "noopener,noreferrer"),
   );
@@ -1315,83 +1388,91 @@ export default function Settings({
         {/* 日志与诊断 */}
         <LogsSection />
 
-        {/* 关于与法律 */}
+        {/* 关于与法律（嵌入 AstroBox 内使用时隐藏更新检测、用户协议与隐私政策） */}
         <SectionCard
-          title="关于与法律"
-          description="协议、隐私、更新与版本信息"
+          title={embedState.embedded ? "关于" : "关于与法律"}
+          description={
+            embedState.embedded
+              ? "官方网站与版本信息"
+              : "协议、隐私、更新与版本信息"
+          }
         >
-            <button
-              type="button"
-              onClick={() => void handleCheckUpdate()}
-              disabled={checkingUpdate}
-              className={`group flex w-full items-center gap-3 px-2 py-3 text-left hover:bg-white/[0.035] border-b border-white/[0.06]`}
-            >
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[13.5px] font-medium text-white">
-                  检查更新
-                  {checkingUpdate ? "…" : ""}
-                </span>
-                <span className="truncate text-[12px] text-white/45">
-                  {appVersion
-                    ? `当前版本 v${appVersion}，前往 GitHub 查看最新版本`
-                    : "前往 GitHub 查看最新版本"}
-                </span>
-              </div>
-              {checkingUpdate ? (
-                <Spinner size="1" />
-              ) : (
-                <ArrowUpRightIcon
-                  size={15}
-                  className="shrink-0 text-white/30 transition group-hover:text-white/65"
+            {!embedState.embedded && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleCheckUpdate()}
+                  disabled={checkingUpdate}
+                  className={`group flex w-full items-center gap-3 px-2 py-3 text-left hover:bg-white/[0.035] border-b border-white/[0.06]`}
+                >
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-[13.5px] font-medium text-white">
+                      检查更新
+                      {checkingUpdate ? "…" : ""}
+                    </span>
+                    <span className="truncate text-[12px] text-white/45">
+                      {appVersion
+                        ? `当前版本 v${appVersion}，前往 GitHub 查看最新版本`
+                        : "前往 GitHub 查看最新版本"}
+                    </span>
+                  </div>
+                  {checkingUpdate ? (
+                    <Spinner size="1" />
+                  ) : (
+                    <ArrowUpRightIcon
+                      size={15}
+                      className="shrink-0 text-white/30 transition group-hover:text-white/65"
+                    />
+                  )}
+                </button>
+                <ToggleRow
+                  title="自动检查更新"
+                  subtitle="启动时自动检测新版本并弹窗提示"
+                  checked={!autoCheckDisabled}
+                  onChange={(next) => setAutoCheckDisabled(!next)}
                 />
-              )}
-            </button>
-            <ToggleRow
-              title="自动检查更新"
-              subtitle="启动时自动检测新版本并弹窗提示"
-              checked={!autoCheckDisabled}
-              onChange={(next) => setAutoCheckDisabled(!next)}
-            />
-            <button
-              type="button"
-              onClick={() => void handleCheckBetaUpdate()}
-              disabled={checkingBetaUpdate || !betaUpdateEnabled}
-              className={`group flex w-full items-center gap-3 px-2 py-3 text-left hover:bg-white/[0.035] border-b border-white/[0.06] ${!betaUpdateEnabled ? "opacity-50" : ""}`}
-            >
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[13.5px] font-medium text-white">
-                  检查 Beta 更新 (Actions Artifacts)
-                  {checkingBetaUpdate ? "…" : ""}
-                </span>
-                <span className="truncate text-[12px] text-white/45">
-                  检测 GitHub Actions 最新构建产物
-                </span>
-              </div>
-              {checkingBetaUpdate ? (
-                <Spinner size="1" />
-              ) : (
-                <ArrowUpRightIcon
-                  size={15}
-                  className="shrink-0 text-white/30 transition group-hover:text-white/65"
+                <button
+                  type="button"
+                  onClick={() => void handleCheckBetaUpdate()}
+                  disabled={checkingBetaUpdate || !betaUpdateEnabled}
+                  className={`group flex w-full items-center gap-3 px-2 py-3 text-left hover:bg-white/[0.035] border-b border-white/[0.06] ${!betaUpdateEnabled ? "opacity-50" : ""}`}
+                >
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-[13.5px] font-medium text-white">
+                      检查 Beta 更新 (Actions Artifacts)
+                      {checkingBetaUpdate ? "…" : ""}
+                    </span>
+                    <span className="truncate text-[12px] text-white/45">
+                      检测 GitHub Actions 最新构建产物
+                    </span>
+                  </div>
+                  {checkingBetaUpdate ? (
+                    <Spinner size="1" />
+                  ) : (
+                    <ArrowUpRightIcon
+                      size={15}
+                      className="shrink-0 text-white/30 transition group-hover:text-white/65"
+                    />
+                  )}
+                </button>
+                <ToggleRow
+                  title="启用 Beta 更新检测"
+                  subtitle="检测 GitHub Actions 构建产物而非正式 Release（默认关闭）"
+                  checked={betaUpdateEnabled}
+                  onChange={setBetaUpdateEnabled}
                 />
-              )}
-            </button>
-            <ToggleRow
-              title="启用 Beta 更新检测"
-              subtitle="检测 GitHub Actions 构建产物而非正式 Release（默认关闭）"
-              checked={betaUpdateEnabled}
-              onChange={setBetaUpdateEnabled}
-            />
-            <LinkRow
-              title="用户协议"
-              subtitle="AstroBox 最终用户许可协议（EULA）"
-              onClick={() => openExternal(EULA_URL)}
-            />
-            <LinkRow
-              title="隐私政策"
-              subtitle="了解我们如何收集与处理你的数据"
-              onClick={() => openExternal(PRIVACY_URL)}
-            />
+                <LinkRow
+                  title="用户协议"
+                  subtitle="AstroBox 最终用户许可协议（EULA）"
+                  onClick={() => openExternal(EULA_URL)}
+                />
+                <LinkRow
+                  title="隐私政策"
+                  subtitle="了解我们如何收集与处理你的数据"
+                  onClick={() => openExternal(PRIVACY_URL)}
+                />
+              </>
+            )}
             <LinkRow
               title="官方网站"
               subtitle="astrobox.online"
@@ -1405,17 +1486,21 @@ export default function Settings({
           {appVersion ? ` · v${appVersion}` : ""}
         </p>
 
-        <UpdateAvailableDialog
-          info={updateInfo}
-          open={updateDialogOpen}
-          onOpenChange={setUpdateDialogOpen}
-        />
+        {!embedState.embedded && (
+          <>
+            <UpdateAvailableDialog
+              info={updateInfo}
+              open={updateDialogOpen}
+              onOpenChange={setUpdateDialogOpen}
+            />
 
-        <BetaUpdateAvailableDialog
-          prompt={betaUpdatePrompt}
-          open={betaUpdateDialogOpen}
-          onOpenChange={setBetaUpdateDialogOpen}
-        />
+            <BetaUpdateAvailableDialog
+              prompt={betaUpdatePrompt}
+              open={betaUpdateDialogOpen}
+              onOpenChange={setBetaUpdateDialogOpen}
+            />
+          </>
+        )}
       </div>
     </Page>
   );

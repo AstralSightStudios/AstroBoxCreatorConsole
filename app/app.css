@@ -136,6 +136,11 @@
     --floating-panel-handle-bg: rgba(255, 255, 255, 0.5);
 }
 
+/* 嵌入 AstroBox iframe 内时，顶部安全区已由宿主标题栏承接，屏蔽 iOS WKWebView 透传的 safe-area-inset-top */
+:root[data-ab-embed="true"] {
+    --ui-safe-area-top: 0px;
+}
+
 /* ---- 界面缩放视口 ---- */
 html,
 body,
@@ -558,9 +563,9 @@ html[data-ui-narrow="false"] .titlebar-effect {
     position: fixed;
     inset: 0 0 auto;
     z-index: -1;
-    /* 与滚动内容预留的 Header 空间（52px + 0.5rem）严格对齐：
+    /* 与滚动内容预留的 Header 空间（安全区 + 52px + 0.5rem）严格对齐：
        再往下就是页面内容，渐变不能继续盖在内容上。 */
-    height: calc(52px + 0.5rem);
+    height: calc(var(--ui-safe-area-top) + 52px + 0.5rem);
     pointer-events: none;
     background-color: transparent !important;
 }

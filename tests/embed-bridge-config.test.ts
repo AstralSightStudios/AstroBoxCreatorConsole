@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "bun:test";
+import { strToU8 } from "fflate";
+import { createTarBytes } from "../app/logic/logging/embed-archive";
 import {
   ASTROBOX_SERVER_NODES,
   getAstroboxServerNodeId,
@@ -49,5 +51,30 @@ describe("Embed server node switching and Afdian hiding", () => {
 
     const rawSrc = readFileSync(resolve(rootDir, "app/logic/github-raw.ts"), "utf8");
     expect(rawSrc).toContain("isEmbeddedInAstroBox()");
+  });
+
+  it("disables macOS traffic-light clearance, update checks, legal links and bridges storage/logs when embedded", () => {
+    const rootDir = resolve(import.meta.dir, "..");
+    const mainSrc = readFileSync(resolve(rootDir, "app/main.tsx"), "utf8");
+    expect(mainSrc).toContain("!isEmbeddedInAstroBox");
+    expect(mainSrc).toContain("installAbStorageBridge()");
+    expect(mainSrc).toContain('dataset.abEmbed = "true"');
+
+    const rootSrc = readFileSync(resolve(rootDir, "app/root.tsx"), "utf8");
+    expect(rootSrc).toContain("{!embedState.embedded && <AutoUpdateChecker />}");
+    expect(rootSrc).toContain("{!embedState.embedded && <AutoBetaUpdateChecker />}");
+
+    const settingsSrc = readFileSync(resolve(rootDir, "app/routes/settings.tsx"), "utf8");
+    expect(settingsSrc).toContain("buildEmbeddedLogsArchive");
+    expect(settingsSrc).toContain("exportLogBundleViaAbHost");
+    expect(settingsSrc).toContain("openLogDirViaAbHost");
+
+    const tar = createTarBytes([
+      { name: "diagnostics.txt", data: strToU8("hello") },
+      { name: "logs/2026-12-06.log", data: strToU8("line1\nline2\n") },
+    ]);
+    expect(tar.length % 512).toBe(0);
+    // ustar magic at offset 257
+    expect(new TextDecoder().decode(tar.subarray(257, 262))).toBe("ustar");
   });
 });

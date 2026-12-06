@@ -11,6 +11,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import {
+  appendLogsToAbHost,
+  isAbEmbeddedRuntime,
+} from "~/logic/ab-embed-bridge";
+import {
   flushSessionLines,
   log,
   setSessionSink,
@@ -50,9 +54,48 @@ function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+function canRecordResourceSession(): boolean {
+  return isTauri() || isAbEmbeddedRuntime();
+}
+
+function buildEmbeddedSessionFileName(mode: PublishFlowMode): string {
+  const now = new Date();
+  const pad = (v: number) => String(v).padStart(2, "0");
+  const stamp =
+    `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-` +
+    `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const rand = Math.random().toString(36).slice(2, 6);
+  return `${mode}-${stamp}-${rand}.log`;
+}
+
+const embeddedSessionMemory = new Map<string, string[]>();
+
+export function getEmbeddedResourceSessionLogs(): Array<{
+  name: string;
+  content: string;
+}> {
+  const out: Array<{ name: string; content: string }> = [];
+  for (const [name, lines] of embeddedSessionMemory.entries()) {
+    out.push({ name, content: `${lines.join("\n")}\n` });
+  }
+  return out;
+}
+
 function enqueueWrite(lines: string[]): void {
   if (!activeSession) return;
   const fileName = activeSession.fileName;
+  if (!isTauri() && isAbEmbeddedRuntime()) {
+    const bucket = embeddedSessionMemory.get(fileName) ?? [];
+    bucket.push(...lines);
+    if (bucket.length > 5_000) {
+      bucket.splice(0, bucket.length - 5_000);
+    }
+    embeddedSessionMemory.set(fileName, bucket);
+    writeChain = writeChain
+      .then(() => appendLogsToAbHost("resource", lines, fileName))
+      .catch(() => {});
+    return;
+  }
   writeChain = writeChain
     .then(async () => {
       try {
@@ -97,7 +140,7 @@ export async function startResourceSession(
   mode: PublishFlowMode,
   meta: ResourceSessionMeta = {},
 ): Promise<string | null> {
-  if (!isTauri()) return null;
+  if (!canRecordResourceSession()) return null;
 
   const now = Date.now();
   if (
@@ -112,6 +155,21 @@ export async function startResourceSession(
   }
 
   const headerLines = await buildHeaderLines(mode, meta);
+  if (!isTauri() && isAbEmbeddedRuntime()) {
+    const fileName = buildEmbeddedSessionFileName(mode);
+    activeSession = {
+      fileName,
+      mode,
+      startedAt: now,
+    };
+    setSessionSink({ write: enqueueWrite });
+    enqueueWrite(headerLines);
+    log.info(`flow/${mode}/start`, `资源${mode === "edit" ? "编辑" : "发布"}会话开始`, {
+      data: { file: fileName, ...meta },
+    });
+    return fileName;
+  }
+
   try {
     const session = await invoke<{ fileName: string }>("resource_log_start", {
       mode,
@@ -237,15 +295,17 @@ export async function resumeResourceSession(
   mode: PublishFlowMode,
   meta: ResourceSessionMeta = {},
 ): Promise<void> {
-  if (!isTauri()) return;
+  if (!canRecordResourceSession()) return;
 
   const current = activeSession;
   if (current) {
     await finishResourceSession("superseded", "恢复草稿，合并到原会话");
-    try {
-      await invoke("resource_log_discard", { fileName: current.fileName });
-    } catch {
-      // 删除失败不影响续写
+    if (isTauri()) {
+      try {
+        await invoke("resource_log_discard", { fileName: current.fileName });
+      } catch {
+        // 删除失败不影响续写
+      }
     }
   }
 
