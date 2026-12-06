@@ -120,6 +120,7 @@ dependencies = [
  "rust_decimal",
  "serde",
  "serde_json",
+ "sha2",
  "sys-locale",
  "sysinfo",
  "tar",

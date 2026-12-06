@@ -18,8 +18,38 @@ function httpStatus(error: unknown) {
 }
 
 /**
+ * 按密文哈希向服务端取审核解密密钥。返回 `null` 表示这份内容不是已登记
+ * 的加密包体（普通明文包也会走这里，因此 404 不是错误）。
+ *
+ * 取密钥失败时直接抛错，交给调用方决定是中止下载还是降级保存原包。
+ */
+export async function resolveReviewPackageKey(
+  resourceId: string,
+  encryptedFileHash: string,
+  fetchKey: FetchKey = AdminApi.review.resourceFileKey,
+): Promise<string | null> {
+  try {
+    const { key } = await fetchKey({ resourceId, encryptedFileHash });
+    return key;
+  } catch (error) {
+    switch (httpStatus(error)) {
+      case 404:
+        return null;
+      case 403:
+        throw new Error("没有审核解密权限（需要 admin / moderator / pr-reviewer 角色）");
+      case 409:
+        throw new Error("同一份密文登记了不同的密钥");
+      default:
+        throw new Error(
+          `取密钥失败：${error instanceof Error ? error.message : String(error)}`,
+        );
+    }
+  }
+}
+
+/**
  * 审核时解开加密包体：按密文哈希向服务端取密钥（需要审核角色，每次都记审计），
- * 解出明文后由调用方照常跑包体内容校验。
+ * 解出明文后由调用方照常跑包体内容校验或直接落盘。
  */
 export async function decryptReviewPackage(
   ciphertext: Uint8Array,
@@ -27,27 +57,16 @@ export async function decryptReviewPackage(
   encryptedFileHash: string,
   fetchKey: FetchKey = AdminApi.review.resourceFileKey,
 ): Promise<ReviewDecryptOutcome> {
-  let key: string;
+  let key: string | null;
   try {
-    ({ key } = await fetchKey({ resourceId, encryptedFileHash }));
+    key = await resolveReviewPackageKey(resourceId, encryptedFileHash, fetchKey);
   } catch (error) {
-    switch (httpStatus(error)) {
-      case 404:
-        return { status: "noKey" };
-      case 403:
-        return {
-          status: "failed",
-          reason: "没有审核解密权限（需要 admin / moderator / pr-reviewer 角色）",
-        };
-      case 409:
-        return { status: "failed", reason: "同一份密文登记了不同的密钥" };
-      default:
-        return {
-          status: "failed",
-          reason: `取密钥失败：${error instanceof Error ? error.message : String(error)}`,
-        };
-    }
+    return {
+      status: "failed",
+      reason: error instanceof Error ? error.message : String(error),
+    };
   }
+  if (key === null) return { status: "noKey" };
   try {
     return { status: "decrypted", bytes: await decryptAes256Ecb(ciphertext, key) };
   } catch (error) {
