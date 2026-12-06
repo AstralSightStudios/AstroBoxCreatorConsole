@@ -6,12 +6,16 @@ import {
   Download,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { getAstroboxToken } from "~/logic/account/store";
 import { loadDeviceNameMap } from "~/logic/devices/catalog";
 import {
   downloadGithubRawFile,
+  isAndroidRuntime,
   pickDownloadDirectory,
+  type DownloadDecryptOptions,
 } from "~/logic/github-download";
 import { isTauriRuntime } from "~/logic/github-raw";
+import { resolveReviewPackageKey } from "../package-decrypt";
 import type { ManifestUpdateLogEntry } from "~/logic/publish/manifest";
 import {
   dedupeLogsWithinGroup,
@@ -189,31 +193,66 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
     loadDeviceNameMap().then(setDeviceNameMap).catch(() => {});
   }, []);
 
+  /**
+   * 审核端有 AstroBox 登录态时，按包体哈希取密钥并把加密包解成明文再保存。
+   * 没有登录态或 manifest 里没有资源 ID 时保持原样下载，避免把普通包也拦死。
+   */
+  const buildDecryptOptions = useCallback((): DownloadDecryptOptions | undefined => {
+    const resourceId = (resource.manifest?.item?.id || resource.entry.id || "").trim();
+    if (!resourceId || !getAstroboxToken()) return undefined;
+    return {
+      resolveKey: (encryptedFileHash) =>
+        resolveReviewPackageKey(resourceId, encryptedFileHash),
+    };
+  }, [resource]);
+
   const handleDownload = useCallback(async (group: DownloadGroup) => {
     if (!group.raw) return;
     try {
-      await downloadGithubRawFile(group.raw, group.file || "download");
+      const result = await downloadGithubRawFile(
+        group.raw,
+        group.file || "download",
+        undefined,
+        buildDecryptOptions(),
+      );
+      if (!result) return;
+      const target = isAndroidRuntime() ? "到系统下载目录" : "";
+      toast.success(
+        result.decrypted
+          ? `已保存${target}，包体已解密`
+          : `已保存${target}`,
+      );
     } catch (err) {
       toast.error(
         `下载失败：${err instanceof Error ? err.message : String(err)}`,
       );
     }
-  }, []);
+  }, [buildDecryptOptions]);
 
   const handleDownloadAll = useCallback(async () => {
     if (downloadableGroups.length === 0) return;
     let targetDir: string | undefined;
-    if (isTauriRuntime()) {
+    // Android 统一走 MediaStore 写入系统下载目录，不需要（也不能用）
+    // 桌面端的目录选择器；content:// 目录交给 Rust 会写出空文件。
+    if (isTauriRuntime() && !isAndroidRuntime()) {
       const dir = await pickDownloadDirectory();
       if (!dir) return;
       targetDir = dir;
     }
+    const decryptOptions = buildDecryptOptions();
     setDownloadingAll(true);
     let failed = 0;
+    let decrypted = 0;
     try {
       for (const group of downloadableGroups) {
         try {
-          await downloadGithubRawFile(group.raw, group.file, targetDir);
+          const result = await downloadGithubRawFile(
+            group.raw,
+            group.file,
+            targetDir,
+            decryptOptions,
+          );
+          if (result?.decrypted) decrypted += 1;
         } catch (err) {
           failed += 1;
           toast.error(
@@ -224,12 +263,17 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
         }
       }
       if (failed === 0) {
-        toast.success(`已下载 ${downloadableGroups.length} 个包`);
+        const decryptedHint = decrypted > 0 ? `，其中 ${decrypted} 个已解密` : "";
+        toast.success(
+          isAndroidRuntime()
+            ? `已保存 ${downloadableGroups.length} 个包到系统下载目录${decryptedHint}`
+            : `已下载 ${downloadableGroups.length} 个包${decryptedHint}`,
+        );
       }
     } finally {
       setDownloadingAll(false);
     }
-  }, [downloadableGroups]);
+  }, [downloadableGroups, buildDecryptOptions]);
 
   const renderGroup = (group: DownloadGroup, groupIndex: number) => {
     const foldedLogs = foldedLogsByGroup[groupIndex] ?? [];
