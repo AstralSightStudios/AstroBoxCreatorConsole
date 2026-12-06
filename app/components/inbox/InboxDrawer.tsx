@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -46,6 +47,7 @@ export default function InboxDrawer({
   onClose,
   replaceHistoryEntry = false,
 }: InboxDrawerProps) {
+  const { t } = useCcI18n();
   const { count, markRead, markAllRead, remove, refreshUnread } = useInbox();
   const navigate = useNavigate();
   const token = useAccountState().astrobox?.token;
@@ -189,7 +191,7 @@ export default function InboxDrawer({
       await markAllRead();
       await refetch();
       await refreshUnread();
-      toast.success("已全部标记为已读");
+      toast.success(t("已全部标记为已读"));
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -277,9 +279,8 @@ export default function InboxDrawer({
       <header className="flex items-start justify-between gap-3 px-5.5 pt-5.5">
         <div className="min-w-0 flex-1">
           <h1 className="text-[17px] font-[700] leading-none text-[color:var(--text-color)]">
-            信箱
-          </h1>
-          <p className="mt-1 text-[12px] opacity-50">{count} 条未读</p>
+            {t("信箱")}</h1>
+          <p className="mt-1 text-[12px] opacity-50">{count} {t("条未读")}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <PanelButton
@@ -287,8 +288,7 @@ export default function InboxDrawer({
             disabled={count === 0}
             loading={bulkPending}
           >
-            全部已读
-          </PanelButton>
+            {t("全部已读")}</PanelButton>
         </div>
       </header>
 
@@ -308,7 +308,7 @@ export default function InboxDrawer({
               aria-live="polite"
               aria-busy="true"
             >
-              <span className="sr-only">加载中</span>
+              <span className="sr-only">{t("加载中")}</span>
               {Array.from({ length: 3 }).map((_, index) => (
                 <div
                   key={`inbox-message-skeleton-${index}`}
@@ -326,8 +326,7 @@ export default function InboxDrawer({
             </div>
           ) : items.length === 0 ? (
             <div className="py-16 text-center text-sm opacity-45">
-              暂无审核或测试反馈通知
-            </div>
+              {t("暂无审核或测试反馈通知")}</div>
           ) : (
             <>
               {unreadMessages.map((message) => (
@@ -348,11 +347,9 @@ export default function InboxDrawer({
                   <div className="flex items-center justify-between px-2 pt-2.5">
                     <div className="min-w-0 flex-1">
                       <h2 className="text-[17px] font-[700] leading-none text-[color:var(--text-color)]">
-                        已读通知
-                      </h2>
+                        {t("已读通知")}</h2>
                       <p className="mt-1 text-[12px] opacity-50">
-                        {readMessages.length} 条通知
-                      </p>
+                        {readMessages.length} {t("条通知")}</p>
                     </div>
                     {canCollapseReadMessages ? (
                       <motion.button
@@ -360,8 +357,8 @@ export default function InboxDrawer({
                         type="button"
                         aria-label={
                           readStackExpanded
-                            ? "收起已读通知"
-                            : "展开已读通知"
+                            ? t("收起已读通知")
+                            : t("展开已读通知")
                         }
                         className={iconButtonClass}
                         onClick={() => setReadStackExpanded((prev) => !prev)}
@@ -390,7 +387,7 @@ export default function InboxDrawer({
                       <button
                         type="button"
                         className="tauri-no-drag absolute inset-0 z-20 rounded-[14px]"
-                        aria-label={`展开 ${readMessages.length} 条已读通知`}
+                        aria-label={t("展开 {1} 条已读通知", [readMessages.length])}
                         onClick={() => setReadStackExpanded(true)}
                       />
                     ) : null}
@@ -408,9 +405,9 @@ export default function InboxDrawer({
     <FloatingDrawer
       open={open}
       onClose={onClose}
-      title="信箱"
-      description="查看资源审核通知"
-      handleLabel="收起信箱"
+      title={t("信箱")}
+      description={t("查看资源审核通知")}
+      handleLabel={t("收起信箱")}
       sideOnDesktop
       historyDismiss={false}
     >

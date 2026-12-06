@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { MapPinIcon, WarningOctagonIcon } from "@phosphor-icons/react";
 import { HeatmapLayer, LineLayer, PointLayer, PolygonLayer } from "@antv/l7-layers";
 // 仅加载当前使用的本地渲染器，避免引入第三方地图适配器。
@@ -157,6 +158,7 @@ function ScopeSwitch({
     scope: AnalysisMapScope;
     onChange: (next: AnalysisMapScope) => void;
 }) {
+  const { t } = useCcI18n();
     return (
         <div className="inline-flex w-fit shrink-0 gap-1 rounded-full border border-white/10 bg-white/5 p-1">
             <button
@@ -164,15 +166,13 @@ function ScopeSwitch({
                 onClick={() => onChange("china")}
                 type="button"
             >
-                中国地图
-            </button>
+                {t("中国地图")}</button>
             <button
                 className={`rounded-full px-3 py-1.5 text-sm ${scope === "world" ? "bg-nav-item-selected text-white" : "text-white/70 hover:text-white"}`}
                 onClick={() => onChange("world")}
                 type="button"
             >
-                世界地图
-            </button>
+                {t("世界地图")}</button>
         </div>
     );
 }
@@ -188,6 +188,7 @@ function HeatmapPanel({
     loading: boolean;
     error: string;
 }) {
+  const { t } = useCcI18n();
     const points = data?.points || [];
     const [mapError, setMapError] = useState("");
     const mapContainerRef = useRef<HTMLDivElement | null>(null);
@@ -329,7 +330,7 @@ function HeatmapPanel({
             sceneRef.current = scene;
             timeoutId = window.setTimeout(() => {
                 if (!active) return;
-                setMapError("地图初始化超时，请稍后重试");
+                setMapError(t("地图初始化超时，请稍后重试"));
             }, MAP_INIT_TIMEOUT_MS);
 
             scene.once("loaded", () => {
@@ -346,7 +347,7 @@ function HeatmapPanel({
                     setMapError(
                         layerError instanceof Error
                             ? layerError.message
-                            : "热力图层加载失败",
+                            : t("热力图层加载失败"),
                     );
                 }
             });
@@ -354,7 +355,7 @@ function HeatmapPanel({
             setMapError(
                 initError instanceof Error
                     ? initError.message
-                    : "地图初始化失败",
+                    : t("地图初始化失败"),
             );
         }
 
@@ -382,22 +383,21 @@ function HeatmapPanel({
 
     return (
         <SectionCard
-            title="区域下载热力"
-            description="不同区域下载人数分布"
+            title={t("区域下载热力")}
+            description={t("不同区域下载人数分布")}
             className={`h-full ${ANALYSIS_CARD_CLASS}`}
         >
             {loading && (
-                <p className="px-1.5 pb-3 text-sm text-white/60">正在加载热力数据...</p>
+                <p className="px-1.5 pb-3 text-sm text-white/60">{t("正在加载热力数据...")}</p>
             )}
             {!loading && error && (
                 <p className="px-1.5 pb-3 text-sm text-red-300">
-                    热力数据加载失败：{error}
+                    {t("热力数据加载失败：")}{error}
                 </p>
             )}
             {!loading && !error && data?.accessible === false && (
                 <p className="px-1.5 pb-3 text-sm text-amber-200">
-                    该数据为 Plus 会员专享。
-                </p>
+                    {t("该数据为 Plus 会员专享。")}</p>
             )}
             {!loading && !error && data?.accessible !== false && (
                 <div className="grid gap-3 lg:grid-cols-[minmax(0,80%)_minmax(0,20%)]">
@@ -410,15 +410,13 @@ function HeatmapPanel({
                         )}
                         {!mapError && resolvedPoints.length === 0 && (
                             <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-white/65">
-                                当前没有可渲染的地理热力点
-                            </div>
+                                {t("当前没有可渲染的地理热力点")}</div>
                         )}
                     </div>
 
                     <div className="rounded-xl bg-black/20 p-2.5">
                         <p className="mb-2 text-sm font-semibold text-white/90">
-                            热力排行
-                        </p>
+                            {t("热力排行")}</p>
                         <div className="flex flex-col gap-1.5">
                             {topPoints.map((item, index) => (
                                 <div
@@ -438,7 +436,7 @@ function HeatmapPanel({
                                 </div>
                             ))}
                             {topPoints.length === 0 && (
-                                <p className="text-sm text-white/50">暂无热力数据</p>
+                                <p className="text-sm text-white/50">{t("暂无热力数据")}</p>
                             )}
                         </div>
                     </div>
@@ -449,6 +447,7 @@ function HeatmapPanel({
 }
 
 export default function Analysis() {
+  const { t } = useCcI18n();
     const account = useDisplayAccount();
     const canAccess = canAccessAnalysisByPlan(account.plan);
 
@@ -500,7 +499,7 @@ export default function Analysis() {
                 if (!active) return;
                 setResources([]);
                 setResourcesError(
-                    err instanceof Error ? err.message : "加载资源列表失败",
+                    err instanceof Error ? err.message : t("加载资源列表失败"),
                 );
             } finally {
                 if (active) {
@@ -553,7 +552,7 @@ export default function Analysis() {
                 if (!active) return;
                 setOverview(null);
                 setHeatmap(null);
-                setError(err instanceof Error ? err.message : "加载分析数据失败");
+                setError(err instanceof Error ? err.message : t("加载分析数据失败"));
             } finally {
                 if (active) {
                     setLoading(false);
@@ -571,19 +570,19 @@ export default function Analysis() {
         const ratings = overview?.ratings;
         if (!ratings) {
             return [
-                { name: "1星", value: 0 },
-                { name: "2星", value: 0 },
-                { name: "3星", value: 0 },
-                { name: "4星", value: 0 },
-                { name: "5星", value: 0 },
+                { name: t("1星"), value: 0 },
+                { name: t("2星"), value: 0 },
+                { name: t("3星"), value: 0 },
+                { name: t("4星"), value: 0 },
+                { name: t("5星"), value: 0 },
             ];
         }
         return [
-            { name: "1星", value: ratings["1"] || 0 },
-            { name: "2星", value: ratings["2"] || 0 },
-            { name: "3星", value: ratings["3"] || 0 },
-            { name: "4星", value: ratings["4"] || 0 },
-            { name: "5星", value: ratings["5"] || 0 },
+            { name: t("1星"), value: ratings["1"] || 0 },
+            { name: t("2星"), value: ratings["2"] || 0 },
+            { name: t("3星"), value: ratings["3"] || 0 },
+            { name: t("4星"), value: ratings["4"] || 0 },
+            { name: t("5星"), value: ratings["5"] || 0 },
         ];
     }, [overview]);
 
@@ -604,13 +603,12 @@ export default function Analysis() {
                         >
                             <Select.Trigger
                                 radius="large"
-                                placeholder="选择资源"
+                                placeholder={t("选择资源")}
                                 className="w-full"
                             />
                             <Select.Content position="popper">
                                 <Select.Item value="__all_resources__">
-                                    全部资源
-                                </Select.Item>
+                                    {t("全部资源")}</Select.Item>
                                 {resources.map((resource) => (
                                     <Select.Item key={resource.id} value={resource.id}>
                                         {resource.name
@@ -627,14 +625,13 @@ export default function Analysis() {
             {!canAccess && (
                 <div className="px-2 pt-3">
                     <SectionCard
-                        title="数据分析暂不可用"
-                        description="仅 CreatorPlus 及以上档位可访问"
+                        title={t("数据分析暂不可用")}
+                        description={t("仅 CreatorPlus 及以上档位可访问")}
                         className={ANALYSIS_CARD_CLASS}
                     >
                         <div className="flex items-center gap-2 text-sm text-amber-200">
                             <WarningOctagonIcon size={16} weight="fill" />
-                            当前账号未开通 Plus 及更高会员。
-                        </div>
+                            {t("当前账号未开通 Plus 及更高会员。")}</div>
                     </SectionCard>
                 </div>
             )}
@@ -642,18 +639,18 @@ export default function Analysis() {
             {canAccess && (
                 <div className="grid gap-3.5 px-2 pt-3 pb-6">
                     <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                        <DataCard label="资源数">
+                        <DataCard label={t("资源数")}>
                             <p className="card-num">{formatNumber(overview?.summary.resources)}</p>
                         </DataCard>
-                        <DataCard label="浏览量">
+                        <DataCard label={t("浏览量")}>
                             <p className="card-num">{formatNumber(overview?.summary.views)}</p>
                         </DataCard>
-                        <DataCard label="下载量">
+                        <DataCard label={t("下载量")}>
                             <p className="card-num">
                                 {formatNumber(overview?.summary.downloads)}
                             </p>
                         </DataCard>
-                        <DataCard label="平均评分">
+                        <DataCard label={t("平均评分")}>
                             <p className="card-num">
                                 {formatRating(overview?.summary.averageRating)}
                             </p>
@@ -669,8 +666,8 @@ export default function Analysis() {
                         />
 
                         <SectionCard
-                            title="评分分布"
-                            description="1-5 星评分计数"
+                            title={t("评分分布")}
+                            description={t("1-5 星评分计数")}
                             className={ANALYSIS_CARD_CLASS}
                         >
                             <div className="h-[360px] w-full">

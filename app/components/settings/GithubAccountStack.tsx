@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { CrownSimple, PlusIcon } from "@phosphor-icons/react";
 import type {
   GithubAccount,
@@ -10,10 +11,11 @@ interface AccountAvatarProps {
 }
 
 function AccountAvatar({ account, primary }: AccountAvatarProps) {
+  const { t } = useCcI18n();
   return (
     <span
       className="relative inline-flex shrink-0"
-      title={primary ? `@${account.username}（主账号）` : `@${account.username}（读取账号）`}
+      title={primary ? t("@{1}（主账号）", [account.username]) : t("@{1}（读取账号）", [account.username])}
     >
       {account.avatar ? (
         <img
@@ -57,6 +59,7 @@ export default function GithubAccountStack({
   onManage,
   onAdd,
 }: GithubAccountStackProps) {
+  const { t } = useCcI18n();
   const visibleReaders = readers.slice(0, 4);
   const extraReaders = readers.length - visibleReaders.length;
 
@@ -65,8 +68,8 @@ export default function GithubAccountStack({
       <button
         type="button"
         onClick={onManage}
-        aria-label="管理 GitHub 账号"
-        title="管理 GitHub 账号"
+        aria-label={t("管理 GitHub 账号")}
+        title={t("管理 GitHub 账号")}
         className="flex items-center rounded-full p-0.5 transition-colors hover:bg-white/[0.06]"
       >
         <span className="flex items-center -space-x-2">
@@ -84,8 +87,8 @@ export default function GithubAccountStack({
         type="button"
         onClick={onAdd}
         disabled={!canAdd}
-        aria-label="添加读取账号"
-        title={canAdd ? "添加读取账号" : addDisabledReason || "暂不可添加读取账号"}
+        aria-label={t("添加读取账号")}
+        title={canAdd ? t("添加读取账号") : addDisabledReason || t("暂不可添加读取账号")}
         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-dashed border-white/30 text-white/55 transition-colors hover:border-white/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
       >
         <PlusIcon size={13} />

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowClockwiseIcon,
@@ -59,6 +60,7 @@ export function VersionEditorDialog({
   requireVersionIncrement = true,
   onApply,
 }: VersionEditorDialogProps) {
+  const { t } = useCcI18n();
   const [info, setInfo] = useState<PackageVersionInfo | null>(null);
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -109,41 +111,41 @@ export function VersionEditorDialog({
     // writable 先行：rpk 读得到版本但不可改写，若先按 isVersioned 走，
     // 会渲染出一个填了也提交不了的表单，用户只会以为是 bug。
     if (!info.writable) {
-      return info.reason || "该包体暂不支持内置改写版本。";
+      return info.reason || t("该包体暂不支持内置改写版本。");
     }
     if (isVersioned) {
-      if (!versionName.trim()) return "请填写版本名。";
+      if (!versionName.trim()) return t("请填写版本名。");
       if (isCanopus && !/^\d+\.\d+\.\d+$/.test(versionName.trim())) {
-        return "canopus 的版本名必须是 major.minor.patch，例如 1.2.0。";
+        return t("canopus 的版本名必须是 major.minor.patch，例如 1.2.0。");
       }
       if (!versionCodeInput.trim() || !Number.isFinite(nextCode) || nextCode < 0) {
-        return "请填写合法的 versionCode。";
+        return t("请填写合法的 versionCode。");
       }
-      if (!Number.isInteger(nextCode)) return "versionCode 必须是整数。";
+      if (!Number.isInteger(nextCode)) return t("versionCode 必须是整数。");
       if (nextCode > maxVersionCode) {
         return isCanopus
-          ? "versionCode 不能超过 4294967295（u32 上限）。"
-          : "versionCode 不能超过 2147483647（客户端按 32 位整数解析）。";
+          ? t("versionCode 不能超过 4294967295（u32 上限）。")
+          : t("versionCode 不能超过 2147483647（客户端按 32 位整数解析）。");
       }
       if (
         requireVersionIncrement &&
         versionName.trim() !== (info.version ?? "").trim() &&
         nextCode === info.versionCode
       ) {
-        return "version 已变化，versionCode 也必须同步变化，否则用户检测不到更新。";
+        return t("version 已变化，versionCode 也必须同步变化，否则用户检测不到更新。");
       }
       if (
         requireVersionIncrement &&
         previousVersionCode !== undefined &&
         nextCode <= previousVersionCode
       ) {
-        return `versionCode 必须大于上一次的 ${previousVersionCode}。`;
+        return t("versionCode 必须大于上一次的 {1}。", [previousVersionCode]);
       }
       if (
         nextCode === info.versionCode &&
         versionName.trim() === (info.version ?? "").trim()
       ) {
-        return "版本没有变化，请修改 version 或 versionCode。";
+        return t("版本没有变化，请修改 version 或 versionCode。");
       }
       return null;
     }
@@ -153,11 +155,11 @@ export function VersionEditorDialog({
         previousVersionCode !== undefined &&
         nextCode <= previousVersionCode
       ) {
-        return `versionCode 必须大于上一次的 ${previousVersionCode}。`;
+        return t("versionCode 必须大于上一次的 {1}。", [previousVersionCode]);
       }
       return null;
     }
-    return "该包体暂不支持内置改写版本。";
+    return t("该包体暂不支持内置改写版本。");
   }, [
     info,
     isCanopus,
@@ -184,10 +186,10 @@ export function VersionEditorDialog({
       const updated = await writePackageVersion(file, target);
       const verified = await readPackageVersion(updated);
       if (!verified.readable) {
-        throw new Error(verified.reason || "版本写入后校验失败");
+        throw new Error(verified.reason || t("版本写入后校验失败"));
       }
       onApply(updated, verified);
-      toast.success(`版本已更新为 ${formatPackageVersion(verified)}`);
+      toast.success(t("版本已更新为 {1}", [formatPackageVersion(verified)]));
       onOpenChange(false);
     } catch (error) {
       toast.error((error as Error).message);
@@ -200,7 +202,7 @@ export function VersionEditorDialog({
     ? `${info.version?.trim() || "-"}${
         info.versionCode !== undefined ? `（${info.versionCode}）` : ""
       }`
-    : "读取中…";
+    : t("读取中…");
   const nextLabel = isVersioned
     ? `${versionName.trim() || "-"}${
         Number.isFinite(nextCode) ? `（${Math.trunc(nextCode)}）` : ""
@@ -211,35 +213,34 @@ export function VersionEditorDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Content maxWidth="520px">
-        <Dialog.Title>修改包体版本</Dialog.Title>
+        <Dialog.Title>{t("修改包体版本")}</Dialog.Title>
         <Dialog.Description size="2">
-          版本以包体自身为准，修改后会更新包体。
-        </Dialog.Description>
+          {t("版本以包体自身为准，修改后会更新包体。")}</Dialog.Description>
 
         <ScrollArea className="mt-3 max-h-[var(--ui-viewport-height-60pct)]">
           <div className="flex flex-col gap-3 pr-1">
-            {loading && <Text size="2" color="gray">正在读取包体版本…</Text>}
+            {loading && <Text size="2" color="gray">{t("正在读取包体版本…")}</Text>}
 
             {!loading && info && !info.writable && (
               <Callout.Root color="amber">
                 <Callout.Icon>
                   <WarningDiamondIcon size={18} weight="fill" />
                 </Callout.Icon>
-                <Callout.Text>{info.reason || "该包体暂不支持内置改写版本。"}</Callout.Text>
+                <Callout.Text>{info.reason || t("该包体暂不支持内置改写版本。")}</Callout.Text>
               </Callout.Root>
             )}
 
             {!loading && isWatchfaceBin && info.writable && (
               <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
-                <Text size="1" color="gray">更新程度</Text>
+                <Text size="1" color="gray">{t("更新程度")}</Text>
                 <div className="mt-2 flex items-end gap-2">
                   <label className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="text-xs text-white/45">主版本</span>
+                    <span className="text-xs text-white/45">{t("主版本")}</span>
                     <ScrubbableNumberField
                       value={triple.major}
                       min={0}
                       max={255}
-                      ariaLabel="主版本"
+                      ariaLabel={t("主版本")}
                       onChange={(value) => {
                         const next = Math.max(0, Math.min(255, Math.trunc(value)));
                         setTriple((prev) =>
@@ -252,12 +253,12 @@ export function VersionEditorDialog({
                   </label>
                   <span className="pb-2 text-white/50">.</span>
                   <label className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="text-xs text-white/45">次版本</span>
+                    <span className="text-xs text-white/45">{t("次版本")}</span>
                     <ScrubbableNumberField
                       value={triple.minor}
                       min={0}
                       max={255}
-                      ariaLabel="次版本"
+                      ariaLabel={t("次版本")}
                       onChange={(value) => {
                         const next = Math.max(0, Math.min(255, Math.trunc(value)));
                         setTriple((prev) =>
@@ -270,12 +271,12 @@ export function VersionEditorDialog({
                   </label>
                   <span className="pb-2 text-white/50">.</span>
                   <label className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="text-xs text-white/45">修订</span>
+                    <span className="text-xs text-white/45">{t("修订")}</span>
                     <ScrubbableNumberField
                       value={triple.patch}
                       min={0}
                       max={255}
-                      ariaLabel="修订"
+                      ariaLabel={t("修订")}
                       onChange={(value) =>
                         setTriple((prev) => ({
                           ...prev,
@@ -286,16 +287,15 @@ export function VersionEditorDialog({
                   </label>
                 </div>
                 {atMax && (
-                  <Text size="1" color="red">已达版本上限 255.255.255</Text>
+                  <Text size="1" color="red">{t("已达版本上限 255.255.255")}</Text>
                 )}
                 <div className="mt-3 border-t border-white/10 pt-3 text-xs leading-relaxed text-white/50">
-                  <p className="mb-1 text-white/65">更新程度怎么选</p>
-                  <p>• 修订：修点小问题、细节调整（1.2.3 → 1.2.4）</p>
-                  <p>• 次版本：有新的内容或功能（1.2.3 → 1.3.0）</p>
-                  <p>• 主版本：整体大改版（1.2.3 → 2.0.0）</p>
+                  <p className="mb-1 text-white/65">{t("更新程度怎么选")}</p>
+                  <p>{t("• 修订：修点小问题、细节调整（1.2.3 → 1.2.4）")}</p>
+                  <p>{t("• 次版本：有新的内容或功能（1.2.3 → 1.3.0）")}</p>
+                  <p>{t("• 主版本：整体大改版（1.2.3 → 2.0.0）")}</p>
                   <p className="mt-1">
-                    每次发布新包体都要让版本比上一版大，否则用户收不到更新。
-                  </p>
+                    {t("每次发布新包体都要让版本比上一版大，否则用户收不到更新。")}</p>
                 </div>
               </div>
             )}
@@ -327,7 +327,7 @@ export function VersionEditorDialog({
             )}
 
             <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
-              <Text size="1" color="gray">预览</Text>
+              <Text size="1" color="gray">{t("预览")}</Text>
               <div className="mt-1 break-all text-sm text-white/85">{previewText}</div>
             </div>
 
@@ -344,7 +344,7 @@ export function VersionEditorDialog({
 
         <div className="mt-4 flex justify-end gap-3">
           <Dialog.Close>
-            <Button variant="soft" color="gray">取消</Button>
+            <Button variant="soft" color="gray">{t("取消")}</Button>
           </Dialog.Close>
           <Button
             variant="solid"
@@ -352,7 +352,7 @@ export function VersionEditorDialog({
             onClick={() => void handleApply()}
           >
             <ArrowClockwiseIcon size={14} weight="bold" />
-            {applying ? "写入中…" : "应用"}
+            {applying ? t("写入中…") : t("应用")}
           </Button>
         </div>
       </Dialog.Content>

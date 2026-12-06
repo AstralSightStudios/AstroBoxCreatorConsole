@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowSquareOutIcon,
@@ -74,6 +75,7 @@ export default function AddGithubReaderDialog({
   gateMessage,
   onAdded,
 }: AddGithubReaderDialogProps) {
+  const { t } = useCcI18n();
   const [pat, setPat] = useState("");
   const [patBusy, setPatBusy] = useState(false);
   const [patError, setPatError] = useState("");
@@ -122,7 +124,7 @@ export default function AddGithubReaderDialog({
       await navigator.clipboard.writeText(text);
       toast.success(successMessage);
     } catch {
-      toast.error("复制失败，请手动复制。");
+      toast.error(ccT("复制失败，请手动复制。"));
     }
   };
 
@@ -162,7 +164,7 @@ export default function AddGithubReaderDialog({
         account.username.trim().toLowerCase() === primaryLogin
       ) {
         throw new Error(
-          "这是当前 GitHub 主账号。请先在浏览器中切换到另一个账号，或使用 Access Token 添加。",
+          t("这是当前 GitHub 主账号。请先在浏览器中切换到另一个账号，或使用 Access Token 添加。"),
         );
       }
 
@@ -203,7 +205,7 @@ export default function AddGithubReaderDialog({
         primaryLogin &&
         account.username.trim().toLowerCase() === primaryLogin
       ) {
-        throw new Error("这是当前 GitHub 主账号。请使用另一个账号的 Token。");
+        throw new Error(t("这是当前 GitHub 主账号。请使用另一个账号的 Token。"));
       }
 
       const reader: GithubReaderAccount = {
@@ -225,10 +227,9 @@ export default function AddGithubReaderDialog({
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Content maxWidth="540px">
-        <Dialog.Title>添加读取账号</Dialog.Title>
+        <Dialog.Title>{t("添加读取账号")}</Dialog.Title>
         <Dialog.Description size="2" className="mb-4 text-white/60">
-          读取账号只读公开内容，不参与批准、合并或评论。该入口仅对具备当前社区仓库审核权限的主账号开放，用于审核者绕过 GitHub API 速率限制。
-        </Dialog.Description>
+          {t("读取账号只读公开内容，不参与批准、合并或评论。该入口仅对具备当前社区仓库审核权限的主账号开放，用于审核者绕过 GitHub API 速率限制。")}</Dialog.Description>
 
         {!canAdd ? (
           <Callout.Root color="amber">
@@ -240,7 +241,7 @@ export default function AddGithubReaderDialog({
         ) : (
           <Tabs.Root defaultValue="login">
             <Tabs.List>
-              <Tabs.Trigger value="login">GitHub 登录</Tabs.Trigger>
+              <Tabs.Trigger value="login">{t("GitHub 登录")}</Tabs.Trigger>
               <Tabs.Trigger value="token">Access Token</Tabs.Trigger>
             </Tabs.List>
 
@@ -251,24 +252,23 @@ export default function AddGithubReaderDialog({
                     <Callout.Icon>
                       <Spinner size="1" />
                     </Callout.Icon>
-                    <Callout.Text>正在获取 GitHub 授权码…</Callout.Text>
+                    <Callout.Text>{t("正在获取 GitHub 授权码…")}</Callout.Text>
                   </Callout.Root>
                 ) : deviceStatus === "waiting" && deviceSession ? (
                   <div className="flex flex-col gap-3">
                     <p className="text-sm text-white/60">
-                      在浏览器中输入下面的代码完成 GitHub 授权：
-                    </p>
+                      {t("在浏览器中输入下面的代码完成 GitHub 授权：")}</p>
                     <div className="flex items-center gap-2">
                       <code className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2 text-center text-lg font-semibold tracking-[0.18em] text-white">
                         {deviceSession.userCode}
                       </code>
                       <Button
                         variant="soft"
-                        aria-label="复制授权代码"
+                        aria-label={t("复制授权代码")}
                         onClick={() =>
                           void handleCopy(
                             deviceSession.userCode,
-                            "已复制授权代码",
+                            t("已复制授权代码"),
                           )
                         }
                       >
@@ -280,41 +280,34 @@ export default function AddGithubReaderDialog({
                         onClick={() => authLink && openExternal(authLink)}
                       >
                         <ArrowSquareOutIcon size={14} />
-                        打开授权页面
-                      </Button>
+                        {t("打开授权页面")}</Button>
                       <Button
                         variant="soft"
                         onClick={() =>
-                          void handleCopy(authLink || "", "已复制授权链接")
+                          void handleCopy(authLink || "", t("已复制授权链接"))
                         }
                       >
                         <CopyIcon size={14} />
-                        复制授权链接
-                      </Button>
+                        {t("复制授权链接")}</Button>
                       <Button
                         variant="soft"
                         color="gray"
                         onClick={handleCancelLogin}
                       >
-                        取消
-                      </Button>
+                        {t("取消")}</Button>
                     </div>
                     <p className="text-[11px] leading-relaxed text-white/45">
-                      GitHub 登录会授权浏览器当前登录的账号。若要添加其他账号，请先在浏览器中退出当前账号，或用隐私窗口打开复制的授权链接；也可以改用 Access Token。
-                    </p>
+                      {t("GitHub 登录会授权浏览器当前登录的账号。若要添加其他账号，请先在浏览器中退出当前账号，或用隐私窗口打开复制的授权链接；也可以改用 Access Token。")}</p>
                   </div>
                 ) : (
                   <div className="flex flex-col gap-3">
                     <p className="text-sm text-white/60">
-                      点击后会在系统浏览器打开 GitHub 授权页面；对话框会同时显示授权码，即使浏览器没有自动打开，也可以手动跳转。
-                    </p>
+                      {t("点击后会在系统浏览器打开 GitHub 授权页面；对话框会同时显示授权码，即使浏览器没有自动打开，也可以手动跳转。")}</p>
                     <Button onClick={() => void handleStartLogin()}>
                       <GithubLogoIcon size={16} />
-                      开始 GitHub 登录
-                    </Button>
+                      {t("开始 GitHub 登录")}</Button>
                     <p className="text-[11px] leading-relaxed text-white/45">
-                      GitHub 会授权浏览器当前登录的账号。若要添加其他账号，请先在浏览器中切换账号，或使用 Access Token。
-                    </p>
+                      {t("GitHub 会授权浏览器当前登录的账号。若要添加其他账号，请先在浏览器中切换账号，或使用 Access Token。")}</p>
                     {deviceStatus === "error" && deviceError && (
                       <Callout.Root color="red" size="1">
                         <Callout.Icon>
@@ -330,8 +323,7 @@ export default function AddGithubReaderDialog({
               <Tabs.Content value="token">
                 <div className="flex flex-col gap-3">
                   <p className="text-sm text-white/60">
-                    如果已有读取账号的 Access Token，可以直接粘贴；新建时请先在 GitHub 登录该账号。建议使用 fine-grained PAT，Repository access 选择 Public Repositories (read-only)。
-                  </p>
+                    {t("如果已有读取账号的 Access Token，可以直接粘贴；新建时请先在 GitHub 登录该账号。建议使用 fine-grained PAT，Repository access 选择 Public Repositories (read-only)。")}</p>
                   <div className="flex items-center gap-2">
                     <TextField.Root
                       className="min-w-0 flex-1"
@@ -352,12 +344,10 @@ export default function AddGithubReaderDialog({
                       onClick={() => openExternal(PAT_CREATE_URL)}
                     >
                       <ArrowSquareOutIcon size={14} />
-                      创建
-                    </Button>
+                      {t("创建")}</Button>
                   </div>
                   <p className="text-[11px] leading-relaxed text-white/45">
-                    选择 Public Repositories (read-only) 即可；建议设置过期时间。Token 只保存在本机，不会写入应用服务端。
-                  </p>
+                    {t("选择 Public Repositories (read-only) 即可；建议设置过期时间。Token 只保存在本机，不会写入应用服务端。")}</p>
                   {patError && (
                     <Callout.Root color="red" size="1">
                       <Callout.Icon>
@@ -371,7 +361,7 @@ export default function AddGithubReaderDialog({
                     onClick={() => void handleAddPat()}
                   >
                     {patBusy && <Spinner size="1" />}
-                    {patBusy ? "验证中…" : "验证并添加"}
+                    {patBusy ? t("验证中…") : t("验证并添加")}
                   </Button>
                 </div>
               </Tabs.Content>

@@ -1,3 +1,4 @@
+import { ccT, useCcI18n } from "~/i18n/core";
 import { Badge, Button, IconButton, Select, Spinner, Tabs, Tooltip } from "~/components/ScaleAwareThemes";
 import { CaretLeft, CopyIcon, GithubLogoIcon, ArrowSquareOutIcon, XIcon, CalendarBlankIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -85,9 +86,10 @@ function VipBadge({ vip }: { vip: VipTier }) {
 }
 
 function RoleBadge({ role }: { role: string }) {
+  const { t } = useCcI18n();
   return (
     <Badge color="gray" variant="soft">
-      {ROLE_LABELS[role] ?? role}
+      {t(ROLE_LABELS[role] ?? role)}
     </Badge>
   );
 }
@@ -136,19 +138,20 @@ async function copyToClipboard(text: string, successMsg: string) {
     await navigator.clipboard.writeText(text);
     toast.success(successMsg);
   } catch (err) {
-    toast.error("复制失败：" + getErrorMessage(err));
+    toast.error(ccT("复制失败：") + getErrorMessage(err));
   }
 }
 
 function CopyButton({
   value,
-  label = "复制",
+  label = ccT("复制"),
   size = "1",
 }: {
   value: string;
   label?: string;
   size?: "1" | "2";
 }) {
+  const { t } = useCcI18n();
   return (
     <Tooltip content={label}>
       <IconButton
@@ -157,7 +160,7 @@ function CopyButton({
         color="gray"
         onClick={(event) => {
           event.stopPropagation();
-          void copyToClipboard(value, "已复制");
+          void copyToClipboard(value, t("已复制"));
         }}
       >
         <CopyIcon size={14} />
@@ -167,7 +170,8 @@ function CopyButton({
 }
 
 function BanPill({ ban }: { ban: ActiveBan }) {
-  const label = ban.kind === "platform" ? "平台封" : "社交封";
+  const { t } = useCcI18n();
+  const label = ban.kind === "platform" ? t("平台封") : t("社交封");
   return (
     <span
       className={`inline-flex rounded-full px-2 py-1 text-xs ${
@@ -182,6 +186,7 @@ function BanPill({ ban }: { ban: ActiveBan }) {
 }
 
 export default function AdminAccountsPage() {
+  const { t } = useCcI18n();
   const accountState = useAccountState();
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("");
@@ -280,11 +285,11 @@ export default function AdminAccountsPage() {
 
   return (
     <AdminPage
-      title={isDetailMode ? "用户详情" : "账号管理"}
+      title={isDetailMode ? t("用户详情") : t("账号管理")}
       description={
         isDetailMode
           ? undefined
-          : "搜索用户、处理封禁、调整会员档位、查看订单和维护角色。点击用户卡片进入详情。"
+          : t("搜索用户、处理封禁、调整会员档位、查看订单和维护角色。点击用户卡片进入详情。")
       }
       loading={!isDetailMode && loading && users.length === 0}
       error={!isDetailMode ? error : ""}
@@ -313,11 +318,9 @@ export default function AdminAccountsPage() {
               <Tabs.Root defaultValue="info">
                 <Tabs.List className="flex gap-0 border-b border-white/10">
                   <Tabs.Trigger value="info" className={TAB_TRIGGER_CLASS}>
-                    用户信息
-                  </Tabs.Trigger>
+                    {t("用户信息")}</Tabs.Trigger>
                   <Tabs.Trigger value="manage" className={TAB_TRIGGER_CLASS}>
-                    管理用户
-                  </Tabs.Trigger>
+                    {t("管理用户")}</Tabs.Trigger>
                 </Tabs.List>
 
                 <Tabs.Content value="info" className="pt-4! outline-none!">
@@ -331,9 +334,9 @@ export default function AdminAccountsPage() {
                   <div className="flex flex-col gap-4">
                     <div className="flex flex-wrap gap-1">
                       {([
-                        { key: "ban", label: "封禁" },
-                        { key: "vip", label: "会员授权" },
-                        { key: "roles", label: "角色管理" },
+                        { key: "ban", label: t("封禁") },
+                        { key: "vip", label: t("会员授权") },
+                        { key: "roles", label: t("角色管理") },
                       ] as const).map((tab) => (
                         <button
                           key={tab.key}
@@ -375,8 +378,7 @@ export default function AdminAccountsPage() {
               </Tabs.Root>
             ) : (
               <div className="py-12 text-center text-sm text-white/55">
-                无法加载用户详情。
-              </div>
+                {t("无法加载用户详情。")}</div>
             )}
           </motion.div>
         ) : (
@@ -391,7 +393,7 @@ export default function AdminAccountsPage() {
               <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2">
                 <input
                   className={inputClass}
-                  placeholder="搜索 userId / 名称 / 邮箱"
+                  placeholder={t("搜索 userId / 名称 / 邮箱")}
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   onKeyDown={(event) => {
@@ -402,9 +404,9 @@ export default function AdminAccountsPage() {
                   value={role || "__all_roles__"}
                   onValueChange={(value) => setRole(value === "__all_roles__" ? "" : value)}
                 >
-                  <Select.Trigger radius="large" className={selectTriggerClass} placeholder="全部角色" />
+                  <Select.Trigger radius="large" className={selectTriggerClass} placeholder={t("全部角色")} />
                   <Select.Content position="popper">
-                    <Select.Item value="__all_roles__">全部角色</Select.Item>
+                    <Select.Item value="__all_roles__">{t("全部角色")}</Select.Item>
                     {ADMIN_ROLES.map((r) => (
                       <Select.Item key={r} value={r}>
                         {r}
@@ -416,9 +418,9 @@ export default function AdminAccountsPage() {
                   value={vip || "__all_vip__"}
                   onValueChange={(value) => setVip(value === "__all_vip__" ? "" : value)}
                 >
-                  <Select.Trigger radius="large" className={selectTriggerClass} placeholder="全部会员" />
+                  <Select.Trigger radius="large" className={selectTriggerClass} placeholder={t("全部会员")} />
                   <Select.Content position="popper">
-                    <Select.Item value="__all_vip__">全部会员</Select.Item>
+                    <Select.Item value="__all_vip__">{t("全部会员")}</Select.Item>
                     {VIP_TIERS.map((tier) => (
                       <Select.Item key={tier} value={tier}>
                         {tier}
@@ -430,16 +432,16 @@ export default function AdminAccountsPage() {
                   value={banStatus}
                   onValueChange={(value) => setBanStatus(value as typeof banStatus)}
                 >
-                  <Select.Trigger radius="large" className={selectTriggerClass} placeholder="封禁状态" />
+                  <Select.Trigger radius="large" className={selectTriggerClass} placeholder={t("封禁状态")} />
                   <Select.Content position="popper">
                     {BAN_STATUS_OPTIONS.map((option) => (
                       <Select.Item key={option} value={option}>
-                        {option === "any" ? "全部" : option === "none" ? "无封禁" : option === "platform" ? "平台封" : "社交封"}
+                        {option === "any" ? t("全部") : option === "none" ? t("无封禁") : option === "platform" ? t("平台封") : t("社交封")}
                       </Select.Item>
                     ))}
                   </Select.Content>
                 </Select.Root>
-                <Button onClick={() => loadUsers()} disabled={loading}>查询</Button>
+                <Button onClick={() => loadUsers()} disabled={loading}>{t("查询")}</Button>
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -478,14 +480,13 @@ export default function AdminAccountsPage() {
                       {user.activeBans.map((ban) => (
                         <BanPill key={ban.id} ban={ban} />
                       ))}
-                      <CopyButton value={user.userId} label="复制 userId" />
+                      <CopyButton value={user.userId} label={t("复制 userId")} />
                     </div>
                   </button>
                 ))}
                 {users.length === 0 && (
                   <div className="col-span-full px-4 py-10 text-center text-sm text-white/50">
-                    没有匹配用户
-                  </div>
+                    {t("没有匹配用户")}</div>
                 )}
               </div>
 
@@ -496,7 +497,7 @@ export default function AdminAccountsPage() {
                     onClick={() => loadUsers(nextCursor, true)}
                     disabled={loadingMore}
                   >
-                    {loadingMore ? "加载中..." : "加载更多"}
+                    {loadingMore ? t("加载中...") : t("加载更多")}
                   </Button>
                 </div>
               )}
@@ -514,6 +515,7 @@ function UserDetailHeader({
   summary: AdminUserSummary | null;
   onBack: () => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <div className="flex items-center gap-3">
       <NavIconButton
@@ -535,7 +537,7 @@ function UserDetailHeader({
             {summary?.displayName ||
               summary?.username ||
               summary?.userId ||
-              "用户详情"}
+              t("用户详情")}
           </h2>
           {summary && (
             <VipBadge vip={summary.vip} />
@@ -555,6 +557,7 @@ function UserDetailHeader({
 }
 
 function CopyableRow({ label, value }: { label: string; value: string }) {
+  const { t } = useCcI18n();
   return (
     <div>
       <span className="text-white/40">{label}</span>
@@ -562,7 +565,7 @@ function CopyableRow({ label, value }: { label: string; value: string }) {
         <p className="min-w-0 flex-1 truncate font-mono-sarasa text-white">
           {value || "--"}
         </p>
-        {value && <CopyButton value={value} label={`复制 ${label}`} />}
+        {value && <CopyButton value={value} label={t("复制 {1}", [label])} />}
       </div>
     </div>
   );
@@ -591,6 +594,7 @@ function UserBasics({ detail }: { detail: AdminUserDetail }) {
 }
 
 function BoundPlatforms({ detail }: { detail: AdminUserDetail }) {
+  const { t } = useCcI18n();
   const platforms = parseBoundPlatforms(
     detail.additionalProperties ?? {},
     detail.github,
@@ -598,9 +602,9 @@ function BoundPlatforms({ detail }: { detail: AdminUserDetail }) {
 
   return (
     <div className="rounded-xl bg-black/20 p-3">
-      <h3 className="mb-3 text-sm font-semibold text-white">已绑定平台</h3>
+      <h3 className="mb-3 text-sm font-semibold text-white">{t("已绑定平台")}</h3>
       {platforms.length === 0 ? (
-        <p className="text-sm text-white/45">没有绑定的第三方平台。</p>
+        <p className="text-sm text-white/45">{t("没有绑定的第三方平台。")}</p>
       ) : (
         <div className="grid min-w-0 gap-2 md:grid-cols-2">
           {platforms.map((p) => (
@@ -627,9 +631,9 @@ function BoundPlatforms({ detail }: { detail: AdminUserDetail }) {
                   {p.displayName || p.username || p.id}
                 </p>
               </div>
-              <CopyButton value={p.id} label={`复制 ${p.label} ID`} />
+              <CopyButton value={p.id} label={t("复制 {1} ID", [p.label])} />
               {p.profileUrl && (
-                <Tooltip content={`在 ${p.label} 打开`}>
+                <Tooltip content={t("在 {1} 打开", [p.label])}>
                   <IconButton
                     size="1"
                     variant="soft"
@@ -658,6 +662,7 @@ function BanManager({
   detail: AdminUserDetail;
   onChanged: () => void;
 }) {
+  const { t } = useCcI18n();
   const [kind, setKind] = useState<BanKind>("social");
   const [reason, setReason] = useState("");
   const [durationMinutes, setDurationMinutes] = useState("");
@@ -665,7 +670,7 @@ function BanManager({
 
   const createBan = async () => {
     if (!reason.trim()) {
-      toast.error("请填写封禁原因");
+      toast.error(ccT("请填写封禁原因"));
       return;
     }
     try {
@@ -675,7 +680,7 @@ function BanManager({
         durationMinutes: durationMinutes ? Number(durationMinutes) : undefined,
         notifyUser,
       });
-      toast.success("封禁已创建");
+      toast.success(t("封禁已创建"));
       setReason("");
       setDurationMinutes("");
       onChanged();
@@ -687,10 +692,10 @@ function BanManager({
   const revokeBan = async (ban: ActiveBan) => {
     try {
       await AdminApi.users.revokeBan(detail.userId, ban.id, {
-        reason: "管理员手动解除",
+        reason: t("管理员手动解除"),
         notifyUser: true,
       });
-      toast.success("封禁已撤销");
+      toast.success(t("封禁已撤销"));
       onChanged();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -699,28 +704,28 @@ function BanManager({
 
   return (
     <div className="rounded-xl bg-black/20 p-3">
-      <h3 className="mb-3 text-sm font-semibold text-white">封禁</h3>
+      <h3 className="mb-3 text-sm font-semibold text-white">{t("封禁")}</h3>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
         <Select.Root value={kind} onValueChange={(value) => setKind(value as BanKind)}>
           <Select.Trigger radius="large" className={selectTriggerClass} />
           <Select.Content position="popper">
-            <Select.Item value="social">社交封</Select.Item>
-            <Select.Item value="platform">平台封</Select.Item>
+            <Select.Item value="social">{t("社交封")}</Select.Item>
+            <Select.Item value="platform">{t("平台封")}</Select.Item>
           </Select.Content>
         </Select.Root>
         <input
           className={inputClass}
-          placeholder="原因"
+          placeholder={t("原因")}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
         />
         <input
           className={inputClass}
-          placeholder="分钟，空=永久"
+          placeholder={t("分钟，空=永久")}
           value={durationMinutes}
           onChange={(event) => setDurationMinutes(event.target.value)}
         />
-        <Button className="w-full" onClick={createBan}>创建封禁</Button>
+        <Button className="w-full" onClick={createBan}>{t("创建封禁")}</Button>
       </div>
       <label className="mt-2 flex items-center gap-2 text-sm text-white/60">
         <input
@@ -728,8 +733,7 @@ function BanManager({
           checked={notifyUser}
           onChange={(event) => setNotifyUser(event.target.checked)}
         />
-        发送信箱通知
-      </label>
+        {t("发送信箱通知")}</label>
       <div className="mt-3 flex flex-col gap-2">
         {detail.banHistory.map((ban) => (
           <div
@@ -743,24 +747,23 @@ function BanManager({
               </span>
               {!ban.revokedAt && (
                 <Button size="1" color="red" variant="soft" onClick={() => revokeBan(ban)}>
-                  撤销
-                </Button>
+                  {t("撤销")}</Button>
               )}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-white/45">
-              <span>操作人: {ban.bannedBy}</span>
+              <span>{t("操作人:")} {ban.bannedBy}</span>
               {ban.revokedAt && (
                 <>
-                  <span>撤销时间: {formatDateTime(ban.revokedAt)}</span>
-                  {ban.revokedBy && <span>撤销人: {ban.revokedBy}</span>}
-                  {ban.revokedReason && <span>撤销原因: {ban.revokedReason}</span>}
+                  <span>{t("撤销时间:")} {formatDateTime(ban.revokedAt)}</span>
+                  {ban.revokedBy && <span>{t("撤销人:")} {ban.revokedBy}</span>}
+                  {ban.revokedReason && <span>{t("撤销原因:")} {ban.revokedReason}</span>}
                 </>
               )}
             </div>
           </div>
         ))}
         {detail.banHistory.length === 0 && (
-          <p className="text-sm text-white/45">暂无封禁记录</p>
+          <p className="text-sm text-white/45">{t("暂无封禁记录")}</p>
         )}
       </div>
     </div>
@@ -776,6 +779,7 @@ function VipManager({
   orders: VipOrder[];
   onChanged: () => void;
 }) {
+  const { t } = useCcI18n();
   const [op, setOp] = useState<"set-expire" | "grant-months" | "revoke-tier" | "set-current-tier">("grant-months");
   const [tier, setTier] = useState<VipTier>("Pro");
   const [months, setMonths] = useState("1");
@@ -803,7 +807,7 @@ function VipManager({
         reason,
         notifyUser,
       });
-      toast.success("会员状态已更新");
+      toast.success(t("会员状态已更新"));
       onChanged();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -812,10 +816,10 @@ function VipManager({
 
   return (
     <div className="rounded-xl bg-black/20 p-3">
-      <h3 className="mb-3 text-sm font-semibold text-white">会员</h3>
+      <h3 className="mb-3 text-sm font-semibold text-white">{t("会员")}</h3>
       <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2">
         <div className="rounded-lg bg-white/[0.04] px-3 py-2 text-sm">
-          <span className="text-white/40">当前档位</span>
+          <span className="text-white/40">{t("当前档位")}</span>
           <div className="mt-0.5">
             <VipBadge vip={detail.vip} />
           </div>
@@ -831,10 +835,10 @@ function VipManager({
         <Select.Root value={op} onValueChange={(value) => setOp(value as typeof op)}>
           <Select.Trigger radius="large" className={selectTriggerClass} />
           <Select.Content position="popper">
-            <Select.Item value="grant-months">补发月数</Select.Item>
-            <Select.Item value="set-expire">设置过期</Select.Item>
-            <Select.Item value="revoke-tier">中断档位</Select.Item>
-            <Select.Item value="set-current-tier">改当前档位</Select.Item>
+            <Select.Item value="grant-months">{t("补发月数")}</Select.Item>
+            <Select.Item value="set-expire">{t("设置过期")}</Select.Item>
+            <Select.Item value="revoke-tier">{t("中断档位")}</Select.Item>
+            <Select.Item value="set-current-tier">{t("改当前档位")}</Select.Item>
           </Select.Content>
         </Select.Root>
         <Select.Root value={tier} onValueChange={(value) => setTier(value as VipTier)}>
@@ -845,7 +849,7 @@ function VipManager({
             ))}
           </Select.Content>
         </Select.Root>
-        <input className={inputClass} value={months} onChange={(event) => setMonths(event.target.value)} placeholder="月数" />
+        <input className={inputClass} value={months} onChange={(event) => setMonths(event.target.value)} placeholder={t("月数")} />
         {isMobile ? (
           <div className="relative min-w-0 [&:focus-within>input]:border-white/30">
             <input
@@ -897,7 +901,7 @@ function VipManager({
               value={expiresAt}
               onChange={(event) => setExpiresAt(event.target.value)}
               placeholder="yyyy/MM/dd HH:mm"
-              aria-label="会员时间"
+              aria-label={t("会员时间")}
               autoComplete="off"
             />
             <label className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center text-white/60">
@@ -907,23 +911,22 @@ function VipManager({
                 type="datetime-local"
                 value={pickerValue}
                 onChange={(event) => setExpiresAt(event.target.value.replaceAll("-", "/").replace("T", " "))}
-                aria-label="打开日期时间选择器"
+                aria-label={t("打开日期时间选择器")}
               />
             </label>
           </div>
         ) : (
           <input className={inputClass} value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} type="datetime-local" />
         )}
-        <Button className="w-full" onClick={submit}>应用</Button>
+        <Button className="w-full" onClick={submit}>{t("应用")}</Button>
       </div>
       <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-2">
-        <input className={inputClass} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="备注" />
+        <input className={inputClass} value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t("备注")} />
         <label className="flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 text-sm text-white/60">
           <input type="checkbox" checked={notifyUser} onChange={(event) => setNotifyUser(event.target.checked)} />
-          通知用户
-        </label>
+          {t("通知用户")}</label>
       </div>
-      <h4 className="mb-2 mt-4 text-sm font-medium text-white/80">订单历史</h4>
+      <h4 className="mb-2 mt-4 text-sm font-medium text-white/80">{t("订单历史")}</h4>
       <div className="max-h-60 overflow-auto rounded-lg border border-white/10">
         {orders.map((order) => (
           <div key={order.id} className="flex flex-col gap-1 border-b border-white/10 px-3 py-2 text-xs text-white/65 last:border-b-0">
@@ -934,15 +937,15 @@ function VipManager({
               </Badge>
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-white/45">
-              <span>{order.vipType} · {order.month} 月</span>
-              <span>创建: {formatDateTime(order.createdAt)}</span>
-              {order.activatedAt && <span>激活: {formatDateTime(order.activatedAt)}</span>}
-              {order.expiredAt && <span>过期: {formatDateTime(order.expiredAt)}</span>}
-              {order.ifdianUserId && <span>爱发电用户: {order.ifdianUserId}</span>}
+              <span>{order.vipType} · {order.month} {t("月")}</span>
+              <span>{t("创建:")} {formatDateTime(order.createdAt)}</span>
+              {order.activatedAt && <span>{t("激活:")} {formatDateTime(order.activatedAt)}</span>}
+              {order.expiredAt && <span>{t("过期:")} {formatDateTime(order.expiredAt)}</span>}
+              {order.ifdianUserId && <span>{t("爱发电用户:")} {order.ifdianUserId}</span>}
             </div>
           </div>
         ))}
-        {orders.length === 0 && <div className="px-3 py-6 text-center text-sm text-white/45">暂无订单</div>}
+        {orders.length === 0 && <div className="px-3 py-6 text-center text-sm text-white/45">{t("暂无订单")}</div>}
       </div>
     </div>
   );
@@ -957,6 +960,7 @@ function RoleManager({
   enabled: boolean;
   onChanged: () => void;
 }) {
+  const { t } = useCcI18n();
   const currentRoles = detail.roles;
   const availableToAdd = ADMIN_ROLES.filter((r) => !currentRoles.includes(r));
 
@@ -966,7 +970,7 @@ function RoleManager({
         add: add ? [role] : undefined,
         remove: add ? undefined : [role],
       });
-      toast.success(add ? "角色已添加" : "角色已移除");
+      toast.success(add ? t("角色已添加") : t("角色已移除"));
       onChanged();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -975,13 +979,12 @@ function RoleManager({
 
   return (
     <div className="rounded-xl bg-black/20 p-3">
-      <h3 className="mb-3 text-sm font-semibold text-white">角色管理</h3>
+      <h3 className="mb-3 text-sm font-semibold text-white">{t("角色管理")}</h3>
       <p className="mb-2 text-xs text-white/45">
-        角色控制用户在管理后台的访问权限。admin 可访问全部功能，moderator 可处理举报/订单/信箱等，pr-reviewer 当前未启用。
-      </p>
+        {t("角色控制用户在管理后台的访问权限。admin 可访问全部功能，moderator 可处理举报/订单/信箱等，pr-reviewer 当前未启用。")}</p>
 
       <div className="mb-4">
-        <span className="mb-2 block text-xs text-white/40">当前角色</span>
+        <span className="mb-2 block text-xs text-white/40">{t("当前角色")}</span>
         {currentRoles.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {currentRoles.map((r) => (
@@ -1001,13 +1004,13 @@ function RoleManager({
             ))}
           </div>
         ) : (
-          <p className="text-sm text-white/50">无角色</p>
+          <p className="text-sm text-white/50">{t("无角色")}</p>
         )}
       </div>
 
       {enabled && availableToAdd.length > 0 && (
         <div>
-          <span className="mb-2 block text-xs text-white/40">可添加的角色</span>
+          <span className="mb-2 block text-xs text-white/40">{t("可添加的角色")}</span>
           <div className="flex flex-wrap gap-2">
             {availableToAdd.map((r) => (
               <Button
@@ -1016,7 +1019,7 @@ function RoleManager({
                 variant="soft"
                 onClick={() => toggleRole(r, true)}
               >
-                + {ROLE_LABELS[r] ?? r}
+                + {t(ROLE_LABELS[r] ?? r)}
               </Button>
             ))}
           </div>
@@ -1024,7 +1027,7 @@ function RoleManager({
       )}
 
       {!enabled && (
-        <p className="mt-2 text-xs text-white/45">只有 admin 角色可以修改用户角色。</p>
+        <p className="mt-2 text-xs text-white/45">{t("只有 admin 角色可以修改用户角色。")}</p>
       )}
     </div>
   );

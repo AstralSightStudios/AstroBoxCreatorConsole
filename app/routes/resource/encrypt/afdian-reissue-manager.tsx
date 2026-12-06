@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
   AlertDialog,
   Badge,
@@ -34,30 +35,31 @@ import { SectionCard } from "~/routes/resource/publish/components/shared";
 
 function afdianReasonLabel(reason: string) {
   const labels: Record<string, string> = {
-    missing_webhook: "疑似漏单",
-    order_granted_but_entitlement_missing: "订单已记录但权益缺失",
-    already_granted: "已拥有权益",
-    revoked_by_seller: "权限已被你吊销",
-    buyer_not_bound: "买家尚未绑定 AstroBox",
-    seller_inactive: "卖家当前不可接新单",
-    sku_mapping_invalid: "SKU 映射已失效",
-    invalid_order: "订单数据无效",
-    reissued: "已补发",
-    server_error: "服务端处理失败",
+    missing_webhook: ccT("疑似漏单"),
+    order_granted_but_entitlement_missing: ccT("订单已记录但权益缺失"),
+    already_granted: ccT("已拥有权益"),
+    revoked_by_seller: ccT("权限已被你吊销"),
+    buyer_not_bound: ccT("买家尚未绑定 AstroBox"),
+    seller_inactive: ccT("卖家当前不可接新单"),
+    sku_mapping_invalid: ccT("SKU 映射已失效"),
+    invalid_order: ccT("订单数据无效"),
+    reissued: ccT("已补发"),
+    server_error: ccT("服务端处理失败"),
   };
   return labels[reason] || reason;
 }
 
 function formatAfdianTime(value: string) {
-  if (!value) return "未提供购买时间";
+  if (!value) return ccT("未提供购买时间");
   const date = new Date(value);
   return Number.isNaN(date.getTime())
-    ? "未提供购买时间"
+    ? ccT("未提供购买时间")
     : date.toLocaleString();
 }
 
 /** 爱发电补发：核对订单与权益差异并批量补发。 */
 export function AfdianReissueManager() {
+  const { t } = useCcI18n();
 const queryClient = useQueryClient();
 const [afdianUserId, setAfdianUserId] = useState("");
 const [afdianToken, setAfdianToken] = useState("");
@@ -159,17 +161,17 @@ const selectAll = (checked: boolean) => {
 
 const handleSync = async () => {
   if (!afdianSkus.length) {
-    toast.error("请先在资源发布配置中登记爱发电付费 SKU");
+    toast.error(ccT("请先在资源发布配置中登记爱发电付费 SKU"));
     return;
   }
   if (!afdianUserId.trim() || !afdianToken.trim()) {
-    toast.error("请输入爱发电 user_id 和 API token");
+    toast.error(ccT("请输入爱发电 user_id 和 API token"));
     return;
   }
 
   setSyncing(true);
   setError("");
-  setSyncProgress("正在准备拉取订单...");
+  setSyncProgress(t("正在准备拉取订单..."));
   setCandidates([]);
   setSelectedKeys(new Set());
   try {
@@ -177,7 +179,7 @@ const handleSync = async () => {
       startDate: afdianStartDate || undefined,
       onProgress: ({ page, totalPages, fetchedOrders, totalOrders }) => {
         setSyncProgress(
-          `正在拉取订单：第 ${page}/${totalPages} 页，已读取 ${fetchedOrders}${totalOrders ? `/${totalOrders}` : ""} 笔`,
+          t("正在拉取订单：第 {1}/{2} 页，已读取 {3}{4} 笔", [page, totalPages, fetchedOrders, totalOrders ? `/${totalOrders}` : ""]),
         );
       },
     });
@@ -193,7 +195,7 @@ const handleSync = async () => {
     for (let index = 0; index < relevantOrders.length; index += 500) {
       const batch = relevantOrders.slice(index, index + 500);
       setSyncProgress(
-        `正在校对订单：${Math.min(index + batch.length, relevantOrders.length)}/${relevantOrders.length} 笔`,
+        t("正在校对订单：{1}/{2} 笔", [Math.min(index + batch.length, relevantOrders.length), relevantOrders.length]),
       );
       const response = await reconcileAfdianOrders({
         orders: batch,
@@ -211,10 +213,10 @@ const handleSync = async () => {
       ),
     );
     toast.success(
-      `校对完成：${matchedItems} 个已登记 SKU，发现 ${reconciled.filter((candidate) => candidate.canReissue).length} 个可补发项${skippedOrders ? `，跳过 ${skippedOrders} 笔订单` : ""}`,
+      `校对完成：${matchedItems} 个已登记 SKU，发现 ${reconciled.filter((candidate) => candidate.canReissue).length} 个可补发项${skippedOrders ? t("，跳过 {1} 笔订单", [skippedOrders]) : ""}`,
     );
   } catch (err) {
-    const message = (err as Error)?.message || "订单校对失败";
+    const message = (err as Error)?.message || t("订单校对失败");
     setError(message);
     toast.error(message);
   } finally {
@@ -225,7 +227,7 @@ const handleSync = async () => {
 
 const handleReissue = async () => {
   if (selectedCandidates.length === 0) {
-    toast.error("请先选择可补发项");
+    toast.error(ccT("请先选择可补发项"));
     return;
   }
 
@@ -235,7 +237,7 @@ const handleReissue = async () => {
     const allResults = [] as Awaited<ReturnType<typeof reissueAfdianOrders>>["results"];
     for (let index = 0; index < selectedCandidates.length; index += 500) {
       setSyncProgress(
-        `正在补发订单：${Math.min(index + 500, selectedCandidates.length)}/${selectedCandidates.length} 项`,
+        t("正在补发订单：{1}/{2} 项", [Math.min(index + 500, selectedCandidates.length), selectedCandidates.length]),
       );
       const items = selectedCandidates.slice(index, index + 500).flatMap((candidate) => {
         const order = ordersById.get(candidate.externalOrderId);
@@ -278,12 +280,12 @@ const handleReissue = async () => {
     const skipped = allResults.filter((result) => result.status === "skipped").length;
     const failed = allResults.filter((result) => !result.ok).length;
     if (failed > 0) {
-      toast.warning(`补发完成：成功 ${succeeded} 项，已跳过 ${skipped} 项，失败 ${failed} 项`);
+      toast.warning(t("补发完成：成功 {1} 项，已跳过 {2} 项，失败 {3} 项", [succeeded, skipped, failed]));
     } else {
-      toast.success(`补发完成：成功 ${succeeded} 项，已跳过 ${skipped} 项`);
+      toast.success(t("补发完成：成功 {1} 项，已跳过 {2} 项", [succeeded, skipped]));
     }
   } catch (err) {
-    const message = (err as Error)?.message || "补发失败";
+    const message = (err as Error)?.message || t("补发失败");
     setError(message);
     toast.error(message);
   } finally {
@@ -293,54 +295,51 @@ const handleReissue = async () => {
 
 return (
   <SectionCard
-    title="爱发电订单自助补发"
-    description="从爱发电历史订单中校对 Webhook 漏单，仅处理已登记的付费 SKU"
+    title={t("爱发电订单自助补发")}
+    description={t("从爱发电历史订单中校对 Webhook 漏单，仅处理已登记的付费 SKU")}
   >
     <div className="flex flex-col gap-4">
       <Callout.Root color="blue" variant="soft" className="bg-transparent! p-3!">
         <Callout.Text className="text-xs leading-relaxed text-white/70">
-          手动补发时，API token 仅在本次同步期间使用，不会上传 AstroBox 服务端或保存到本地。请从爱发电开发者后台复制 user_id 和 API token。
-        </Callout.Text>
+          {t("手动补发时，API token 仅在本次同步期间使用，不会上传 AstroBox 服务端或保存到本地。请从爱发电开发者后台复制 user_id 和 API token。")}</Callout.Text>
       </Callout.Root>
 
       {!resourceConfigs && (
         <div className="flex items-center gap-2 text-sm text-white/60">
-          <Spinner size="2" /> 正在加载已登记 SKU...
-        </div>
+          <Spinner size="2" /> {t("正在加载已登记 SKU...")}</div>
       )}
       {resourceConfigs && afdianSkus.length === 0 && (
         <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-5 text-center text-sm text-white/60">
-          还没有登记爱发电付费 SKU，请先在资源发布时配置商品和 SKU 映射。
-        </div>
+          {t("还没有登记爱发电付费 SKU，请先在资源发布时配置商品和 SKU 映射。")}</div>
       )}
       {afdianSkus.length > 0 && (
         <>
           <div className="grid gap-3 rounded-xl border border-white/10 bg-black/20 p-3.5 md:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,0.7fr)_auto] md:items-end">
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-white/55">爱发电 user_id</span>
+              <span className="text-xs text-white/55">{t("爱发电 user_id")}</span>
               <TextField.Root
                 size="2"
                 value={afdianUserId}
                 onChange={(event) => setAfdianUserId(event.target.value)}
-                placeholder="开发者后台的 user_id"
+                placeholder={t("开发者后台的 user_id")}
                 radius="large"
                 disabled={syncing || reissuing}
               />
             </label>
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-white/55">API token（本次使用）</span>
+              <span className="text-xs text-white/55">{t("API token（本次使用）")}</span>
               <TextField.Root
                 size="2"
                 type="password"
                 value={afdianToken}
                 onChange={(event) => setAfdianToken(event.target.value)}
-                placeholder="不会保存或上传到本站"
+                placeholder={t("不会保存或上传到本站")}
                 radius="large"
                 disabled={syncing || reissuing}
               />
             </label>
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-white/55">最早订单日期（可选）</span>
+              <span className="text-xs text-white/55">{t("最早订单日期（可选）")}</span>
               <TextField.Root
                 size="2"
                 type="date"
@@ -352,7 +351,7 @@ return (
             </label>
             <Button size="2" onClick={() => void handleSync()} disabled={syncing || reissuing}>
               {syncing ? <Spinner size="2" /> : <ArrowsClockwiseIcon size={16} />}
-              {syncing ? (syncProgress || "正在校对...") : "拉取并校对"}
+              {syncing ? (syncProgress || t("正在校对...")) : t("拉取并校对")}
             </Button>
           </div>
 
@@ -379,38 +378,37 @@ return (
                     onCheckedChange={(value) => selectAll(value === true)}
                     disabled={reissuing || filteredSelectableCandidates.length === 0}
                   />
-                  <span>可补发 {selectableCandidates.length} 项，已选择 {selectedCandidates.length} 项</span>
+                  <span>{t("可补发")} {selectableCandidates.length} {t("项，已选择")} {selectedCandidates.length} {t("项")}</span>
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <TextField.Root
                     size="2"
                     value={candidateSearch}
                     onChange={(event) => setCandidateSearch(event.target.value)}
-                    placeholder="搜索资源、设备、买家、订单或 SKU"
+                    placeholder={t("搜索资源、设备、买家、订单或 SKU")}
                     radius="large"
                     disabled={reissuing}
                   />
                   <Button size="2" onClick={() => void handleReissue()} disabled={reissuing || selectedCandidates.length === 0}>
                     {reissuing ? <Spinner size="2" /> : <CheckIcon size={16} />}
-                    {reissuing ? (syncProgress || "正在补发...") : `补发已选（${selectedCandidates.length}）`}
+                    {reissuing ? (syncProgress || t("正在补发...")) : t("补发已选（{1}）", [selectedCandidates.length])}
                   </Button>
                 </div>
               </div>
               {candidateSearch.trim() && (
                 <div className="text-xs text-white/50">
-                  当前搜索匹配 {filteredCandidates.length} 项
-                </div>
+                  {t("当前搜索匹配")} {filteredCandidates.length} {t("项")}</div>
               )}
               <div className="w-full overflow-x-auto">
                 <Table.Root className="w-full min-w-220">
                   <Table.Header>
                     <Table.Row>
-                      <Table.ColumnHeaderCell className="w-10">选择</Table.ColumnHeaderCell>
-                      <Table.ColumnHeaderCell>资源 / 设备</Table.ColumnHeaderCell>
-                      <Table.ColumnHeaderCell>买家</Table.ColumnHeaderCell>
-                      <Table.ColumnHeaderCell>订单</Table.ColumnHeaderCell>
-                      <Table.ColumnHeaderCell>购买时间</Table.ColumnHeaderCell>
-                      <Table.ColumnHeaderCell>状态</Table.ColumnHeaderCell>
+                      <Table.ColumnHeaderCell className="w-10">{t("选择")}</Table.ColumnHeaderCell>
+                      <Table.ColumnHeaderCell>{t("资源 / 设备")}</Table.ColumnHeaderCell>
+                      <Table.ColumnHeaderCell>{t("买家")}</Table.ColumnHeaderCell>
+                      <Table.ColumnHeaderCell>{t("订单")}</Table.ColumnHeaderCell>
+                      <Table.ColumnHeaderCell>{t("购买时间")}</Table.ColumnHeaderCell>
+                      <Table.ColumnHeaderCell>{t("状态")}</Table.ColumnHeaderCell>
                     </Table.Row>
                   </Table.Header>
                   <Table.Body>
@@ -431,7 +429,7 @@ return (
                         </Table.Cell>
                         <Table.Cell>
                           <div className="flex flex-col gap-0.5">
-                            <span className="text-sm text-white/80">{candidate.buyerUserId || "未绑定 AstroBox"}</span>
+                            <span className="text-sm text-white/80">{candidate.buyerUserId || t("未绑定 AstroBox")}</span>
                             <span className="font-mono-sarasa text-xs text-white/45">{candidate.buyerPlatformUserId}</span>
                           </div>
                         </Table.Cell>
@@ -459,8 +457,7 @@ return (
               </div>
               {filteredCandidates.length === 0 && (
                 <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-5 text-center text-sm text-white/60">
-                  没有匹配当前搜索条件的订单。
-                </div>
+                  {t("没有匹配当前搜索条件的订单。")}</div>
               )}
               <Pager
                 slice={candidatePage}
@@ -473,8 +470,7 @@ return (
           )}
           {candidates.length === 0 && !syncing && (
             <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-5 text-center text-sm text-white/60">
-              输入凭据后点击“拉取并校对”，查看是否存在 Webhook 漏单。
-            </div>
+              {t("输入凭据后点击“拉取并校对”，查看是否存在 Webhook 漏单。")}</div>
           )}
         </>
       )}

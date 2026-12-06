@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import {
     CheckSquareIcon,
     ImageIcon,
@@ -210,6 +211,7 @@ interface LinksSectionProps {
 }
 
 export function LinksSection({ links, setLinks }: LinksSectionProps) {
+  const { t } = useCcI18n();
     const [iconPickerIndex, setIconPickerIndex] = useState<number | null>(null);
     const [iconQuery, setIconQuery] = useState("");
     const [helpOpen, setHelpOpen] = useState(false);
@@ -226,9 +228,9 @@ export function LinksSection({ links, setLinks }: LinksSectionProps) {
 
     return (
         <SectionCard
-            title="外部链接"
+            title={t("外部链接")}
             fieldKey="links"
-            description="外链用于补充官网、文档、社区等入口。"
+            description={t("外链用于补充官网、文档、社区等入口。")}
             headerExtra={
                 <div className="flex shrink-0 items-center gap-1.5">
                     <Button
@@ -245,19 +247,17 @@ export function LinksSection({ links, setLinks }: LinksSectionProps) {
                         }}
                     >
                         <PlusIcon size={14} weight="bold" />
-                        添加链接
-                    </Button>
+                        {t("添加链接")}</Button>
                     <FieldHelpButton
                         onClick={() => setHelpOpen(true)}
-                        title="外部链接字段说明"
+                        title={t("外部链接字段说明")}
                     />
                 </div>
             }
         >
             {links.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-sm text-white/45">
-                    还未添加外部链接
-                </p>
+                    {t("还未添加外部链接")}</p>
             ) : (
                 <div className="flex flex-col gap-2">
                     {links.map((link, index) => {
@@ -268,7 +268,7 @@ export function LinksSection({ links, setLinks }: LinksSectionProps) {
                           >
                                 <div className="flex items-center gap-2">
                                     <span className="shrink-0 text-xs font-medium text-white/55">
-                                        链接 {index + 1}
+                                        {t("链接")} {index + 1}
                                     </span>
                                     {link.icon && (
                                         <span className="shrink-0 text-xs text-white/40">
@@ -277,8 +277,8 @@ export function LinksSection({ links, setLinks }: LinksSectionProps) {
                                     )}
                                     <button
                                         type="button"
-                                        aria-label={`删除链接 ${index + 1}`}
-                                        title="删除"
+                                        aria-label={t("删除链接 {1}", [index + 1])}
+                                        title={t("删除")}
                                         className="ml-auto shrink-0 rounded-lg p-1 text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
                                         onClick={() => {
                                             log.info("form/links", "移除外部链接", {
@@ -310,13 +310,13 @@ export function LinksSection({ links, setLinks }: LinksSectionProps) {
                                             }}
                                             aria-label={
                                                 link.icon
-                                                    ? `更换图标（当前 ${link.icon}）`
-                                                    : "选择图标（必填）"
+                                                    ? t("更换图标（当前 {1}）", [link.icon])
+                                                    : t("选择图标（必填）")
                                             }
                                             title={
                                                 link.icon
-                                                    ? `当前图标 ${link.icon}，点击更换`
-                                                    : "选择图标（必填）"
+                                                    ? t("当前图标 {1}，点击更换", [link.icon])
+                                                    : t("选择图标（必填）")
                                             }
                                             className={`grid size-8 shrink-0 place-items-center rounded-lg transition ${
                                                 link.icon
@@ -339,13 +339,13 @@ export function LinksSection({ links, setLinks }: LinksSectionProps) {
                                         </button>
                                         <div className="min-w-0 flex-1 lg:grow lg:shrink lg:basis-[240px]">
                                             <TextField.Root
-                                                placeholder="标题"
+                                                placeholder={t("标题")}
                                                 value={link.title}
                                                 radius="large"
                                                 onChange={(e) => {
                                                     logFieldChange(
                                                         `link-title-${index}`,
-                                                        `链接标题(#${index + 1})`,
+                                                        t("链接标题(#{1})", [index + 1]),
                                                         e.target.value,
                                                     );
                                                     setLinks((prev) =>
@@ -372,7 +372,7 @@ export function LinksSection({ links, setLinks }: LinksSectionProps) {
                                             onChange={(e) => {
                                                 logFieldChange(
                                                     `link-url-${index}`,
-                                                    `链接地址(#${index + 1})`,
+                                                    t("链接地址(#{1})", [index + 1]),
                                                     e.target.value,
                                                 );
                                                 setLinks((prev) =>
@@ -401,7 +401,7 @@ export function LinksSection({ links, setLinks }: LinksSectionProps) {
             <FieldHelpDialog
                 open={helpOpen}
                 onOpenChange={setHelpOpen}
-                title="外部链接字段说明"
+                title={t("外部链接字段说明")}
                 items={LINK_FIELD_HELP}
             />
 
@@ -417,11 +417,10 @@ export function LinksSection({ links, setLinks }: LinksSectionProps) {
                 >
                     <div className="flex items-start justify-between gap-4">
                         <Dialog.Title className="m-0 min-w-0 text-base">
-                            选择 Phosphor Icon
-                        </Dialog.Title>
+                            {t("选择 Phosphor Icon")}</Dialog.Title>
                     </div>
                     <TextField.Root
-                        placeholder="输入关键词，例如 github / link / globe / chat / docs"
+                        placeholder={t("输入关键词，例如 github / link / globe / chat / docs")}
                         value={iconQuery}
                         radius="large"
                         onChange={(e) => setIconQuery(e.target.value)}
@@ -465,13 +464,11 @@ export function LinksSection({ links, setLinks }: LinksSectionProps) {
                         </div>
                         {filteredIcons.length === 0 && (
                             <p className="py-10 text-center text-sm text-white/40">
-                                没有匹配的图标
-                            </p>
+                                {t("没有匹配的图标")}</p>
                         )}
                         {filteredIcons.length > visibleIcons.length && (
                             <p className="mt-2 text-center text-xs text-white/40">
-                                仅显示前 {visibleIcons.length} 个，搜索可缩小范围。
-                            </p>
+                                {t("仅显示前")} {visibleIcons.length} {t("个，搜索可缩小范围。")}</p>
                         )}
                     </div>
                 </Dialog.Content>

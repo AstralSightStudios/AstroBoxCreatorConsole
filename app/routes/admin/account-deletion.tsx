@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { Button, Dialog } from "~/components/ScaleAwareThemes";
 import { CheckCircleIcon, XCircleIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
@@ -43,6 +44,7 @@ function getErrorMessage(error: unknown) {
 }
 
 export default function AdminAccountDeletionPage() {
+  const { t } = useCcI18n();
   const [status, setStatus] = useState<AccountDeletionTicketStatus | "">("pending");
   const [userId, setUserId] = useState("");
   const [tickets, setTickets] = useState<AccountDeletionTicket[]>([]);
@@ -89,13 +91,13 @@ export default function AdminAccountDeletionPage() {
 
   return (
     <AdminPage
-      title="账号注销工单"
-      description="查看用户提交的账号注销申请，确认清理状态后记录人工处理结果。"
+      title={t("账号注销工单")}
+      description={t("查看用户提交的账号注销申请，确认清理状态后记录人工处理结果。")}
       loading={loading && tickets.length === 0}
       error={error}
       onRetry={loadTickets}
     >
-      <Panel title={`工单列表 (${tickets.length})`}>
+      <Panel title={t("工单列表 ({1})", [tickets.length])}>
         <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-2">
           <select
             className={inputClass}
@@ -104,20 +106,20 @@ export default function AdminAccountDeletionPage() {
           >
             {STATUS_OPTIONS.map((option) => (
               <option key={option || "all"} value={option}>
-                {option ? STATUS_LABELS[option] : "全部状态"}
+                {option ? t(STATUS_LABELS[option]) : t("全部状态")}
               </option>
             ))}
           </select>
           <input
             className={inputClass}
-            placeholder="按 userId 过滤"
+            placeholder={t("按 userId 过滤")}
             value={userId}
             onChange={(event) => setUserId(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") void loadTickets();
             }}
           />
-          <Button onClick={() => loadTickets()} disabled={loading}>查询</Button>
+          <Button onClick={() => loadTickets()} disabled={loading}>{t("查询")}</Button>
         </div>
 
         <div className="grid gap-2 lg:grid-cols-2 xl:grid-cols-3">
@@ -130,7 +132,7 @@ export default function AdminAccountDeletionPage() {
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_TONES[ticket.status]}`}>
-                  {STATUS_LABELS[ticket.status]}
+                  {t(STATUS_LABELS[ticket.status])}
                 </span>
                 <span className="text-xs text-white/45">{formatDateTime(ticket.createdAt)}</span>
               </div>
@@ -145,8 +147,7 @@ export default function AdminAccountDeletionPage() {
           ))}
           {tickets.length === 0 && (
             <div className="col-span-full rounded-xl border border-white/10 px-4 py-10 text-center text-sm text-white/50">
-              暂无注销工单
-            </div>
+              {t("暂无注销工单")}</div>
           )}
         </div>
 
@@ -157,7 +158,7 @@ export default function AdminAccountDeletionPage() {
               onClick={() => loadTickets(nextCursor, true)}
               disabled={loadingMore}
             >
-              {loadingMore ? "加载中..." : "加载更多"}
+              {loadingMore ? t("加载中...") : t("加载更多")}
             </Button>
           </div>
         )}
@@ -168,11 +169,11 @@ export default function AdminAccountDeletionPage() {
           {openTicket ? (
             <TicketDetail ticket={openTicket} onChanged={loadTickets} />
           ) : (
-            <div className="py-12 text-center text-sm text-white/55">工单不存在或已刷新。</div>
+            <div className="py-12 text-center text-sm text-white/55">{t("工单不存在或已刷新。")}</div>
           )}
           <div className="mt-4 flex justify-end">
             <Dialog.Close>
-              <Button variant="soft">关闭</Button>
+              <Button variant="soft">{t("关闭")}</Button>
             </Dialog.Close>
           </div>
         </Dialog.Content>
@@ -188,6 +189,7 @@ function TicketDetail({
   ticket: AccountDeletionTicket;
   onChanged: () => void;
 }) {
+  const { t } = useCcI18n();
   const [resolution, setResolution] = useState(ticket.resolution || "");
   const [notifyUser, setNotifyUser] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -195,11 +197,11 @@ function TicketDetail({
 
   const resolve = async (nextStatus: Exclude<AccountDeletionTicketStatus, "pending">) => {
     if (!canResolve) {
-      toast.error("只有待处理工单可以更新状态");
+      toast.error(ccT("只有待处理工单可以更新状态"));
       return;
     }
     if (!resolution.trim()) {
-      toast.error("请填写处理说明");
+      toast.error(ccT("请填写处理说明"));
       return;
     }
     setBusy(true);
@@ -209,7 +211,7 @@ function TicketDetail({
         resolution: resolution.trim(),
         notifyUser,
       });
-      toast.success("工单状态已更新");
+      toast.success(t("工单状态已更新"));
       await onChanged();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -221,29 +223,29 @@ function TicketDetail({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <Dialog.Title>注销工单 · {ticket.id.slice(0, 8)}</Dialog.Title>
+        <Dialog.Title>{t("注销工单 ·")} {ticket.id.slice(0, 8)}</Dialog.Title>
         <Dialog.Description size="2" className="mt-1">
-          {ticket.userId} · {STATUS_LABELS[ticket.status]} · 创建于 {formatDateTime(ticket.createdAt)}
+          {ticket.userId} · {t(STATUS_LABELS[ticket.status])} {t("· 创建于")} {formatDateTime(ticket.createdAt)}
         </Dialog.Description>
       </div>
 
       <div className="grid gap-3 rounded-xl bg-black/20 p-3 text-sm text-white/70 md:grid-cols-2">
         <Info label="User ID" value={ticket.userId} />
         <Info label="Email" value={ticket.accountSnapshot.email || "--"} />
-        <Info label="用户名" value={ticket.accountSnapshot.username || "--"} />
-        <Info label="显示名" value={ticket.accountSnapshot.displayName || "--"} />
-        <Info label="申请时间" value={formatDateTime(ticket.requestedAt)} />
-        <Info label="处理时间" value={formatDateTime(ticket.handledAt)} />
+        <Info label={t("用户名")} value={ticket.accountSnapshot.username || "--"} />
+        <Info label={t("显示名")} value={ticket.accountSnapshot.displayName || "--"} />
+        <Info label={t("申请时间")} value={formatDateTime(ticket.requestedAt)} />
+        <Info label={t("处理时间")} value={formatDateTime(ticket.handledAt)} />
       </div>
 
       <div className="rounded-xl bg-black/20 p-3">
-        <h3 className="mb-2 text-sm font-semibold text-white">用户备注</h3>
+        <h3 className="mb-2 text-sm font-semibold text-white">{t("用户备注")}</h3>
         <p className="whitespace-pre-wrap text-sm leading-6 text-white/65">{ticket.reason || "--"}</p>
       </div>
 
       {ticket.blockersSnapshot.length > 0 && (
         <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 p-3">
-          <h3 className="mb-2 text-sm font-semibold text-amber-100">提交时阻塞项快照</h3>
+          <h3 className="mb-2 text-sm font-semibold text-amber-100">{t("提交时阻塞项快照")}</h3>
           <div className="flex flex-wrap gap-2">
             {ticket.blockersSnapshot.map((item) => (
               <span key={item.key} className="rounded-full bg-black/20 px-2 py-1 text-xs text-amber-50/80">
@@ -255,13 +257,13 @@ function TicketDetail({
       )}
 
       <div className="rounded-xl bg-black/20 p-3">
-        <Field label="处理说明">
+        <Field label={t("处理说明")}>
           <textarea
             className={textareaClass}
             value={resolution}
             maxLength={2000}
             onChange={(event) => setResolution(event.target.value)}
-            placeholder="记录处理结果、需用户补充的信息或内部备注"
+            placeholder={t("记录处理结果、需用户补充的信息或内部备注")}
           />
         </Field>
         <label className="mt-2 flex items-center gap-2 text-sm text-white/60">
@@ -270,12 +272,10 @@ function TicketDetail({
             checked={notifyUser}
             onChange={(event) => setNotifyUser(event.target.checked)}
           />
-          发送站内信通知用户
-        </label>
+          {t("发送站内信通知用户")}</label>
         {!canResolve && (
           <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/55">
-            该工单已进入终态。如需更正，请通过新的显式流程处理，避免覆盖历史处理记录。
-          </div>
+            {t("该工单已进入终态。如需更正，请通过新的显式流程处理，避免覆盖历史处理记录。")}</div>
         )}
         <div className="mt-3 flex flex-wrap justify-end gap-2">
           <Button
@@ -283,24 +283,21 @@ function TicketDetail({
             disabled={busy || !canResolve}
             onClick={() => void resolve("approved")}
           >
-            <CheckCircleIcon size={16} /> 标记已受理
-          </Button>
+            <CheckCircleIcon size={16} /> {t("标记已受理")}</Button>
           <Button
             color="red"
             variant="soft"
             disabled={busy || !canResolve}
             onClick={() => void resolve("rejected")}
           >
-            <XCircleIcon size={16} /> 驳回
-          </Button>
+            <XCircleIcon size={16} /> {t("驳回")}</Button>
           <Button
             color="gray"
             variant="soft"
             disabled={busy || !canResolve}
             onClick={() => void resolve("cancelled")}
           >
-            取消工单
-          </Button>
+            {t("取消工单")}</Button>
         </div>
       </div>
     </div>

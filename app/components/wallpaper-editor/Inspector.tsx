@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -138,10 +139,11 @@ const MASK_IMPORT_NOTICE_KEY = "astrobox.wallpaper.mask-import-notice.v1";
 const COLOR_EDIT_NOTICE_KEY = "astrobox.wallpaper.color-edit-notice.v1";
 
 function LuminanceMaskDiagram() {
+  const { t } = useCcI18n();
     return (
         <div
             className="grid overflow-hidden"
-            aria-label="白色完全显示，灰色半透明，黑色完全隐藏"
+            aria-label={t("白色完全显示，灰色半透明，黑色完全隐藏")}
             style={{
                 gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
                 gap: "var(--editor-control-gap)",
@@ -150,9 +152,9 @@ function LuminanceMaskDiagram() {
             }}
         >
             {[
-                { color: "#ffffff", tone: "白色", result: "完全显示", text: "#111111" },
-                { color: "#808080", tone: "灰色", result: "半透明", text: "#ffffff" },
-                { color: "#000000", tone: "黑色", result: "完全隐藏", text: "#ffffff" },
+                { color: "#ffffff", tone: t("白色"), result: t("完全显示"), text: "#111111" },
+                { color: "#808080", tone: t("灰色"), result: t("半透明"), text: "#ffffff" },
+                { color: "#000000", tone: t("黑色"), result: t("完全隐藏"), text: "#ffffff" },
             ].map((item) => (
                 <div
                     key={item.tone}
@@ -174,20 +176,20 @@ function ColorEditGuide({
     showTitle?: boolean;
     showDescription?: boolean;
 }) {
+  const { t } = useCcI18n();
     return (
         <div className="flex flex-col" style={{ gap: 8 }}>
-            {showTitle && <strong className="text-[12px] font-medium">着色说明</strong>}
+            {showTitle && <strong className="text-[12px] font-medium">{t("着色说明")}</strong>}
             {showDescription && (
                 <p className="text-[11px] leading-4 text-gray-11">
-                    图片着色会把所有非透明像素替换为所选颜色，保留原透明度和轮廓，但不会保留原图颜色；更适合单色图标或装饰素材。
-                </p>
+                    {t("图片着色会把所有非透明像素替换为所选颜色，保留原透明度和轮廓，但不会保留原图颜色；更适合单色图标或装饰素材。")}</p>
             )}
             <div className="flex flex-col overflow-hidden" style={{ gap: "var(--editor-control-gap)" }}>
                 {[
-                    ["选中颜色", "单击修改颜色"],
-                    ["未选中颜色", "单击选中，双击修改"],
-                    ["任意颜色", "右键选择删除"],
-                    ["加号", "添加新颜色"],
+                    [t("选中颜色"), t("单击修改颜色")],
+                    [t("未选中颜色"), t("单击选中，双击修改")],
+                    [t("任意颜色"), t("右键选择删除")],
+                    [t("加号"), t("添加新颜色")],
                 ].map(([name, action]) => (
                     <div
                         key={name}
@@ -279,7 +281,7 @@ function patchOption(
 function fontOptionList(value: WallpaperLayerConfig["font"]): WallpaperFontOptionConfig[] {
     if (typeof value === "string") return [{ id: value, name: value, family: value }];
     const options = value?.options ?? [];
-    return options.length > 0 ? options : [{ id: "sans-serif", name: "默认字体", family: "sans-serif" }];
+    return options.length > 0 ? options : [{ id: "sans-serif", name: ccT("默认字体"), family: "sans-serif" }];
 }
 
 function patchFont(
@@ -304,9 +306,10 @@ function AdjustableToggle({
     checked: boolean;
     onToggle: (value: boolean) => void;
 }) {
+  const { t } = useCcI18n();
     return (
         <span className="flex shrink-0 items-center gap-1.5">
-            <span className="text-[11px] leading-4 text-white/45">用户可修改</span>
+            <span className="text-[11px] leading-4 text-white/45">{t("用户可修改")}</span>
             <EditorSwitch checked={checked} onCheckedChange={onToggle} />
         </span>
     );
@@ -402,6 +405,7 @@ function GlassLightField({
     onAngleChange: (value: number) => void;
     onIntensityChange: (value: number) => void;
 }) {
+  const { t } = useCcI18n();
     const padRef = useRef<HTMLDivElement | null>(null);
     const updateAngleFromPointer = (event: React.PointerEvent<HTMLDivElement>) => {
         const rect = padRef.current?.getBoundingClientRect();
@@ -418,14 +422,13 @@ function GlassLightField({
     return (
         <div className="flex w-full items-center" style={{ gap: 8 }}>
             <span className="w-[42px] shrink-0 text-[13px] leading-[18px] text-white/75">
-                方向
-            </span>
+                {t("方向")}</span>
             <div className="flex min-w-0 flex-1 items-center" style={{ gap: 8 }}>
                 <div
                     ref={padRef}
                     role="slider"
                     tabIndex={0}
-                    aria-label="光照角度"
+                    aria-label={t("光照角度")}
                     aria-valuemin={0}
                     aria-valuemax={360}
                     aria-valuenow={Math.round(angle)}
@@ -569,6 +572,7 @@ function CanvasInspector({
     wallpaperTransform: InspectorProps["wallpaperTransform"];
     onRenderSimplifyChange?: (dragging: boolean) => void;
 }) {
+  const { t } = useCcI18n();
     const patchCanvas = (patch: Partial<WallpaperTemplateConfig>) => onCanvasPatch(patch);
     const canvasSize = canvas.canvas ?? {};
     const canvasBackground = parseEditorColorOpacity(canvasSize.background ?? "transparent");
@@ -585,7 +589,7 @@ function CanvasInspector({
             }))
             .sort((a, b) => a.label.localeCompare(b.label, "zh-Hans", { sensitivity: "base" }));
         if (canvas.deviceKey && !options.some((option) => option.value === canvas.deviceKey)) {
-            options.unshift({ value: canvas.deviceKey, label: `当前配置 · ${canvas.deviceKey}` });
+            options.unshift({ value: canvas.deviceKey, label: t("当前配置 · {1}", [canvas.deviceKey]) });
         }
         return options;
     }, [canvas.deviceKey, deviceOptions]);
@@ -620,18 +624,17 @@ function CanvasInspector({
     return (
         <div className="wallpaper-layer-scroll min-h-0 flex-1 overflow-y-auto px-[9px] py-[9px]">
             <div className="flex w-full flex-col" style={{ gap: "var(--editor-field-group-gap)" }}>
-                <EditorField label="设备">
+                <EditorField label={t("设备")}>
                     <EditorSelect
                         value={canvas.deviceKey ?? ""}
                         options={deviceSelectOptions}
-                        placeholder={deviceOptionsLoading ? "正在加载设备库…" : "选择设备"}
+                        placeholder={deviceOptionsLoading ? t("正在加载设备库…") : t("选择设备")}
                         disabled={deviceOptionsLoading || deviceSelectOptions.length === 0}
                         onChange={handleDeviceChange}
                     />
                     {deviceOptionsError && (
                         <p className="px-1.5 text-[11px] leading-4 text-amber-300/75">
-                            {deviceOptionsError}，当前配置仍可继续编辑。
-                        </p>
+                            {deviceOptionsError}{t("，当前配置仍可继续编辑。")}</p>
                     )}
                 </EditorField>
                 <button
@@ -644,7 +647,7 @@ function CanvasInspector({
                         background: "var(--color-editor-control)",
                     }}
                 >
-                    <span>设备标识</span>
+                    <span>{t("设备标识")}</span>
                     <CaretDownIcon
                         size={14}
                         weight="regular"
@@ -653,7 +656,7 @@ function CanvasInspector({
                 </button>
                 {identifiersOpen && (
                     <div className="flex w-full flex-col" style={{ gap: "var(--editor-field-group-gap)" }}>
-                        <EditorField label="设备别名">
+                        <EditorField label={t("设备别名")}>
                             <div
                                 className="flex min-h-[var(--editor-control-height)] items-center px-2 text-sm text-white/60"
                                 style={{
@@ -663,10 +666,10 @@ function CanvasInspector({
                                     userSelect: "text",
                                 }}
                             >
-                                {displayAliases.length > 0 ? displayAliases.join(", ") : "由设备库自动生成"}
+                                {displayAliases.length > 0 ? displayAliases.join(", ") : t("由设备库自动生成")}
                             </div>
                         </EditorField>
-                        <EditorField label="模板 ID">
+                        <EditorField label={t("模板 ID")}>
                             <div
                                 className="flex min-h-[var(--editor-control-height)] items-center px-2 font-mono text-[12px] text-white/60"
                                 style={{
@@ -676,13 +679,13 @@ function CanvasInspector({
                                     userSelect: "text",
                                 }}
                             >
-                                {canvas.id || "由设备库自动生成"}
+                                {canvas.id || t("由设备库自动生成")}
                             </div>
                         </EditorField>
                     </div>
                 )}
                 <TwoColumnGrid>
-                    <EditorField label="画布宽">
+                    <EditorField label={t("画布宽")}>
                         <EditorNumberField
                             value={canvasSize.width ?? 0}
                             min={1}
@@ -690,7 +693,7 @@ function CanvasInspector({
                             onChange={(v) => patchCanvas({ canvas: { ...canvasSize, width: Math.max(1, v) } })}
                         />
                     </EditorField>
-                    <EditorField label="画布高">
+                    <EditorField label={t("画布高")}>
                         <EditorNumberField
                             value={canvasSize.height ?? 0}
                             min={1}
@@ -699,7 +702,7 @@ function CanvasInspector({
                         />
                     </EditorField>
                 </TwoColumnGrid>
-                <EditorField label="画布背景">
+                <EditorField label={t("画布背景")}>
                     <EditorColorOpacityField
                         color={canvasBackground.color}
                         opacity={canvasBackground.opacity}
@@ -724,7 +727,7 @@ function CanvasInspector({
                     />
                 </EditorField>
                 <TwoColumnGrid>
-                    <EditorField label="边框圆角">
+                    <EditorField label={t("边框圆角")}>
                         <EditorNumberField
                             value={frame.radius ?? 0}
                             min={0}
@@ -732,7 +735,7 @@ function CanvasInspector({
                             onChange={(v) => patchCanvas({ frame: { ...frame, radius: Math.max(0, v) } })}
                         />
                     </EditorField>
-                    <EditorField label="预览圆角">
+                    <EditorField label={t("预览圆角")}>
                         <EditorNumberField
                             value={preview.radius ?? 0}
                             min={0}
@@ -742,34 +745,32 @@ function CanvasInspector({
                     </EditorField>
                 </TwoColumnGrid>
                 <p className="px-1 text-[11px] leading-4 text-white/45">
-                    边框圆角决定设备屏幕形状，编辑器预览与此一致；预览圆角为客户端展示用元数据。
-                </p>
+                    {t("边框圆角决定设备屏幕形状，编辑器预览与此一致；预览圆角为客户端展示用元数据。")}</p>
                 <div className="flex w-full flex-col pt-[9px]" style={{ gap: "var(--editor-field-group-gap)" }}>
                     <NumericControlEditor
-                        label="整体缩放"
+                        label={t("整体缩放")}
                         control={wallpaperTransform.scale}
                         onChange={wallpaperTransform.onScaleChange}
                         onDragStateChange={onRenderSimplifyChange}
                     />
                     <NumericControlEditor
-                        label="整体旋转"
+                        label={t("整体旋转")}
                         control={wallpaperTransform.rotation}
                         onChange={wallpaperTransform.onRotationChange}
                         onDragStateChange={onRenderSimplifyChange}
                     />
                 </div>
-                <EditorSection title="用户可修改" noDivider className="pt-[9px]">
+                <EditorSection title={t("用户可修改")} noDivider className="pt-[9px]">
                     <p className="px-1.5 text-[11px] leading-4 text-white/45">
-                        勾选后，用户可在使用壁纸时调整对应属性。
-                    </p>
+                        {t("勾选后，用户可在使用壁纸时调整对应属性。")}</p>
                     <div className="flex w-full flex-col" style={{ gap: "var(--editor-control-gap)", marginTop: 8 }}>
                         <AdjustableCheckboxRow
-                            label="整体缩放"
+                            label={t("整体缩放")}
                             checked={controlAdjustable(wallpaperTransform.scale)}
                             onCheckedChange={(adjustable) => wallpaperTransform.onScaleChange({ adjustable })}
                         />
                         <AdjustableCheckboxRow
-                            label="整体旋转"
+                            label={t("整体旋转")}
                             checked={controlAdjustable(wallpaperTransform.rotation)}
                             onCheckedChange={(adjustable) => wallpaperTransform.onRotationChange({ adjustable })}
                         />
@@ -798,6 +799,7 @@ export function Inspector({
     wallpaperTransform,
     onRenderSimplifyChange,
 }: InspectorProps) {
+  const { t } = useCcI18n();
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const maskInputRef = useRef<HTMLInputElement | null>(null);
     const fontInputRef = useRef<HTMLInputElement | null>(null);
@@ -879,7 +881,7 @@ export function Inspector({
                         <ImageIcon size={18} weight="regular" />
                     </span>
                     <div className="flex min-w-0 flex-col gap-px">
-                        <span className="text-[13px] font-medium leading-[18px] text-white">画布属性</span>
+                        <span className="text-[13px] font-medium leading-[18px] text-white">{t("画布属性")}</span>
                         <span className="truncate text-[12px] leading-4 text-white/45">
                             {canvas.watchface?.name || canvas.deviceKey || canvas.id}
                         </span>
@@ -906,8 +908,7 @@ export function Inspector({
                 style={{ background: "var(--color-editor-bg)" }}
             >
                 <p className="px-6 text-center text-sm text-white/40">
-                    点击左侧图层或上方设备画布以编辑
-                </p>
+                    {t("点击左侧图层或上方设备画布以编辑")}</p>
             </aside>
         );
     }
@@ -1173,13 +1174,12 @@ export function Inspector({
                         {layer.name || layer.id}
                     </span>
                     <span className="truncate text-[12px] leading-4 text-white/45">
-                        {TYPE_OPTIONS.find((option) => option.value === layer.type)?.label ?? "图层"}
-                        {layer.syncAcrossDevices === true ? " / 多设备同步" : " / 当前设备"}
+                        {TYPE_OPTIONS.find((option) => option.value === layer.type)?.label ?? t("图层")}
+                        {layer.syncAcrossDevices === true ? t(" / 多设备同步") : t(" / 当前设备")}
                     </span>
                 </div>
-                <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-white/45" title="将该图层的通用样式同步到全部设备">
-                    同步
-                    <EditorSwitch
+                <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-white/45" title={t("将该图层的通用样式同步到全部设备")}>
+                    {t("同步")}<EditorSwitch
                         checked={layer.syncAcrossDevices === true}
                         compact
                         onCheckedChange={(value) => onLayerPatch({ syncAcrossDevices: value })}
@@ -1192,19 +1192,19 @@ export function Inspector({
                 <div className="flex w-full flex-col" style={{ gap: "var(--editor-field-group-gap)" }}>
                     {/* 素材类型 / 裁切类型 */}
                     <TwoColumnGrid>
-                        <EditorField label="素材类型">
+                        <EditorField label={t("素材类型")}>
                             <EditorSelect
                                 value={layer.type}
                                 options={TYPE_OPTIONS}
                                 onChange={(value) => onLayerPatch({ type: value as WallpaperLayerKind })}
                             />
                         </EditorField>
-                        <EditorField label="裁切类型">
+                        <EditorField label={t("裁切类型")}>
                             <EditorSelect
                                 value={clip}
                                 options={[
-                                    { value: "frame", label: "表盘区域" },
-                                    { value: "canvas", label: "完整画布" },
+                                    { value: "frame", label: t("表盘区域") },
+                                    { value: "canvas", label: t("完整画布") },
                                 ]}
                                 onChange={(value) => onLayerPatch({ clip: value as "frame" | "canvas" })}
                             />
@@ -1213,7 +1213,7 @@ export function Inspector({
 
                     {/* asset 上传控件 */}
                     {isAsset && (
-                        <EditorField label="素材文件">
+                        <EditorField label={t("素材文件")}>
                             <div
                                 className="flex w-full cursor-pointer items-center gap-2 px-2"
                                 style={{
@@ -1224,7 +1224,7 @@ export function Inspector({
                                 onClick={() => fileInputRef.current?.click()}
                             >
                                 <span className="truncate text-sm text-white/70">
-                                    {layer.src ? layer.src.split("/").pop() : "点击选择图片"}
+                                    {layer.src ? layer.src.split("/").pop() : t("点击选择图片")}
                                 </span>
                             </div>
                             <input
@@ -1244,14 +1244,14 @@ export function Inspector({
                     {/* 蒙版 (wallpaper / asset) */}
                     {(layer.type === "wallpaper" || isAsset) && (
                         <EditorField
-                            label="蒙版"
+                            label={t("蒙版")}
                             labelRight={
                                 <Popover.Root>
                                     <Popover.Trigger>
                                         <button
                                             type="button"
-                                            title="查看明度蒙版说明"
-                                            aria-label="查看明度蒙版说明"
+                                            title={t("查看明度蒙版说明")}
+                                            aria-label={t("查看明度蒙版说明")}
                                             className="grid place-items-center text-white/40 transition hover:text-white/75"
                                             style={{ width: 18, height: 18 }}
                                         >
@@ -1260,11 +1260,10 @@ export function Inspector({
                                     </Popover.Trigger>
                                     <Popover.Content size="1" style={{ width: 280 }}>
                                         <div className="flex flex-col" style={{ gap: 8 }}>
-                                            <strong className="text-[12px] font-medium">明度蒙版</strong>
+                                            <strong className="text-[12px] font-medium">{t("明度蒙版")}</strong>
                                             <LuminanceMaskDiagram />
                                             <p className="text-[11px] leading-4 text-gray-11">
-                                                白色区域完全显示，黑色区域完全隐藏，灰色按明度呈现半透明。蒙版必须使用与画布尺寸完全一致的灰度图。我们推荐蒙版使用PNG，更稳定。
-                                            </p>
+                                                {t("白色区域完全显示，黑色区域完全隐藏，灰色按明度呈现半透明。蒙版必须使用与画布尺寸完全一致的灰度图。我们推荐蒙版使用PNG，更稳定。")}</p>
                                         </div>
                                     </Popover.Content>
                                 </Popover.Root>
@@ -1281,13 +1280,13 @@ export function Inspector({
                                     onClick={requestMaskImport}
                                 >
                                     <span className="truncate text-sm text-white/70">
-                                        {layer.mask ? layer.mask.split("/").pop() : "点击选择蒙版"}
+                                        {layer.mask ? layer.mask.split("/").pop() : t("点击选择蒙版")}
                                     </span>
                                 </div>
                                 {layer.mask && (
                                     <button
                                         type="button"
-                                        title="清除蒙版"
+                                        title={t("清除蒙版")}
                                         onClick={onClearMask}
                                         className="grid shrink-0 place-items-center text-white/60 transition hover:text-white"
                                         style={{ width: 34, height: 34 }}
@@ -1312,10 +1311,10 @@ export function Inspector({
 
                     {/* 文字图层专属设置 */}
                     {isText && (
-                        <EditorSection title="文字" className="pt-[9px]">
+                        <EditorSection title={t("文字")} className="pt-[9px]">
                             <div className="flex w-full flex-col" style={{ gap: 22 }}>
                                 <AdjustableField
-                                    label="内容"
+                                    label={t("内容")}
                                     adjustable={typeof layer.content === "object" ? layer.content.adjustable === true : false}
                                     onAdjustableChange={(v) =>
                                         onLayerPatch({
@@ -1330,7 +1329,7 @@ export function Inspector({
                                 >
                                     <EditorTextInput
                                         value={textContentValue}
-                                        placeholder="输入文字"
+                                        placeholder={t("输入文字")}
                                         onChange={(v) =>
                                             onLayerPatch({
                                                 content: {
@@ -1345,7 +1344,7 @@ export function Inspector({
                                     />
                                 </AdjustableField>
                                 <ControlTriple
-                                    label="字号"
+                                    label={t("字号")}
                                     control={layer.fontSize}
                                     onChange={(patch) => patchControl("fontSize", Object.keys(patch)[0] as never, Object.values(patch)[0] as never)}
                                     onDragStateChange={onRenderSimplifyChange}
@@ -1358,7 +1357,7 @@ export function Inspector({
                                 />
                                 {hasWghtAxis ? (
                                     <ControlTriple
-                                        label="字重"
+                                        label={t("字重")}
                                         control={layer.fontWeight}
                                         onChange={(patch) => patchControl("fontWeight", Object.keys(patch)[0] as never, Object.values(patch)[0] as never)}
                                         onDragStateChange={onRenderSimplifyChange}
@@ -1370,7 +1369,7 @@ export function Inspector({
                                         }
                                     />
                                 ) : (
-                                    <EditorField label="字重">
+                                    <EditorField label={t("字重")}>
                                         <div
                                             className="flex items-center gap-1.5 px-2"
                                             style={{
@@ -1383,8 +1382,7 @@ export function Inspector({
                                                 {controlDefault(layer.fontWeight, 400)}
                                             </span>
                                             <span className="text-[11px] text-white/30">
-                                                当前字体无字重轴，不可调整
-                                            </span>
+                                                {t("当前字体无字重轴，不可调整")}</span>
                                         </div>
                                     </EditorField>
                                 )}
@@ -1396,8 +1394,7 @@ export function Inspector({
                                             className="flex cursor-pointer items-center justify-between px-1.5 py-0.5"
                                         >
                                             <span className="text-[13px] leading-[18px] text-white/75">
-                                                可变属性
-                                            </span>
+                                                {t("可变属性")}</span>
                                             <CaretDownIcon
                                                 size={14}
                                                 weight="regular"
@@ -1438,7 +1435,7 @@ export function Inspector({
                                     </div>
                                 )}
                                 <ControlTriple
-                                    label="字距"
+                                    label={t("字距")}
                                     control={layer.letterSpacing}
                                     onChange={(patch) => patchControl("letterSpacing", Object.keys(patch)[0] as never, Object.values(patch)[0] as never)}
                                     onDragStateChange={onRenderSimplifyChange}
@@ -1450,7 +1447,7 @@ export function Inspector({
                                     }
                                 />
                                 <ControlTriple
-                                    label="行高"
+                                    label={t("行高")}
                                     control={layer.lineHeight}
                                     onChange={(patch) => patchControl("lineHeight", Object.keys(patch)[0] as never, Object.values(patch)[0] as never)}
                                     onDragStateChange={onRenderSimplifyChange}
@@ -1462,7 +1459,7 @@ export function Inspector({
                                     }
                                 />
                                 <AdjustableField
-                                    label="对齐"
+                                    label={t("对齐")}
                                     adjustable={typeof layer.textAlign === "object" ? layer.textAlign.adjustable === true : false}
                                     onAdjustableChange={(v) =>
                                         onLayerPatch({ textAlign: patchOption(layer.textAlign, ["left", "center", "right"], { adjustable: v }) })
@@ -1471,9 +1468,9 @@ export function Inspector({
                                     <EditorSelect
                                         value={readOptionDefault(layer.textAlign, "left")}
                                         options={[
-                                            { value: "left", label: "左对齐" },
-                                            { value: "center", label: "居中" },
-                                            { value: "right", label: "右对齐" },
+                                            { value: "left", label: t("左对齐") },
+                                            { value: "center", label: t("居中") },
+                                            { value: "right", label: t("右对齐") },
                                         ]}
                                         onChange={(value) =>
                                             onLayerPatch({ textAlign: patchOption(layer.textAlign, ["left", "center", "right"], { default: value }) })
@@ -1481,7 +1478,7 @@ export function Inspector({
                                     />
                                 </AdjustableField>
                                 <AdjustableField
-                                    label="垂直对齐"
+                                    label={t("垂直对齐")}
                                     adjustable={typeof layer.verticalAlign === "object" ? layer.verticalAlign.adjustable === true : false}
                                     onAdjustableChange={(v) =>
                                         onLayerPatch({ verticalAlign: patchOption(layer.verticalAlign, ["top", "middle", "bottom"], { adjustable: v }) })
@@ -1490,9 +1487,9 @@ export function Inspector({
                                     <EditorSelect
                                         value={readOptionDefault(layer.verticalAlign, "top")}
                                         options={[
-                                            { value: "top", label: "顶部" },
-                                            { value: "middle", label: "居中" },
-                                            { value: "bottom", label: "底部" },
+                                            { value: "top", label: t("顶部") },
+                                            { value: "middle", label: t("居中") },
+                                            { value: "bottom", label: t("底部") },
                                         ]}
                                         onChange={(value) =>
                                             onLayerPatch({ verticalAlign: patchOption(layer.verticalAlign, ["top", "middle", "bottom"], { default: value }) })
@@ -1500,7 +1497,7 @@ export function Inspector({
                                     />
                                 </AdjustableField>
                                 <AdjustableField
-                                    label="字体"
+                                    label={t("字体")}
                                     adjustable={typeof layer.font === "object" ? layer.font.adjustable === true : false}
                                     onAdjustableChange={(v) => onLayerPatch({ font: patchFont(layer.font, { adjustable: v }) })}
                                 >
@@ -1536,7 +1533,7 @@ export function Inspector({
                                                 }}
                                             />
                                         </div>
-                                        <EditorIconButton title="导入字体" onClick={() => fontInputRef.current?.click()}>
+                                        <EditorIconButton title={t("导入字体")} onClick={() => fontInputRef.current?.click()}>
                                             <PlusIcon size={14} weight="regular" />
                                         </EditorIconButton>
                                     </div>
@@ -1554,29 +1551,29 @@ export function Inspector({
                                 </AdjustableField>
                                 <div className="flex w-full flex-col" style={{ gap: 6 }}>
                                     <div className="flex items-center justify-between px-1.5">
-                                        <span className="text-[13px] leading-[18px] text-white/75">文字框</span>
-                                        <EditorIconButton title="自适应内容" onClick={onFitTextBox}>
+                                        <span className="text-[13px] leading-[18px] text-white/75">{t("文字框")}</span>
+                                        <EditorIconButton title={t("自适应内容")} onClick={onFitTextBox}>
                                             <BoundingBoxIcon size={14} weight="regular" />
-                                            <span className="text-xs">自适应</span>
+                                            <span className="text-xs">{t("自适应")}</span>
                                         </EditorIconButton>
                                     </div>
                                     <TwoColumnGrid>
-                                        <EditorField label="位置 X">
+                                        <EditorField label={t("位置 X")}>
                                             <EditorNumberField value={textBox.x} onChange={(v) => patchTextBox({ x: v })} />
                                         </EditorField>
-                                        <EditorField label="位置 Y">
+                                        <EditorField label={t("位置 Y")}>
                                             <EditorNumberField value={textBox.y} onChange={(v) => patchTextBox({ y: v })} />
                                         </EditorField>
                                     </TwoColumnGrid>
                                     <TwoColumnGrid>
-                                        <EditorField label="宽 (W)">
+                                        <EditorField label={t("宽 (W)")}>
                                             <EditorNumberField
                                                 value={textBox.width}
                                                 min={1}
                                                 onChange={(v) => patchTextBox({ width: Math.max(1, v) })}
                                             />
                                         </EditorField>
-                                        <EditorField label="高 (H)">
+                                        <EditorField label={t("高 (H)")}>
                                             <EditorNumberField
                                                 value={textBox.height}
                                                 min={1}
@@ -1585,7 +1582,7 @@ export function Inspector({
                                         </EditorField>
                                     </TwoColumnGrid>
                                 </div>
-                                <EditorField label="最大长度">
+                                <EditorField label={t("最大长度")}>
                                     <EditorNumberField
                                         value={layer.maxLength ?? 20}
                                         min={1}
@@ -1599,7 +1596,7 @@ export function Inspector({
                     {/* 位置 / 旋转 / 尺寸 */}
                     {showsTransformBox && (
                         <>
-                            <EditorField label="位置">
+                            <EditorField label={t("位置")}>
                                 <div
                                     className="grid w-full"
                                     style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "var(--editor-control-gap)" }}
@@ -1620,7 +1617,7 @@ export function Inspector({
                                     />
                                 </div>
                             </EditorField>
-                            <EditorField label="旋转">
+                            <EditorField label={t("旋转")}>
                                 <div
                                     className="grid w-full"
                                     style={{ gridTemplateColumns: isAsset ? "minmax(0, 3fr) repeat(3, minmax(0, 1fr))" : "minmax(0, 3fr) minmax(0, 1fr)", gap: "var(--editor-control-gap)" }}
@@ -1632,7 +1629,7 @@ export function Inspector({
                                         onChange={(v) => patchTransform({ rotation: v })}
                                     />
                                     <EditorIconButton
-                                        title="顺时针旋转 15°"
+                                        title={t("顺时针旋转 15°")}
                                         style={{ borderRadius: 0 }}
                                         onClick={() => patchTransform({ rotation: (transform.rotation ?? 0) + 15 })}
                                     >
@@ -1641,7 +1638,7 @@ export function Inspector({
                                     {isAsset ? (
                                         <>
                                             <EditorIconButton
-                                                title="水平镜像"
+                                                title={t("水平镜像")}
                                                 selected={transform.flipX === true}
                                                 style={{ borderRadius: 0 }}
                                                 onClick={() => onAssetFlip("x")}
@@ -1649,7 +1646,7 @@ export function Inspector({
                                                 <FlipHorizontalIcon size={16} weight="regular" />
                                             </EditorIconButton>
                                             <EditorIconButton
-                                                title="垂直镜像"
+                                                title={t("垂直镜像")}
                                                 selected={transform.flipY === true}
                                                 style={{ borderRadius: "0 var(--editor-control-radius) var(--editor-control-radius) 0" }}
                                                 onClick={() => onAssetFlip("y")}
@@ -1659,7 +1656,7 @@ export function Inspector({
                                         </>
                                     ) : (
                                         <EditorIconButton
-                                            title="旋转 180°"
+                                            title={t("旋转 180°")}
                                             style={{ borderRadius: "0 var(--editor-control-radius) var(--editor-control-radius) 0" }}
                                             onClick={() => patchTransform({ rotation: (transform.rotation ?? 0) + 180 })}
                                         >
@@ -1669,7 +1666,7 @@ export function Inspector({
                                 </div>
                             </EditorField>
                             {isAsset && rect && (
-                                <EditorField label="尺寸">
+                                <EditorField label={t("尺寸")}>
                                     <div
                                         className="grid w-full"
                                         style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "var(--editor-control-gap)" }}
@@ -1698,16 +1695,16 @@ export function Inspector({
                     {isTint && (
                         <>
                             <ControlTriple
-                                label="明暗程度"
+                                label={t("明暗程度")}
                                 control={layer.amount}
                                 onChange={(patch) => patchControl("amount", Object.keys(patch)[0] as never, Object.values(patch)[0] as never)}
                                 onDragStateChange={onRenderSimplifyChange}
                             />
                             <TwoColumnGrid>
-                                <EditorField label="亮色">
+                                <EditorField label={t("亮色")}>
                                     <EditorTextInput value={layer.lightColor ?? "#ffffff"} onChange={(v) => onLayerPatch({ lightColor: v })} />
                                 </EditorField>
-                                <EditorField label="暗色">
+                                <EditorField label={t("暗色")}>
                                     <EditorTextInput value={layer.darkColor ?? "#000000"} onChange={(v) => onLayerPatch({ darkColor: v })} />
                                 </EditorField>
                             </TwoColumnGrid>
@@ -1717,20 +1714,20 @@ export function Inspector({
                     {/* 玻璃层 */}
                     {isGlass && (
                         <>
-                            <EditorSection title="形状" noDivider>
+                            <EditorSection title={t("形状")} noDivider>
                                 <div className="flex w-full flex-col" style={{ gap: "var(--editor-field-group-gap)" }}>
-                                    <EditorField label="玻璃可见">
+                                    <EditorField label={t("玻璃可见")}>
                                         <EditorSwitch
                                             checked={layer.visible !== false}
                                             onCheckedChange={(v) => onLayerPatch({ visible: v })}
                                         />
                                     </EditorField>
-                                    <EditorField label="几何形状">
+                                    <EditorField label={t("几何形状")}>
                                         <EditorSelect
                                             value={glassGeometry.type}
                                             options={[
-                                                { value: "rounded-rect", label: "圆角矩形" },
-                                                { value: "circle", label: "圆形" },
+                                                { value: "rounded-rect", label: t("圆角矩形") },
+                                                { value: "circle", label: t("圆形") },
                                             ]}
                                             onChange={(value) => {
                                                 if (value === "circle") {
@@ -1764,20 +1761,20 @@ export function Inspector({
                                     {glassGeometry.type === "rounded-rect" ? (
                                         <>
                                             <TwoColumnGrid>
-                                                <EditorField label="宽">
+                                                <EditorField label={t("宽")}>
                                                     <EditorNumberField
                                                         value={glassGeometry.width}
                                                         onChange={(v) => patchGlassGeometry({ width: Math.max(1, v) })}
                                                     />
                                                 </EditorField>
-                                                <EditorField label="高">
+                                                <EditorField label={t("高")}>
                                                     <EditorNumberField
                                                         value={glassGeometry.height}
                                                         onChange={(v) => patchGlassGeometry({ height: Math.max(1, v) })}
                                                     />
                                                 </EditorField>
                                             </TwoColumnGrid>
-                                            <EditorField label="圆角半径">
+                                            <EditorField label={t("圆角半径")}>
                                                 <EditorNumberField
                                                     value={glassGeometry.radius}
                                                     onChange={(v) =>
@@ -1787,7 +1784,7 @@ export function Inspector({
                                             </EditorField>
                                         </>
                                     ) : (
-                                        <EditorField label="直径">
+                                        <EditorField label={t("直径")}>
                                             <EditorNumberField
                                                 value={glassGeometry.diameter}
                                                 onChange={(v) => patchGlassGeometry({ diameter: Math.max(1, v) })}
@@ -1796,7 +1793,7 @@ export function Inspector({
                                     )}
                                 </div>
                             </EditorSection>
-                            <EditorSection title="光照" className="pt-[9px]">
+                            <EditorSection title={t("光照")} className="pt-[9px]">
                                 <GlassLightField
                                     angle={glassMaterial.lightAngle}
                                     intensity={glassMaterial.highlight}
@@ -1804,10 +1801,10 @@ export function Inspector({
                                     onIntensityChange={(value) => patchGlassMaterial({ highlight: value })}
                                 />
                             </EditorSection>
-                            <EditorSection title="材质" className="pt-[9px]">
+                            <EditorSection title={t("材质")} className="pt-[9px]">
                                 <div className="flex w-full flex-col" style={{ gap: "var(--editor-field-group-gap)" }}>
                                     <GlassSliderField
-                                        label="折射"
+                                        label={t("折射")}
                                         value={glassMaterial.refraction}
                                         min={0}
                                         max={4}
@@ -1816,7 +1813,7 @@ export function Inspector({
                                         onDragStateChange={onRenderSimplifyChange}
                                     />
                                     <GlassSliderField
-                                        label="厚度"
+                                        label={t("厚度")}
                                         value={glassMaterial.thickness}
                                         min={0}
                                         max={40}
@@ -1825,7 +1822,7 @@ export function Inspector({
                                         onDragStateChange={onRenderSimplifyChange}
                                     />
                                     <GlassSliderField
-                                        label="色散"
+                                        label={t("色散")}
                                         value={glassMaterial.dispersion}
                                         min={0}
                                         max={4}
@@ -1834,7 +1831,7 @@ export function Inspector({
                                         onDragStateChange={onRenderSimplifyChange}
                                     />
                                     <GlassSliderField
-                                        label="雾化"
+                                        label={t("雾化")}
                                         value={glassMaterial.blur}
                                         min={0}
                                         max={100}
@@ -1843,7 +1840,7 @@ export function Inspector({
                                         onDragStateChange={onRenderSimplifyChange}
                                     />
                                     <GlassSliderField
-                                        label="对比度"
+                                        label={t("对比度")}
                                         value={glassMaterial.contrast}
                                         min={0.5}
                                         max={1.5}
@@ -1861,7 +1858,7 @@ export function Inspector({
                                         }}
                                         onClick={() => setGlassAdvancedOpen((open) => !open)}
                                     >
-                                        <span>更多材质参数</span>
+                                        <span>{t("更多材质参数")}</span>
                                         <CaretDownIcon
                                             size={14}
                                             weight="regular"
@@ -1870,7 +1867,7 @@ export function Inspector({
                                     </button>
                                     {glassAdvancedOpen && (
                                         <div className="flex w-full flex-col" style={{ gap: "var(--editor-field-group-gap)" }}>
-                                            <EditorField label="着色">
+                                            <EditorField label={t("着色")}>
                                                 <EditorColorOpacityField
                                                     color={glassMaterial.tint}
                                                     opacity={glassMaterial.tintOpacity}
@@ -1883,7 +1880,7 @@ export function Inspector({
                                                 />
                                             </EditorField>
                                             <GlassSliderField
-                                                label="饱和度"
+                                                label={t("饱和度")}
                                                 value={glassMaterial.saturation}
                                                 min={0}
                                                 max={2}
@@ -1892,7 +1889,7 @@ export function Inspector({
                                                 onDragStateChange={onRenderSimplifyChange}
                                             />
                                             <GlassSliderField
-                                                label="高光"
+                                                label={t("高光")}
                                                 value={glassMaterial.highlight}
                                                 min={0}
                                                 max={1}
@@ -1900,15 +1897,15 @@ export function Inspector({
                                                 onChange={(v) => patchGlassMaterial({ highlight: v })}
                                                 onDragStateChange={onRenderSimplifyChange}
                                             />
-                                            <EditorField label="高光混合模式">
+                                            <EditorField label={t("高光混合模式")}>
                                                 <EditorSelect
                                                     value={glassMaterial.highlightBlendMode}
-                                                    options={GLASS_BLEND_MODE_OPTIONS}
+                                                    options={GLASS_BLEND_MODES.map((mode) => ({ value: mode, label: `${mode} ${t(GLASS_BLEND_MODE_LABELS[mode])}` }))}
                                                     onChange={(v) => patchGlassMaterial({ highlightBlendMode: v as WallpaperGlassBlendMode })}
                                                 />
                                             </EditorField>
                                             <GlassSliderField
-                                                label="阴影"
+                                                label={t("阴影")}
                                                 value={glassMaterial.shadow}
                                                 min={0}
                                                 max={1}
@@ -1916,15 +1913,15 @@ export function Inspector({
                                                 onChange={(v) => patchGlassMaterial({ shadow: v })}
                                                 onDragStateChange={onRenderSimplifyChange}
                                             />
-                                            <EditorField label="阴影混合模式">
+                                            <EditorField label={t("阴影混合模式")}>
                                                 <EditorSelect
                                                     value={glassMaterial.shadowBlendMode}
-                                                    options={GLASS_BLEND_MODE_OPTIONS}
+                                                    options={GLASS_BLEND_MODES.map((mode) => ({ value: mode, label: `${mode} ${t(GLASS_BLEND_MODE_LABELS[mode])}` }))}
                                                     onChange={(v) => patchGlassMaterial({ shadowBlendMode: v as WallpaperGlassBlendMode })}
                                                 />
                                             </EditorField>
                                             <GlassSliderField
-                                                label="Bevel 宽度"
+                                                label={t("Bevel 宽度")}
                                                 value={glassMaterial.bezelWidth}
                                                 min={0}
                                                 max={40}
@@ -1936,44 +1933,44 @@ export function Inspector({
                                     )}
                                 </div>
                             </EditorSection>
-                            <EditorSection title="位置与大小" className="pt-[9px]">
+                            <EditorSection title={t("位置与大小")} className="pt-[9px]">
                                 <div className="flex w-full flex-col" style={{ gap: "var(--editor-field-group-gap)" }}>
                                     <TwoColumnGrid>
-                                        <EditorField label="位置 X">
+                                        <EditorField label={t("位置 X")}>
                                             <EditorNumberField value={glassTransform.x} onChange={(v) => patchGlassTransform({ x: v })} />
                                         </EditorField>
-                                        <EditorField label="位置 Y">
+                                        <EditorField label={t("位置 Y")}>
                                             <EditorNumberField value={glassTransform.y} onChange={(v) => patchGlassTransform({ y: v })} />
                                         </EditorField>
                                     </TwoColumnGrid>
                                     <TwoColumnGrid>
-                                        <EditorField label="缩放 X">
+                                        <EditorField label={t("缩放 X")}>
                                             <EditorNumberField value={glassTransform.scaleX} onChange={(v) => patchGlassTransform({ scaleX: v })} />
                                         </EditorField>
-                                        <EditorField label="缩放 Y">
+                                        <EditorField label={t("缩放 Y")}>
                                             <EditorNumberField value={glassTransform.scaleY} onChange={(v) => patchGlassTransform({ scaleY: v })} />
                                         </EditorField>
                                     </TwoColumnGrid>
-                                    <EditorField label="旋转">
+                                    <EditorField label={t("旋转")}>
                                         <EditorNumberField
                                             value={glassTransform.rotation}
                                             onChange={(v) => patchGlassTransform({ rotation: v })}
                                         />
                                     </EditorField>
-                                    <EditorField label="镜像">
+                                    <EditorField label={t("镜像")}>
                                         <div
                                             className="grid w-full"
                                             style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "var(--editor-control-gap)" }}
                                         >
                                             <EditorIconButton
-                                                title="水平镜像"
+                                                title={t("水平镜像")}
                                                 onClick={() => flipGlass("x")}
                                                 style={{ borderRadius: "var(--editor-control-radius) 0 0 var(--editor-control-radius)" }}
                                             >
                                                 <FlipHorizontalIcon size={16} weight="regular" />
                                             </EditorIconButton>
                                             <EditorIconButton
-                                                title="垂直镜像"
+                                                title={t("垂直镜像")}
                                                 onClick={() => flipGlass("y")}
                                                 style={{ borderRadius: "0 var(--editor-control-radius) var(--editor-control-radius) 0" }}
                                             >
@@ -1988,7 +1985,7 @@ export function Inspector({
 
                     {/* 透明度 / 模糊 / 背景模糊 */}
                     <ControlTriple
-                        label="透明度"
+                        label={t("透明度")}
                         control={layer.opacity}
                         onChange={(patch) => patchControl("opacity", Object.keys(patch)[0] as never, Object.values(patch)[0] as never)}
                         onDragStateChange={onRenderSimplifyChange}
@@ -1997,13 +1994,13 @@ export function Inspector({
                     {!isGlass && (
                         <>
                             <ControlTriple
-                                label="模糊"
+                                label={t("模糊")}
                                 control={layer.blur}
                                 onChange={(patch) => patchControl("blur", Object.keys(patch)[0] as never, Object.values(patch)[0] as never)}
                                 onDragStateChange={onRenderSimplifyChange}
                             />
                             <ControlTriple
-                                label="背景模糊"
+                                label={t("背景模糊")}
                                 control={layer.backdropBlur}
                                 onChange={(patch) => patchControl("backdropBlur", Object.keys(patch)[0] as never, Object.values(patch)[0] as never)}
                                 onDragStateChange={onRenderSimplifyChange}
@@ -2014,14 +2011,14 @@ export function Inspector({
                     {/* 着色 (asset tint / text color) */}
                     {(isAsset || isText) && (
                         <EditorField
-                            label="着色"
+                            label={t("着色")}
                             labelRight={
                                 <Popover.Root>
                                     <Popover.Trigger>
                                         <button
                                             type="button"
-                                            title="查看着色说明"
-                                            aria-label="查看着色说明"
+                                            title={t("查看着色说明")}
+                                            aria-label={t("查看着色说明")}
                                             className="grid place-items-center text-white/40 transition hover:text-white/75"
                                             style={{ width: 18, height: 18 }}
                                         >
@@ -2046,7 +2043,7 @@ export function Inspector({
                             ) : (
                                 <button
                                     type="button"
-                                    title="添加着色"
+                                    title={t("添加着色")}
                                     onClick={(event) => {
                                         const rect = event.currentTarget.getBoundingClientRect();
                                         requestColorAction(() => openPicker("add", rect));
@@ -2060,17 +2057,16 @@ export function Inspector({
                                     }}
                                 >
                                     <PlusIcon size={14} weight="regular" />
-                                    添加着色
-                                </button>
+                                    {t("添加着色")}</button>
                             )}
                         </EditorField>
                     )}
 
                     {/* 混合模式 */}
-                    <EditorField label="混合模式">
+                    <EditorField label={t("混合模式")}>
                         <EditorSelect
                             value={blendValue}
-                            options={LAYER_BLEND_MODE_OPTIONS}
+                            options={LAYER_BLEND_MODES.map((mode) => ({ value: mode, label: `${mode} ${t(LAYER_BLEND_MODE_LABELS[mode])}` }))}
                             onChange={(value) => {
                                 const current: { default?: string; adjustable?: boolean; options?: string[] } =
                                     typeof layer.blendMode === "string" ? {} : layer.blendMode ?? {};
@@ -2082,25 +2078,24 @@ export function Inspector({
                     </EditorField>
 
                     {/* 用户可修改 */}
-                    <EditorSection title="用户可修改" noDivider className="pt-[9px]">
+                    <EditorSection title={t("用户可修改")} noDivider className="pt-[9px]">
                         <p className="px-1.5 text-[11px] leading-4 text-white/45">
-                            勾选后，用户可在使用壁纸时调整对应属性。
-                        </p>
+                            {t("勾选后，用户可在使用壁纸时调整对应属性。")}</p>
                         <div
                             className="flex w-full flex-col"
                             style={{ gap: "var(--editor-control-gap)", marginTop: 8 }}
                         >
                             {(
                                 [
-                                    { key: "opacity", label: "透明度" },
+                                    { key: "opacity", label: t("透明度") },
                                     ...(isGlass
                                         ? []
                                         : ([
-                                              { key: "blur", label: "模糊" },
-                                              { key: "backdropBlur", label: "背景模糊" },
+                                              { key: "blur", label: t("模糊") },
+                                              { key: "backdropBlur", label: t("背景模糊") },
                                           ] as const)),
                                     ...(isTint
-                                        ? ([{ key: "amount", label: "明暗程度" }] as const)
+                                        ? ([{ key: "amount", label: t("明暗程度") }] as const)
                                         : []),
                                 ] as const
                             ).map(({ key, label }) => (
@@ -2139,7 +2134,7 @@ export function Inspector({
                                         checked={canAdjustColor && colorControl?.adjustable === true}
                                         onCheckedChange={(value) => patchColor({ adjustable: value === true })}
                                     />
-                                    <span className="text-[13px] leading-[18px] text-white/75">着色</span>
+                                    <span className="text-[13px] leading-[18px] text-white/75">{t("着色")}</span>
                                 </div>
                             )}
                             <div
@@ -2156,7 +2151,7 @@ export function Inspector({
                                     checked={blendAdjustable}
                                     onCheckedChange={(value) => patchBlendAdjustable(value === true)}
                                 />
-                                <span className="text-[13px] leading-[18px] text-white/75">混合模式</span>
+                                <span className="text-[13px] leading-[18px] text-white/75">{t("混合模式")}</span>
                             </div>
                         </div>
                     </EditorSection>
@@ -2164,38 +2159,36 @@ export function Inspector({
             </div>
             <AlertDialog.Root open={maskImportNoticeOpen} onOpenChange={setMaskImportNoticeOpen}>
                 <AlertDialog.Content maxWidth="420px">
-                    <AlertDialog.Title>导入明度蒙版</AlertDialog.Title>
+                    <AlertDialog.Title>{t("导入明度蒙版")}</AlertDialog.Title>
                     <AlertDialog.Description size="2">
-                        蒙版必须使用与当前画布尺寸完全一致的灰度图。白色区域显示，黑色区域隐藏，灰色区域按明度呈现半透明。格式推荐使用PNG，不建议使用SVG。请确认文件符合要求后再继续。
-                    </AlertDialog.Description>
+                        {t("蒙版必须使用与当前画布尺寸完全一致的灰度图。白色区域显示，黑色区域隐藏，灰色区域按明度呈现半透明。格式推荐使用PNG，不建议使用SVG。请确认文件符合要求后再继续。")}</AlertDialog.Description>
                     <div className="mt-3">
                         <LuminanceMaskDiagram />
                     </div>
                     <div className="mt-4 flex justify-end gap-2">
                         <AlertDialog.Cancel>
-                            <Button variant="soft" color="gray">取消</Button>
+                            <Button variant="soft" color="gray">{t("取消")}</Button>
                         </AlertDialog.Cancel>
                         <AlertDialog.Action>
-                            <Button onClick={confirmMaskImport}>已了解，继续选择</Button>
+                            <Button onClick={confirmMaskImport}>{t("已了解，继续选择")}</Button>
                         </AlertDialog.Action>
                     </div>
                 </AlertDialog.Content>
             </AlertDialog.Root>
             <AlertDialog.Root open={colorEditNoticeOpen} onOpenChange={handleColorNoticeOpenChange}>
                 <AlertDialog.Content maxWidth="440px">
-                    <AlertDialog.Title>首次使用着色</AlertDialog.Title>
+                    <AlertDialog.Title>{t("首次使用着色")}</AlertDialog.Title>
                     <AlertDialog.Description size="2">
-                        图片着色会把所有非透明像素替换为所选颜色，保留原透明度和轮廓，但不会保留原图颜色；更适合单色图标或装饰素材。
-                    </AlertDialog.Description>
+                        {t("图片着色会把所有非透明像素替换为所选颜色，保留原透明度和轮廓，但不会保留原图颜色；更适合单色图标或装饰素材。")}</AlertDialog.Description>
                     <div className="mt-3">
                         <ColorEditGuide showTitle={false} showDescription={false} />
                     </div>
                     <div className="mt-4 flex justify-end gap-2">
                         <AlertDialog.Cancel>
-                            <Button variant="soft" color="gray">取消</Button>
+                            <Button variant="soft" color="gray">{t("取消")}</Button>
                         </AlertDialog.Cancel>
                         <AlertDialog.Action>
-                            <Button onClick={confirmColorAction}>已了解，继续操作</Button>
+                            <Button onClick={confirmColorAction}>{t("已了解，继续操作")}</Button>
                         </AlertDialog.Action>
                     </div>
                 </AlertDialog.Content>
@@ -2240,8 +2233,7 @@ export function Inspector({
                                     onClick={() => setPicker(null)}
                                     className="cursor-pointer rounded px-2 py-1 text-xs text-white/70 transition hover:bg-white/10 hover:text-white"
                                 >
-                                    取消
-                                </button>
+                                    {t("取消")}</button>
                                 <button
                                     type="button"
                                     onClick={applyPicker}
@@ -2251,8 +2243,7 @@ export function Inspector({
                                         color: "var(--color-editor-blue-fg)",
                                     }}
                                 >
-                                    确定
-                                </button>
+                                    {t("确定")}</button>
                             </div>
                         </div>
                     </>,

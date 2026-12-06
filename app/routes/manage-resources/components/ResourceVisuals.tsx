@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { hasNsfwTag } from "~/logic/publish/nsfw";
 import { PackageIcon } from "@phosphor-icons/react";
 import { Badge } from "@radix-ui/themes";
@@ -53,6 +54,7 @@ export function ResourceBadges({
   entry: IndexV2Entry;
   size?: "1" | "2" | "3";
 }) {
+  const { t } = useCcI18n();
   return (
     <>
       <Badge
@@ -72,9 +74,8 @@ export function ResourceBadges({
         </Badge>
       )}
       {hasNsfwTag(entry.tags) && (
-        <Badge size={size} variant="soft" color="crimson" title="创作者声明含敏感内容">
-          敏感内容
-        </Badge>
+        <Badge size={size} variant="soft" color="crimson" title={t("创作者声明含敏感内容")}>
+          {t("敏感内容")}</Badge>
       )}
     </>
   );

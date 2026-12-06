@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 /**
  * 发布页的弹窗与草稿操作区。
  *
@@ -32,7 +33,7 @@ function deviceLabel(
   return (
     sortedDeviceOptions.find((opt) => opt.id === platformId)?.name ||
     platformId ||
-    "未选设备"
+    ccT("未选设备")
   );
 }
 
@@ -48,24 +49,22 @@ export function AutoSaveRestoreDialog({
   onDismiss: () => void;
   onRestore: () => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <AlertDialog.Root open={open}>
       <AlertDialog.Content maxWidth="420px">
-        <AlertDialog.Title>发现未保存的草稿</AlertDialog.Title>
+        <AlertDialog.Title>{t("发现未保存的草稿")}</AlertDialog.Title>
         <AlertDialog.Description size="2">
-          检测到上次未保存的内容（{savedAtLabel}
-          ），是否恢复？
-        </AlertDialog.Description>
+          {t("检测到上次未保存的内容（")}{savedAtLabel}
+          {t("），是否恢复？")}</AlertDialog.Description>
         <div className="flex justify-end gap-3 mt-4">
           <AlertDialog.Action>
             <Button variant="soft" color="gray" onClick={onDismiss}>
-              丢弃
-            </Button>
+              {t("丢弃")}</Button>
           </AlertDialog.Action>
           <AlertDialog.Action>
             <Button variant="solid" onClick={onRestore}>
-              恢复内容
-            </Button>
+              {t("恢复内容")}</Button>
           </AlertDialog.Action>
         </div>
       </AlertDialog.Content>
@@ -85,6 +84,7 @@ export function VersionCodeWarningDialog({
   onLocate: (rows: DownloadInput[]) => void;
   onClose: () => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <Dialog.Root
       open={rows !== null}
@@ -93,11 +93,9 @@ export function VersionCodeWarningDialog({
       }}
     >
       <Dialog.Content maxWidth="440px">
-        <Dialog.Title>未填写 versionCode</Dialog.Title>
+        <Dialog.Title>{t("未填写 versionCode")}</Dialog.Title>
         <Dialog.Description size="2">
-          以下本次导入或替换的包体未填写 versionCode。未填写 versionCode
-          将导致 AstroBox 无法为用户自动检查更新，填写后方可继续。
-        </Dialog.Description>
+          {t("以下本次导入或替换的包体未填写 versionCode。未填写 versionCode 将导致 AstroBox 无法为用户自动检查更新，填写后方可继续。")}</Dialog.Description>
         <div className="mt-3 flex flex-col gap-1.5">
           {(rows ?? []).map((row, index) => (
             <div
@@ -107,9 +105,8 @@ export function VersionCodeWarningDialog({
               {sortedDeviceOptions.find((opt) => opt.id === row.platformId)
                 ?.name ||
                 row.platformId ||
-                `第 ${index + 1} 行`}
-              ：未填写 versionCode
-            </div>
+                t("第 {1} 行", [index + 1])}
+              {t("：未填写 versionCode")}</div>
           ))}
         </div>
         <div className="flex justify-end gap-3 mt-4">
@@ -120,8 +117,7 @@ export function VersionCodeWarningDialog({
               onClose();
             }}
           >
-            返回填写
-          </Button>
+            {t("返回填写")}</Button>
         </div>
       </Dialog.Content>
     </Dialog.Root>
@@ -149,6 +145,7 @@ export function UnboundAuthorNoticeDialog({
   onContinue: () => void;
   onClose: () => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <AlertDialog.Root
       open={open}
@@ -159,8 +156,7 @@ export function UnboundAuthorNoticeDialog({
       <AlertDialog.Content maxWidth="440px">
         <AlertDialog.Title className="flex items-center gap-2 text-amber-100">
           <WarningDiamondIcon size={20} weight="fill" />
-          没有作者关联 AstroBox 账号
-        </AlertDialog.Title>
+          {t("没有作者关联 AstroBox 账号")}</AlertDialog.Title>
         <Callout.Root color="amber" size="1" className="mt-3">
           <Callout.Icon>
             <WarningDiamondIcon size={16} weight="fill" />
@@ -170,13 +166,11 @@ export function UnboundAuthorNoticeDialog({
         <div className="mt-4 flex justify-end gap-3">
           <AlertDialog.Cancel>
             <Button variant="soft" color="gray">
-              返回作者设置
-            </Button>
+              {t("返回作者设置")}</Button>
           </AlertDialog.Cancel>
           <AlertDialog.Action>
             <Button variant="solid" onClick={onContinue}>
-              仍要继续
-            </Button>
+              {t("仍要继续")}</Button>
           </AlertDialog.Action>
         </div>
       </AlertDialog.Content>
@@ -196,6 +190,7 @@ export function VersionIncrementWarningDialog({
   onLocate: (rows: DownloadInput[]) => void;
   onClose: () => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <Dialog.Root
       open={rows !== null}
@@ -204,10 +199,9 @@ export function VersionIncrementWarningDialog({
       }}
     >
       <Dialog.Content maxWidth="460px">
-        <Dialog.Title>versionCode 未递增</Dialog.Title>
+        <Dialog.Title>{t("versionCode 未递增")}</Dialog.Title>
         <Dialog.Description size="2">
-          以下设备的包体已更新，但 versionCode 未大于上次的值，用户将无法检测到更新。
-        </Dialog.Description>
+          {t("以下设备的包体已更新，但 versionCode 未大于上次的值，用户将无法检测到更新。")}</Dialog.Description>
         <div className="mt-3 flex flex-col gap-1.5">
           {(rows ?? []).map((row) => {
             const previousVersion =
@@ -227,13 +221,11 @@ export function VersionIncrementWarningDialog({
                 className="rounded-md border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-100"
               >
                 {deviceLabel(sortedDeviceOptions, row.platformId)}
-                ：versionCode {row.versionCode} ≤ 上次{" "}
+                ：versionCode {row.versionCode} {t("≤ 上次")}{" "}
                 {previousVersionCode ?? "?"}
                 {versionChangedSameCode && (
                   <p className="mt-1 text-xs leading-relaxed text-amber-200/85">
-                    version 已从 {previousVersion} 变为 {row.version}，但
-                    versionCode 未变化。
-                  </p>
+                    {t("version 已从")} {previousVersion} {t("变为")} {row.version}{t("，但 versionCode 未变化。")}</p>
                 )}
                 {/*
                   逐行标注能否就地改。不可改写的包体处理方式各不相同，混在一句
@@ -243,7 +235,7 @@ export function VersionIncrementWarningDialog({
                 {row.packageWritable === false && (
                   <p className="mt-1 text-xs leading-relaxed text-amber-200/85">
                     {row.packageUnwritableReason ??
-                      "该包体无法在控制台内改版本，请按构建工具链重新打包后再导入。"}
+                      t("该包体无法在控制台内改版本，请按构建工具链重新打包后再导入。")}
                   </p>
                 )}
               </div>
@@ -258,8 +250,7 @@ export function VersionIncrementWarningDialog({
               onClose();
             }}
           >
-            返回修改
-          </Button>
+            {t("返回修改")}</Button>
         </div>
       </Dialog.Content>
     </Dialog.Root>
@@ -281,6 +272,7 @@ export function UnpaidEncryptionWarningDialog({
   onContinue: () => void;
   onClose: () => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <AlertDialog.Root
       open={warning !== null}
@@ -289,11 +281,11 @@ export function UnpaidEncryptionWarningDialog({
       }}
     >
       <AlertDialog.Content maxWidth="480px">
-        <AlertDialog.Title>加密包体未配置 SKU</AlertDialog.Title>
+        <AlertDialog.Title>{t("加密包体未配置 SKU")}</AlertDialog.Title>
         <AlertDialog.Description size="2">
           {warning?.status === "unknown"
-            ? `无法确认资源 ID「${warning.resourceId}」的付费配置（${warning.error}）。以下设备启用了加密上传：`
-            : `以下设备启用了加密上传，但资源 ID「${warning?.resourceId ?? ""}」下没有配置付费 SKU：`}
+            ? t("无法确认资源 ID「{1}」的付费配置（{2}）。以下设备启用了加密上传：", [warning.resourceId, warning.error])
+            : t("以下设备启用了加密上传，但资源 ID「{1}」下没有配置付费 SKU：", [warning?.resourceId ?? ""])}
         </AlertDialog.Description>
         <div className="mt-3 flex flex-col gap-1.5">
           {(warning?.deviceIds ?? []).map((deviceId) => (
@@ -306,19 +298,15 @@ export function UnpaidEncryptionWarningDialog({
           ))}
         </div>
         <Text as="p" size="2" className="mt-3">
-          如果不配置 SKU，文件仍会加密，但任何用户无需购买即可下载资源。SKU
-          必须配置在与加密密钥相同的资源 ID 下，配置在其他 ID 上不会生效。是否继续？
-        </Text>
+          {t("如果不配置 SKU，文件仍会加密，但任何用户无需购买即可下载资源。SKU 必须配置在与加密密钥相同的资源 ID 下，配置在其他 ID 上不会生效。是否继续？")}</Text>
         <div className="mt-4 flex justify-end gap-3">
           <AlertDialog.Cancel>
             <Button variant="soft" color="gray">
-              返回配置
-            </Button>
+              {t("返回配置")}</Button>
           </AlertDialog.Cancel>
           <AlertDialog.Action>
             <Button variant="solid" color="red" onClick={onContinue}>
-              继续
-            </Button>
+              {t("继续")}</Button>
           </AlertDialog.Action>
         </div>
       </AlertDialog.Content>
@@ -341,6 +329,7 @@ export function PaidTypeWarningDialog({
   onContinue: () => void;
   onClose: () => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <AlertDialog.Root
       open={warning !== null}
@@ -349,10 +338,9 @@ export function PaidTypeWarningDialog({
       }}
     >
       <AlertDialog.Content maxWidth="480px">
-        <AlertDialog.Title>付费 SKU 与付费类型不一致</AlertDialog.Title>
+        <AlertDialog.Title>{t("付费 SKU 与付费类型不一致")}</AlertDialog.Title>
         <AlertDialog.Description size="2">
-          资源 ID「{warning?.resourceId ?? ""}」下存在启用中的付费 SKU，但当前「付费类型」标注为免费。以下设备必须购买后才能解锁：
-        </AlertDialog.Description>
+          {t("资源 ID「")}{warning?.resourceId ?? ""}{t("」下存在启用中的付费 SKU，但当前「付费类型」标注为免费。以下设备必须购买后才能解锁：")}</AlertDialog.Description>
         <div className="mt-3 flex flex-col gap-1.5">
           {(warning?.deviceIds ?? []).map((deviceId) => (
             <div
@@ -364,18 +352,15 @@ export function PaidTypeWarningDialog({
           ))}
         </div>
         <Text as="p" size="2" className="mt-3">
-          这类资源会被商品页展示为免费，审核也会要求修正。请把「付费类型」改为「付费」或「强制付费」后再发布。是否仍要继续？
-        </Text>
+          {t("这类资源会被商品页展示为免费，审核也会要求修正。请把「付费类型」改为「付费」或「强制付费」后再发布。是否仍要继续？")}</Text>
         <div className="mt-4 flex justify-end gap-3">
           <AlertDialog.Cancel>
             <Button variant="soft" color="gray">
-              返回修改
-            </Button>
+              {t("返回修改")}</Button>
           </AlertDialog.Cancel>
           <AlertDialog.Action>
             <Button variant="solid" color="red" onClick={onContinue}>
-              仍要继续
-            </Button>
+              {t("仍要继续")}</Button>
           </AlertDialog.Action>
         </div>
       </AlertDialog.Content>
@@ -411,6 +396,7 @@ export function DraftActions({
   onRestoreDraft: (draft: PublishDraft) => void;
   onDeleteDraft: (id: string) => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <div className="flex flex-col gap-1.5 px-3 w-full">
       <div className="flex gap-1.5">
@@ -418,11 +404,10 @@ export function DraftActions({
           <AlertDialog.Trigger>
             <Button size="1" variant="soft" color="gray" className="text-xs! flex-1">
               <FloppyDiskIcon size={14} />
-              保存草稿
-            </Button>
+              {t("保存草稿")}</Button>
           </AlertDialog.Trigger>
           <AlertDialog.Content maxWidth="380px">
-            <AlertDialog.Title>保存草稿</AlertDialog.Title>
+            <AlertDialog.Title>{t("保存草稿")}</AlertDialog.Title>
             <div className="mt-2">
               <input
                 type="text"
@@ -435,13 +420,11 @@ export function DraftActions({
             <div className="flex justify-end gap-3 mt-4">
               <AlertDialog.Cancel>
                 <Button variant="soft" color="gray">
-                  取消
-                </Button>
+                  {t("取消")}</Button>
               </AlertDialog.Cancel>
               <AlertDialog.Action>
                 <Button variant="solid" onClick={onSaveDraft}>
-                  保存
-                </Button>
+                  {t("保存")}</Button>
               </AlertDialog.Action>
             </div>
           </AlertDialog.Content>
@@ -451,19 +434,16 @@ export function DraftActions({
           <Popover.Trigger>
             <Button size="1" variant="soft" color="gray" className="text-xs! flex-1">
               <ArchiveIcon size={14} />
-              草稿箱
-            </Button>
+              {t("草稿箱")}</Button>
           </Popover.Trigger>
           <Popover.Content width="300px">
             <ScrollArea className="max-h-[360px]">
               <div className="flex flex-col gap-2">
                 <Text size="2" weight="medium">
-                  已保存的草稿
-                </Text>
+                  {t("已保存的草稿")}</Text>
                 {drafts.length === 0 ? (
                   <Text size="1" color="gray" className="py-4 text-center">
-                    暂无草稿
-                  </Text>
+                    {t("暂无草稿")}</Text>
                 ) : (
                   <div className="flex flex-col gap-1">
                     {drafts.map((draft) => (
@@ -487,8 +467,7 @@ export function DraftActions({
                             onClick={() => onRestoreDraft(draft)}
                             className="mx-0! opacity-0 transition group-hover:opacity-100"
                           >
-                            恢复
-                          </Button>
+                            {t("恢复")}</Button>
                           <Button
                             size="1"
                             variant="ghost"

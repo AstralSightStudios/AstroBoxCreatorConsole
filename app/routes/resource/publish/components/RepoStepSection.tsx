@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { Button, Spinner, TextField } from "@radix-ui/themes";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -28,7 +29,7 @@ export function formatOccupiedResourceLabel(
   const name = resource.name?.trim() || "";
   const id = resource.id?.trim() || "";
   if (name && id) return `${name}（${id}）`;
-  return name || id || "未知";
+  return name || id || ccT("未知");
 }
 
 function buildResourceOpenUrl(id: string): string {
@@ -62,7 +63,7 @@ function renderRepoMessage(
       <button
         type="button"
         onClick={() => openResourceInClient(id)}
-        title="在 AstroBox 中查看该资源"
+        title={ccT("在 AstroBox 中查看该资源")}
         className="text-sky-300 underline underline-offset-2 transition hover:text-sky-200"
       >
         {label}
@@ -127,6 +128,7 @@ export function RepoStepSection({
   onNext,
   mode = "new",
 }: RepoStepSectionProps) {
+  const { t } = useCcI18n();
   const isEdit = mode === "edit";
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -163,18 +165,18 @@ export function RepoStepSection({
 
   return (
     <SectionCard
-      title={isEdit ? "更新发布仓库" : "创建发布仓库并上传"}
+      title={isEdit ? t("更新发布仓库") : t("创建发布仓库并上传")}
       description={
         isEdit
-          ? "更新已有仓库中的 manifest_v2.json 与资源文件。"
-          : "自动在你的 GitHub 账号下创建仓库，并上传 manifest_v2.json 与全部资源文件。"
+          ? t("更新已有仓库中的 manifest_v2.json 与资源文件。")
+          : t("自动在你的 GitHub 账号下创建仓库，并上传 manifest_v2.json 与全部资源文件。")
       }
       className="p-0!"
       padding={false}
     >
       <div className="flex flex-col gap-2 p-2">
         {!isEdit && (
-          <Field label="仓库名称">
+          <Field label={t("仓库名称")}>
             <div
               ref={containerRef}
               className="relative"
@@ -189,7 +191,7 @@ export function RepoStepSection({
               }}
             >
               <TextField.Root
-                placeholder="留空时根据 ID 自动生成，输入可筛选已有仓库"
+                placeholder={t("留空时根据 ID 自动生成，输入可筛选已有仓库")}
                 value={repoNameInput}
                 onChange={(e) => {
                   onRepoNameChange(e.target.value);
@@ -224,18 +226,15 @@ export function RepoStepSection({
                     {existingReposLoading && (
                       <div className="flex h-16 flex-col items-center justify-center gap-1.5 text-xs text-white/50">
                         <Spinner size="2" />
-                        正在加载仓库列表…
-                      </div>
+                        {t("正在加载仓库列表…")}</div>
                     )}
                     {!existingReposLoading &&
                       (existingRepos.length === 0 ? (
                         <p className="py-6 text-center text-xs text-white/40">
-                          暂无已有仓库，将自动创建新仓库
-                        </p>
+                          {t("暂无已有仓库，将自动创建新仓库")}</p>
                       ) : filteredRepos.length === 0 ? (
                         <p className="py-6 text-center text-xs text-white/40">
-                          没有匹配的仓库，将创建新仓库
-                        </p>
+                          {t("没有匹配的仓库，将创建新仓库")}</p>
                       ) : (
                         <div className="flex flex-col gap-0.5">
                           {filteredRepos.slice(0, 60).map((repo, index) => (
@@ -283,8 +282,7 @@ export function RepoStepSection({
                           ))}
                           {filteredRepos.length > 60 && (
                             <p className="py-1.5 text-center text-[11px] text-white/35">
-                              仅显示前 60 个，继续输入可精确筛选
-                            </p>
+                              {t("仅显示前 60 个，继续输入可精确筛选")}</p>
                           )}
                         </div>
                       ))}
@@ -311,8 +309,7 @@ export function RepoStepSection({
               target="_blank"
               rel="noreferrer"
             >
-              查看仓库
-            </a>
+              {t("查看仓库")}</a>
           )}
         </div>
       </div>
@@ -322,7 +319,7 @@ export function RepoStepSection({
           className="max-h-48 overflow-auto bg-black/25 border-t border-white/10 p-2.5 text-xs text-white/70"
         >
           {uploadLogs.length === 0 ? (
-            <p className="text-white/50">等待执行...</p>
+            <p className="text-white/50">{t("等待执行...")}</p>
           ) : (
             uploadLogs.map((log, idx) => <p key={idx}>{log}</p>)
           )}
@@ -336,8 +333,7 @@ export function RepoStepSection({
             color="gray"
             onClick={onPrev}
           >
-            上一步
-          </Button>
+            {t("上一步")}</Button>
           <Button
             className="text-sm! lg:max-h-10! max-lg:min-h-12! max-lg:w-full!"
             radius="large"
@@ -347,14 +343,14 @@ export function RepoStepSection({
             disabled={repoStatus === "loading"}
           >
             {repoStatus === "loading"
-              ? "处理中..."
+              ? t("处理中...")
               : repoStatus === "success"
-                ? "下一步"
+                ? t("下一步")
                 : isEdit
-                  ? "更新并上传"
+                  ? t("更新并上传")
                   : selectedExistingRepo
-                    ? "上传至选中仓库"
-                    : "创建并上传"}
+                    ? t("上传至选中仓库")
+                    : t("创建并上传")}
           </Button>
         </div>
       </div>

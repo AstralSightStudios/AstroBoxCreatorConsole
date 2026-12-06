@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import { DropdownMenu, AlertDialog, Button } from "~/components/ScaleAwareThemes";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -76,6 +77,7 @@ export function CommentTimeline({
   noticeStatusByCommentId,
   checkingNoticeStatus,
 }: CommentTimelineProps) {
+  const { t } = useCcI18n();
   const [collapsedState, setCollapsedState] = useState<Record<string, boolean>>({});
   const [deleteTarget, setDeleteTarget] = useState<GithubIssueComment | null>(null);
 
@@ -166,8 +168,7 @@ export function CommentTimeline({
   if (comments.length === 0 && commits.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-white/10 px-3 py-3 text-sm text-white/45">
-        暂无评论
-      </div>
+        {t("暂无评论")}</div>
     );
   }
 
@@ -238,15 +239,14 @@ export function CommentTimeline({
                         className={`hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium sm:inline-flex ${
                           NOTICE_STATE_CLASS[noticeStatus.state]
                         }`}
-                        title={NOTICE_STATE_TITLE[noticeStatus.state]}
+                        title={t(NOTICE_STATE_TITLE[noticeStatus.state])}
                       >
-                        {NOTICE_STATE_LABEL[noticeStatus.state]}
+                        {t(NOTICE_STATE_LABEL[noticeStatus.state])}
                       </span>
                     ) : null}
                     {noticeSubtype && checkingNoticeStatus && !noticeStatus ? (
                       <span className="hidden shrink-0 items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/60 sm:inline-flex">
-                        检测中
-                      </span>
+                        {t("检测中")}</span>
                     ) : null}
                   </span>
                   {/* 手机端：送达状态靠右排在「详情」按钮前 */}
@@ -255,15 +255,14 @@ export function CommentTimeline({
                       className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium sm:hidden ${
                         NOTICE_STATE_CLASS[noticeStatus.state]
                       }`}
-                      title={NOTICE_STATE_TITLE[noticeStatus.state]}
+                      title={t(NOTICE_STATE_TITLE[noticeStatus.state])}
                     >
-                      {NOTICE_STATE_LABEL[noticeStatus.state]}
+                      {t(NOTICE_STATE_LABEL[noticeStatus.state])}
                     </span>
                   ) : null}
                   {noticeSubtype && checkingNoticeStatus && !noticeStatus ? (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/60 sm:hidden">
-                      检测中
-                    </span>
+                      {t("检测中")}</span>
                   ) : null}
                   <DropdownMenu.Root>
                     <DropdownMenu.Trigger>
@@ -272,15 +271,14 @@ export function CommentTimeline({
                         className="inline-flex h-6 items-center justify-center gap-1 rounded-md border border-white/10 bg-white/5 px-2 text-[11px] leading-none text-white/60 hover:bg-white/10 active:scale-95 transition-transform"
                       >
                         <DotsThreeVertical size={14} weight="bold" />
-                        <span>详情</span>
+                        <span>{t("详情")}</span>
                       </button>
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Content side="bottom" align="end" sideOffset={6} className="min-w-[150px]">
                       {onReply ? (
                         <DropdownMenu.Item onSelect={() => onReply(comment)} className="gap-2">
                           <ArrowBendUpLeft size={14} />
-                          回复
-                        </DropdownMenu.Item>
+                          {t("回复")}</DropdownMenu.Item>
                       ) : null}
                       {hasReplyTarget ? (
                         <DropdownMenu.Item
@@ -288,8 +286,7 @@ export function CommentTimeline({
                           className="gap-2"
                         >
                           <ArrowSquareOut size={14} />
-                          定位到原评论
-                        </DropdownMenu.Item>
+                          {t("定位到原评论")}</DropdownMenu.Item>
                       ) : null}
                       {onEdit && comment.user?.login === currentUsername ? (
                         <DropdownMenu.Item
@@ -297,8 +294,7 @@ export function CommentTimeline({
                           className="gap-2"
                         >
                           <PencilSimple size={14} />
-                          编辑
-                        </DropdownMenu.Item>
+                          {t("编辑")}</DropdownMenu.Item>
                       ) : null}
                       {onDelete && comment.user?.login === currentUsername ? (
                         <DropdownMenu.Item
@@ -306,8 +302,7 @@ export function CommentTimeline({
                           className="gap-2 text-red-400"
                         >
                           <Trash size={14} />
-                          删除
-                        </DropdownMenu.Item>
+                          {t("删除")}</DropdownMenu.Item>
                       ) : null}
                       {onRetryNotice && noticeSubtype && noticeStatus ? (
                         <>
@@ -318,13 +313,12 @@ export function CommentTimeline({
                             className="gap-2"
                             title={
                               noticeStatus.state === "unmatched"
-                                ? NOTICE_STATE_TITLE.unmatched
+                                ? t(NOTICE_STATE_TITLE.unmatched)
                                 : undefined
                             }
                           >
                             <ArrowsClockwise size={14} />
-                            重试发送 AstroBox 信箱
-                          </DropdownMenu.Item>
+                            {t("重试发送 AstroBox 信箱")}</DropdownMenu.Item>
                         </>
                       ) : null}
                       {comment.html_url ? (
@@ -340,8 +334,7 @@ export function CommentTimeline({
                           className="gap-2"
                         >
                           <ArrowSquareOut size={14} />
-                          打开评论
-                        </DropdownMenu.Item>
+                          {t("打开评论")}</DropdownMenu.Item>
                       ) : null}
                     </DropdownMenu.Content>
                   </DropdownMenu.Root>
@@ -354,7 +347,7 @@ export function CommentTimeline({
               {parsed.replyTarget ? (
                 <div className="mb-2 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-2 text-xs text-white/50">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="font-medium text-white/70">回复 {parsed.replyTarget}</div>
+                    <div className="font-medium text-white/70">{t("回复")} {parsed.replyTarget}</div>
                     {hasReplyTarget ? (
                       <button
                         type="button"
@@ -362,8 +355,7 @@ export function CommentTimeline({
                         onClick={() => void scrollToReplyTarget(parsed.replyTarget)}
                       >
                         <ArrowSquareOut size={12} />
-                        定位
-                      </button>
+                        {t("定位")}</button>
                     ) : null}
                   </div>
                   {parsed.replyExcerpt ? (
@@ -380,8 +372,7 @@ export function CommentTimeline({
                         onClick={() => void scrollToReplyTarget(parsed.replyTarget)}
                       >
                         <ArrowSquareOut size={12} />
-                        定位
-                      </button>
+                        {t("定位")}</button>
                     </div>
                   ) : null}
                 </div>
@@ -410,7 +401,7 @@ export function CommentTimeline({
                   className="mt-2 rounded-md px-1.5 py-0.5 text-xs text-white/50 hover:bg-white/10 hover:text-white/70 active:scale-95 transition-transform"
                   onClick={() => toggleCollapsed(comment)}
                 >
-                  {collapsed ? "展开" : "收起"}
+                  {collapsed ? t("展开") : t("收起")}
                 </button>
               ) : null}
 
@@ -425,13 +416,12 @@ export function CommentTimeline({
 
       <AlertDialog.Root open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
         <AlertDialog.Content className="max-w-[400px]">
-          <AlertDialog.Title>删除评论</AlertDialog.Title>
+          <AlertDialog.Title>{t("删除评论")}</AlertDialog.Title>
           <AlertDialog.Description size="2">
-            确定要删除这条评论吗？此操作不可撤销。
-          </AlertDialog.Description>
+            {t("确定要删除这条评论吗？此操作不可撤销。")}</AlertDialog.Description>
           <div className="mt-4 flex justify-end gap-3">
             <AlertDialog.Cancel>
-              <Button variant="soft" size="2">取消</Button>
+              <Button variant="soft" size="2">{t("取消")}</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action>
               <Button
@@ -444,8 +434,7 @@ export function CommentTimeline({
                   }
                 }}
               >
-                删除
-              </Button>
+                {t("删除")}</Button>
             </AlertDialog.Action>
           </div>
         </AlertDialog.Content>
@@ -455,6 +444,7 @@ export function CommentTimeline({
 }
 
 function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
+  const { t } = useCcI18n();
   const message = (commit.commit.message || "").replace(/\r\n/g, "\n").trim();
   const lines = message.split("\n");
   const shortSha = commit.sha.slice(0, 7);
@@ -510,7 +500,7 @@ function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
                 type="button"
                 onClick={openCommit}
                 className="shrink-0 rounded-md px-1 py-0.5 font-mono text-[11px] text-sky-200 hover:bg-white/10 hover:text-sky-100 active:scale-95 transition"
-                title="在 GitHub 查看提交"
+                title={t("在 GitHub 查看提交")}
               >
                 {shortSha}
               </button>
@@ -519,10 +509,10 @@ function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
               type="button"
               onClick={openCommit}
               className="inline-flex h-6 shrink-0 items-center justify-center gap-1 rounded-md border border-white/10 bg-white/5 px-2 text-[11px] leading-none text-white/60 hover:bg-white/10 active:scale-95 transition-transform"
-              title="在 GitHub 查看提交"
+              title={t("在 GitHub 查看提交")}
             >
               <ArrowSquareOut size={12} />
-              <span className="hidden sm:inline">查看提交</span>
+              <span className="hidden sm:inline">{t("查看提交")}</span>
             </button>
           </div>
           <div className="mt-0.5 sm:hidden">
@@ -539,7 +529,7 @@ function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
             type="button"
             onClick={openCommit}
             className="block w-full text-left"
-            title="在 GitHub 查看提交"
+            title={t("在 GitHub 查看提交")}
           >
             <span className="block whitespace-pre-wrap break-words font-medium text-white/85 hover:text-white">
               {title}
@@ -558,7 +548,7 @@ function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
             className="mt-2 rounded-md px-1.5 py-0.5 text-xs text-white/50 hover:bg-white/10 hover:text-white/70 active:scale-95 transition"
             onClick={() => setExpanded((value) => !value)}
           >
-            {expanded ? "收起" : "展开"}
+            {expanded ? t("收起") : t("展开")}
           </button>
         ) : null}
 

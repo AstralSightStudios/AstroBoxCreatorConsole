@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import "./app.css";
 
 import { useEffect, useRef } from "react";
@@ -129,6 +130,7 @@ function AstroboxAccountRefresher() {
 }
 
 export default function RootLayout() {
+  const { t, lang } = useCcI18n();
     const location = useLocation();
     const frozenOutlet = useFrozenOutlet();
     const accounts = useAccountState();
@@ -191,10 +193,10 @@ export default function RootLayout() {
                 : 0;
         notifyAbHostRouteChanged({
             path: location.pathname,
-            title: matched?.label,
+            title: matched?.label ? t(matched.label) : undefined,
             canGoBack: idx > 0,
         });
-    }, [embedState.embedded, embedState.connected, location.pathname]);
+    }, [embedState.embedded, embedState.connected, location.pathname, lang, t]);
 
     useEffect(() => {
         if (startupRedirectPath) markStartupRedirectApplied();
@@ -277,11 +279,11 @@ export default function RootLayout() {
                                             <div className="mx-auto flex w-full max-w-[424px] flex-col px-4 pt-9 pb-4">
                                                 <Flex align="center" gap="2">
                                                     <Button variant="ghost" color="gray" asChild>
-                                                        <Link to="/welcome" aria-label="返回欢迎页">
+                                                        <Link to="/welcome" aria-label={t("返回欢迎页")}>
                                                             <ArrowLeftIcon size={18} />
                                                         </Link>
                                                     </Button>
-                                                    <Heading as="h1" size="5">登录 AstroBox</Heading>
+                                                    <Heading as="h1" size="5">{t("登录 AstroBox")}</Heading>
                                                 </Flex>
                                             </div>
                                             <div className="relative flex-1 min-h-0 overflow-hidden">

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useState } from "react";
 import { Button } from "@radix-ui/themes";
 import { BookOpenText, ChatCenteredText, Sparkle } from "@phosphor-icons/react";
@@ -32,6 +33,7 @@ interface ReviewAssistBarProps {
  * 三者产出的都是「放进编辑器的文字」，发不发、怎么改始终由审核员决定。
  */
 export function ReviewAssistBar({ context, draft, onInsert }: ReviewAssistBarProps) {
+  const { t } = useCcI18n();
   const [dialog, setDialog] = useState<"presets" | "guidelines" | "ai" | null>(null);
   const close = (open: boolean) => {
     if (!open) setDialog(null);
@@ -42,23 +44,20 @@ export function ReviewAssistBar({ context, draft, onInsert }: ReviewAssistBarPro
       <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-sky-500/[0.04] px-3 py-2">
         <Button variant="soft" size="1" onClick={() => setDialog("presets")}>
           <ChatCenteredText size={14} weight="duotone" />
-          预制回复
-        </Button>
+          {t("预制回复")}</Button>
         <Button variant="soft" size="1" onClick={() => setDialog("guidelines")}>
           <BookOpenText size={14} weight="duotone" />
-          引用准则
-        </Button>
+          {t("引用准则")}</Button>
         <Button
           variant="soft"
           size="1"
           color="violet"
           disabled={context.resources.length === 0}
-          title={context.resources.length === 0 ? "资源信息还没解析出来" : undefined}
+          title={context.resources.length === 0 ? t("资源信息还没解析出来") : undefined}
           onClick={() => setDialog("ai")}
         >
           <Sparkle size={14} weight="duotone" />
-          AI 草稿
-        </Button>
+          {t("AI 草稿")}</Button>
       </div>
 
       <PresetPickerDialog

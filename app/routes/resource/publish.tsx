@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
   ArrowClockwiseIcon,
   ArrowDownIcon,
@@ -105,7 +106,7 @@ function useInProgressResources(refreshTick: number) {
         setHasMore(result.hasMore);
       } catch (err) {
         if (active && requestId === requestRef.current) {
-          setError((err as Error).message || "加载失败");
+          setError((err as Error).message || ccT("加载失败"));
         }
       } finally {
         if (active && requestId === requestRef.current) setLoading(false);
@@ -133,7 +134,7 @@ function useInProgressResources(refreshTick: number) {
       setHasMore(result.hasMore);
     } catch (err) {
       if (requestId === requestRef.current) {
-        toast.error((err as Error).message || "加载更多失败");
+        toast.error((err as Error).message || ccT("加载更多失败"));
       }
     } finally {
       if (requestId === requestRef.current) setLoadingMore(false);
@@ -178,47 +179,42 @@ function statusRender(resource: PublishingResource) {
   if (resource.refused) {
     return (
       <span className="flex items-center gap-1 text-purple-300">
-        <WarningOctagonIcon size={18} weight="fill" /> 已拒绝
-        <span className="text-xs text-white/35">（点击查看原因）</span>
+        <WarningOctagonIcon size={18} weight="fill" /> {ccT("已拒绝")}<span className="text-xs text-white/35">{ccT("（点击查看原因）")}</span>
       </span>
     );
   }
   if (resource.prState === "merged") {
     return (
       <span className="flex items-center gap-1 text-white/45">
-        <CheckCircleIcon size={18} weight="fill" /> 已合入
-      </span>
+        <CheckCircleIcon size={18} weight="fill" /> {ccT("已合入")}</span>
     );
   }
   if (resource.prState === "closed") {
     return (
       <span className="flex items-center gap-1 text-red-300">
-        <WarningOctagonIcon size={18} weight="fill" /> 已关闭
-      </span>
+        <WarningOctagonIcon size={18} weight="fill" /> {ccT("已关闭")}</span>
     );
   }
   if (resource.status === "changes_requested") {
     return (
       <span className="flex items-center gap-1 text-amber-300">
-        <PencilSimpleIcon size={18} weight="fill" /> 需要修改
-      </span>
+        <PencilSimpleIcon size={18} weight="fill" /> {ccT("需要修改")}</span>
     );
   }
   if (resource.status === "fixed_waiting") {
     return (
       <span className="flex items-center gap-1 text-emerald-300">
-        <CheckCircleIcon size={18} weight="fill" /> 已修复，等待审核
-      </span>
+        <CheckCircleIcon size={18} weight="fill" /> {ccT("已修复，等待审核")}</span>
     );
   }
   return (
     <span className="flex items-center gap-1">
-      <ClockIcon size={18} weight="fill" /> 等待审核
-    </span>
+      <ClockIcon size={18} weight="fill" /> {ccT("等待审核")}</span>
   );
 }
 
 export default function ResourcePublish() {
+  const { t } = useCcI18n();
   const navigate = useNavigate();
   const [refreshTick, setRefreshTick] = useState(0);
   const [reopening, setReopening] = useState<number | null>(null);
@@ -268,7 +264,7 @@ export default function ResourcePublish() {
       if (resource.prUrl) {
         openExternal(resource.prUrl);
       }
-      toast.info("这是删除申请，已为你打开 GitHub PR。");
+      toast.info(ccT("这是删除申请，已为你打开 GitHub PR。"));
       return;
     }
     if (resource.refused) {
@@ -279,7 +275,7 @@ export default function ResourcePublish() {
     setSelectingPr(resource.prNumber);
     try {
       const token = loadAccountState().github?.token;
-      if (!token) throw new Error("请先登录 GitHub 账号。");
+      if (!token) throw new Error(t("请先登录 GitHub 账号。"));
       // 列表不再预载 head / request.json，进入编辑时再拉取最新信息。
       const full = await getPullRequest(resource.prNumber);
       const headRepo = full.head?.repo;
@@ -294,7 +290,7 @@ export default function ResourcePublish() {
       let submission: ResourceEditContext["submission"];
       if (resource.submission?.path) {
         if (!prHead) {
-          throw new Error("缺少 PR 分支信息，无法载入提交明细。");
+          throw new Error(t("缺少 PR 分支信息，无法载入提交明细。"));
         }
         const requestFile = await getFileContent(
           token,
@@ -325,7 +321,7 @@ export default function ResourcePublish() {
       };
       navigate("/publish/edit", { state: { editContext } });
     } catch (err) {
-      toast.error((err as Error).message || "进入编辑失败");
+      toast.error((err as Error).message || ccT("进入编辑失败"));
     } finally {
       setSelectingPr(null);
     }
@@ -358,8 +354,8 @@ export default function ResourcePublish() {
       await createPullRequestComment(
         prNumber,
         reopened
-          ? "[ABCC_REOPEN] 创作者已重新打开此 PR。"
-          : "[ABCC_REOPEN] 创作者请求重新打开此 PR。",
+          ? t("[ABCC_REOPEN] 创作者已重新打开此 PR。")
+          : t("[ABCC_REOPEN] 创作者请求重新打开此 PR。"),
       );
 
       if (!reopened) {
@@ -367,13 +363,13 @@ export default function ResourcePublish() {
       }
 
       if (reopened) {
-        toast.success("PR 已重新打开，并已记录 REOPEN 标签。");
+        toast.success(t("PR 已重新打开，并已记录 REOPEN 标签。"));
       } else {
-        toast.warning("重开请求已提交，仓库暂未重开该 PR，请稍后刷新查看。");
+        toast.warning(t("重开请求已提交，仓库暂未重开该 PR，请稍后刷新查看。"));
       }
       setRefreshTick((prev) => prev + 1);
     } catch (err) {
-      toast.error((err as Error).message || "重新打开 PR 失败");
+      toast.error((err as Error).message || ccT("重新打开 PR 失败"));
     } finally {
       setReopening(null);
     }
@@ -396,9 +392,9 @@ export default function ResourcePublish() {
       await unhidePullRequestRecord(prNumber);
       setHiddenFlag(prNumber, false);
       clearInProgressResourcesCache();
-      toast.success(`已恢复显示 PR #${prNumber}`);
+      toast.success(t("已恢复显示 PR #{1}", [prNumber]));
     } catch (err) {
-      toast.error((err as Error).message || "恢复显示失败");
+      toast.error((err as Error).message || ccT("恢复显示失败"));
     } finally {
       setVisibilityBusy(null);
     }
@@ -464,7 +460,7 @@ export default function ResourcePublish() {
           ),
         );
         clearInProgressResourcesCache();
-        toast.success(`已隐藏 ${succeeded.length} 个 PR 记录`);
+        toast.success(t("已隐藏 {1} 个 PR 记录", [succeeded.length]));
       }
       if (failed.length > 0) {
         toast.error(
@@ -486,8 +482,7 @@ export default function ResourcePublish() {
         <div className="flex flex-col items-center justify-center gap-2.5 px-3 py-8">
           <Spinner size="2" />
           <span className="text-sm font-semibold text-white/45">
-            正在载入申请列表资源...
-          </span>
+            {t("正在载入申请列表资源...")}</span>
         </div>
       );
     }
@@ -502,7 +497,7 @@ export default function ResourcePublish() {
             <WarningOctagonIcon size={16} weight="fill" />
           </Callout.Icon>
           <Callout.Text className="font-semibold">
-            <span>加载失败：{error}</span>
+            <span>{t("加载失败：")}{error}</span>
           </Callout.Text>
         </Callout.Root>
       );
@@ -511,10 +506,10 @@ export default function ResourcePublish() {
       return (
         <p className="px-3 text-sm text-white/70">
           {selectMode
-            ? "没有可操作的记录，点击「取消」退出批量管理。"
+            ? t("没有可操作的记录，点击「取消」退出批量管理。")
             : hiddenCount > 0 && !showHidden
-              ? `有 ${hiddenCount} 个已关闭的 PR 被隐藏，点击上方「显示已隐藏」可查看。`
-              : "暂无发布申请，点击下方按钮开始新的提交。"}
+              ? t("有 {1} 个已关闭的 PR 被隐藏，点击上方「显示已隐藏」可查看。", [hiddenCount])
+              : t("暂无发布申请，点击下方按钮开始新的提交。")}
         </p>
       );
     }
@@ -537,13 +532,13 @@ export default function ResourcePublish() {
         }}
       >
         <AlertDialog.Content maxWidth="440px">
-          <AlertDialog.Title>PR 已被拒绝</AlertDialog.Title>
+          <AlertDialog.Title>{t("PR 已被拒绝")}</AlertDialog.Title>
           <AlertDialog.Description size="2" className="text-white/60">
-            {refuseTarget?.prTitle || "资源更新"} · PR #
+            {refuseTarget?.prTitle || t("资源更新")} · PR #
             {refuseTarget?.prNumber ?? ""}
           </AlertDialog.Description>
           <div className="mt-3 rounded-md border border-purple-400/25 bg-purple-400/5 p-3 text-sm leading-6 text-white/80">
-            {refuseTarget?.refuseReason || "（未填写拒绝原因）"}
+            {refuseTarget?.refuseReason || t("（未填写拒绝原因）")}
           </div>
           {refuseTarget?.prUrl && (
             <a
@@ -552,14 +547,12 @@ export default function ResourcePublish() {
               rel="noopener noreferrer"
               className="mt-3 inline-block text-sm text-blue-400 transition hover:text-blue-300"
             >
-              在 GitHub 查看该 PR
-            </a>
+              {t("在 GitHub 查看该 PR")}</a>
           )}
           <div className="mt-4 flex justify-end">
             <AlertDialog.Cancel>
               <Button variant="soft" color="gray">
-                知道了
-              </Button>
+                {t("知道了")}</Button>
             </AlertDialog.Cancel>
           </div>
         </AlertDialog.Content>
@@ -572,17 +565,13 @@ export default function ResourcePublish() {
       >
         <AlertDialog.Content maxWidth="440px">
           <AlertDialog.Title>
-            隐藏 {selectedNumbers.size} 个 PR 记录
-          </AlertDialog.Title>
+            {t("隐藏")} {selectedNumbers.size} {t("个 PR 记录")}</AlertDialog.Title>
           <AlertDialog.Description size="2" className="text-white/60">
-            隐藏后这些已关闭的记录会从审核列表移除，并在对应 PR 上留下
-            [ABCC_HIDE] 标记，所有设备统一生效。不会关闭或删除 PR；之后可在「显示已隐藏」中恢复。
-          </AlertDialog.Description>
+            {t("隐藏后这些已关闭的记录会从审核列表移除，并在对应 PR 上留下 [ABCC_HIDE] 标记，所有设备统一生效。不会关闭或删除 PR；之后可在「显示已隐藏」中恢复。")}</AlertDialog.Description>
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Cancel>
               <Button variant="soft" color="gray" disabled={bulkHiding}>
-                取消
-              </Button>
+                {t("取消")}</Button>
             </AlertDialog.Cancel>
             <Button
               variant="soft"
@@ -591,23 +580,22 @@ export default function ResourcePublish() {
               onClick={() => void bulkHide()}
             >
               <EyeSlashIcon size={15} weight="bold" />
-              {bulkHiding ? "隐藏中..." : "确认隐藏"}
+              {bulkHiding ? t("隐藏中...") : t("确认隐藏")}
             </Button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Root>
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
-          title="审核列表"
-          description="查看你已上传资源的审核状态"
+          title={t("审核列表")}
+          description={t("查看你已上传资源的审核状态")}
           icon={<ListMagnifyingGlassIcon size={25} className="text-purple-300" />}
           action={
             <div className="flex flex-wrap items-center gap-2">
               {selectMode ? (
                 <>
                   <span className="shrink-0 text-sm text-white/70">
-                    已选 {selectedNumbers.size} 项
-                  </span>
+                    {t("已选")} {selectedNumbers.size} {t("项")}</span>
                   <Button
                     size="1"
                     variant="soft"
@@ -616,7 +604,7 @@ export default function ResourcePublish() {
                     onClick={() => setBulkHideDialogOpen(true)}
                   >
                     <EyeSlashIcon size={15} weight="bold" />
-                    {bulkHiding ? "隐藏中..." : "隐藏所选"}
+                    {bulkHiding ? t("隐藏中...") : t("隐藏所选")}
                   </Button>
                   <Button
                     size="1"
@@ -625,8 +613,7 @@ export default function ResourcePublish() {
                     disabled={bulkHiding}
                     onClick={exitSelectMode}
                   >
-                    取消
-                  </Button>
+                    {t("取消")}</Button>
                 </>
               ) : (
                 <>
@@ -642,7 +629,7 @@ export default function ResourcePublish() {
                       ) : (
                         <EyeIcon size={15} weight="bold" />
                       )}
-                      {showHidden ? "收起已隐藏" : `显示已隐藏（${hiddenCount}）`}
+                      {showHidden ? t("收起已隐藏") : t("显示已隐藏（{1}）", [hiddenCount])}
                     </Button>
                   )}
                   <Button
@@ -653,8 +640,7 @@ export default function ResourcePublish() {
                     onClick={enterSelectMode}
                   >
                     <CheckSquareIcon size={15} weight="bold" />
-                    批量管理
-                  </Button>
+                    {t("批量管理")}</Button>
                   {!viewMode.mobile && (
                     <SegmentedControl.Root
                       value={viewMode.mode === "table" ? "table" : "card"}
@@ -669,20 +655,17 @@ export default function ResourcePublish() {
                         value="table"
                         className="cursor-pointer px-3 py-1.5 text-xs"
                       >
-                        表格
-                      </SegmentedControl.Item>
+                        {t("表格")}</SegmentedControl.Item>
                       <SegmentedControl.Item
                         value="card"
                         className="cursor-pointer px-3 py-1.5 text-xs"
                       >
-                        卡片
-                      </SegmentedControl.Item>
+                        {t("卡片")}</SegmentedControl.Item>
                     </SegmentedControl.Root>
                   )}
                   <Button variant="soft" onClick={() => navigate("/new-resource")}>
                     <FileArrowUpIcon size={15} weight="fill" />
-                    发布资源
-                  </Button>
+                    {t("发布资源")}</Button>
                 </>
               )}
             </div>
@@ -699,12 +682,12 @@ export default function ResourcePublish() {
                     {selectMode && (
                       <Table.ColumnHeaderCell className="w-10" />
                     )}
-                    <Table.ColumnHeaderCell>唯一标识</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>名称</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>类型</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>状态</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>最近更新</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>操作</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("唯一标识")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("名称")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("类型")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("状态")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("最近更新")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("操作")}</Table.ColumnHeaderCell>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
@@ -738,14 +721,14 @@ export default function ResourcePublish() {
                               aria-label={
                                 hideable
                                   ? selected
-                                    ? "取消选择该 PR"
-                                    : "选择该 PR"
-                                  : "只有已关闭的 PR 可以隐藏"
+                                    ? t("取消选择该 PR")
+                                    : t("选择该 PR")
+                                  : t("只有已关闭的 PR 可以隐藏")
                               }
                               aria-pressed={selected}
                               disabled={!hideable}
                               title={
-                                hideable ? undefined : "只有已关闭的 PR 可以隐藏"
+                                hideable ? undefined : t("只有已关闭的 PR 可以隐藏")
                               }
                               onClick={(event) => {
                                 event.stopPropagation();
@@ -770,13 +753,11 @@ export default function ResourcePublish() {
                           {statusRender(item)}
                           {item.kind === "delete" && (
                             <Badge color="red" variant="soft">
-                              删除申请
-                            </Badge>
+                              {t("删除申请")}</Badge>
                           )}
                           {item.hidden && (
                             <Badge color="gray" variant="soft">
-                              已隐藏
-                            </Badge>
+                              {t("已隐藏")}</Badge>
                           )}
                         </Table.Cell>
                         <Table.Cell>
@@ -791,16 +772,15 @@ export default function ResourcePublish() {
                             <span className="text-xs text-white/45">
                               {hideable
                                 ? selected
-                                  ? "已选择"
-                                  : "可隐藏"
-                                : "不可隐藏"}
+                                  ? t("已选择")
+                                  : t("可隐藏")
+                                : t("不可隐藏")}
                             </span>
                           ) : (
                             <div className="flex flex-wrap items-center gap-1.5">
                               {selectingPr === item.prNumber ? (
                                 <span className="inline-flex items-center gap-1 text-xs text-white/50">
-                                  <Spinner size="1" /> 载入中...
-                                </span>
+                                  <Spinner size="1" /> {t("载入中...")}</span>
                               ) : null}
                               {item.prState === "closed" ? (
                                 item.hidden ? (
@@ -816,8 +796,8 @@ export default function ResourcePublish() {
                                   >
                                     <EyeIcon size={14} weight="bold" />
                                     {visibilityBusy === item.prNumber
-                                      ? "恢复中..."
-                                      : "恢复显示"}
+                                      ? t("恢复中...")
+                                      : t("恢复显示")}
                                   </Button>
                                 ) : !item.refused ? (
                                   <Button
@@ -835,8 +815,8 @@ export default function ResourcePublish() {
                                       weight="bold"
                                     />
                                     {reopening === item.prNumber
-                                      ? "重新打开中..."
-                                      : "重新打开"}
+                                      ? t("重新打开中...")
+                                      : t("重新打开")}
                                   </Button>
                                 ) : null
                               ) : null}
@@ -883,7 +863,7 @@ export default function ResourcePublish() {
                 ) : (
                   <ArrowDownIcon size={15} weight="bold" />
                 )}
-                {loadingMore ? "加载中..." : "加载更多"}
+                {loadingMore ? t("加载中...") : t("加载更多")}
               </Button>
             </div>
           )}
@@ -923,6 +903,7 @@ function PublishResourceCard({
   onReopen: () => void;
   onUnhide: () => void;
 }) {
+  const { t } = useCcI18n();
   const merged = item.prState === "merged";
   const entry = item.catalog.entry;
   const interactive = !merged;
@@ -979,8 +960,8 @@ function PublishResourceCard({
               {item.prUrl && (
                 <button
                   type="button"
-                  aria-label={`在 GitHub 查看 PR #${item.prNumber}`}
-                  title={`在 GitHub 查看 PR #${item.prNumber}`}
+                  aria-label={t("在 GitHub 查看 PR #{1}", [item.prNumber])}
+                  title={t("在 GitHub 查看 PR #{1}", [item.prNumber])}
                   className="rounded p-0.5 text-white/30 transition-colors hover:bg-white/10 hover:text-white/70"
                   onClick={(event) => {
                     event.stopPropagation();
@@ -999,14 +980,14 @@ function PublishResourceCard({
             </span>
             <button
               type="button"
-              aria-label="复制资源 ID"
-              title="复制资源 ID"
+              aria-label={t("复制资源 ID")}
+              title={t("复制资源 ID")}
               className="shrink-0 rounded p-0.5 text-white/35 transition-colors hover:bg-white/10 hover:text-white/70"
               onClick={(event) => {
                 event.stopPropagation();
                 void navigator.clipboard.writeText(item.id).then(
-                  () => toast.success("已复制"),
-                  () => toast.error("复制失败"),
+                  () => toast.success(t("已复制")),
+                  () => toast.error(ccT("复制失败")),
                 );
               }}
             >
@@ -1018,23 +999,20 @@ function PublishResourceCard({
             {statusRender(item)}
             {item.kind === "delete" && (
               <Badge color="red" variant="soft">
-                删除申请
-              </Badge>
+                {t("删除申请")}</Badge>
             )}
             {item.hidden && (
               <Badge color="gray" variant="soft">
-                已隐藏
-              </Badge>
+                {t("已隐藏")}</Badge>
             )}
             {selecting ? (
               <span className="inline-flex items-center gap-1 text-xs text-white/50">
-                <Spinner size="1" /> 载入中...
-              </span>
+                <Spinner size="1" /> {t("载入中...")}</span>
             ) : null}
           </div>
 
           <div className="mt-1 text-xs text-white/40">
-            更新于{" "}
+            {t("更新于")}{" "}
             {item.updatedAt || item.createdAt
               ? new Date(item.updatedAt || item.createdAt!).toLocaleDateString(
                   "zh-CN",
@@ -1049,13 +1027,13 @@ function PublishResourceCard({
                 aria-label={
                   hideable
                     ? selected
-                      ? "取消选择该 PR"
-                      : "选择该 PR"
-                    : "只有已关闭的 PR 可以隐藏"
+                      ? t("取消选择该 PR")
+                      : t("选择该 PR")
+                    : t("只有已关闭的 PR 可以隐藏")
                 }
                 aria-pressed={hideable ? selected : undefined}
                 disabled={!hideable}
-                title={hideable ? undefined : "只有已关闭的 PR 可以隐藏"}
+                title={hideable ? undefined : t("只有已关闭的 PR 可以隐藏")}
                 onClick={(event) => {
                   event.stopPropagation();
                   if (hideable) onToggleSelect();
@@ -1078,9 +1056,9 @@ function PublishResourceCard({
                 </span>
                 {hideable
                   ? selected
-                    ? "已选择"
-                    : "选择该 PR"
-                  : "只有已关闭的 PR 可以隐藏"}
+                    ? t("已选择")
+                    : t("选择该 PR")
+                  : t("只有已关闭的 PR 可以隐藏")}
               </button>
             </div>
           ) : item.prState === "closed" ? (
@@ -1097,7 +1075,7 @@ function PublishResourceCard({
                   }}
                 >
                   <EyeIcon size={14} weight="bold" />
-                  {visibilityBusy ? "恢复中..." : "恢复显示"}
+                  {visibilityBusy ? t("恢复中...") : t("恢复显示")}
                 </Button>
               ) : !item.refused ? (
                 <Button
@@ -1111,7 +1089,7 @@ function PublishResourceCard({
                   }}
                 >
                   <ArrowClockwiseIcon size={14} weight="bold" />
-                  {reopening ? "重新打开中..." : "重新打开"}
+                  {reopening ? t("重新打开中...") : t("重新打开")}
                 </Button>
               ) : null}
             </div>

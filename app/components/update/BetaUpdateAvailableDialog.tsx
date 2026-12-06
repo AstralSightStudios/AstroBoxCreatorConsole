@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useMemo, useState } from "react";
 import { GithubLogoIcon } from "@phosphor-icons/react";
 import { Button, Dialog } from "~/components/ScaleAwareThemes";
@@ -30,7 +31,7 @@ const PLATFORM_LABELS: Record<BetaPlatform, string> = {
 };
 
 function formatSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "未知";
+  if (!Number.isFinite(bytes) || bytes <= 0) return ccT("未知");
   const mb = bytes / 1024 / 1024;
   return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(2)} MB`;
 }
@@ -51,6 +52,7 @@ export default function BetaUpdateAvailableDialog({
   open,
   onOpenChange,
 }: BetaUpdateAvailableDialogProps) {
+  const { t } = useCcI18n();
   const { isNarrow } = useUiScaleViewport();
   const [platform] = useState<BetaPlatform | null>(() => detectBetaPlatform());
 
@@ -63,20 +65,20 @@ export default function BetaUpdateAvailableDialog({
   const notesHtml = useMemo(() => {
     if (!prompt || !info) return "";
     const lines = [
-      `**工作流：** ${info.workflowName}`,
-      `**运行编号：** #${info.runNumber}.${info.runAttempt}`,
-      `**提交：** \`${info.headSha.slice(0, 7)}\``,
-      `**构建时间：** ${info.createdAt}`,
-      `**当前构建：** ${prompt.currentBuildLabel}`,
+      t("**工作流：** {1}", [info.workflowName]),
+      t("**运行编号：** #{1}.{2}", [info.runNumber, info.runAttempt]),
+      t("**提交：** `{1}`", [info.headSha.slice(0, 7)]),
+      t("**构建时间：** {1}", [info.createdAt]),
+      t("**当前构建：** {1}", [prompt.currentBuildLabel]),
     ];
-    if (info.version) lines.push(`**构建版本：** ${info.version}`);
+    if (info.version) lines.push(t("**构建版本：** {1}", [info.version]));
     if (prompt.comparison === "unknown") {
       lines.push(
         "",
-        "> 无法确认当前构建是否已经包含该版本。若当前使用的是本地构建，请自行判断是否需要下载。",
+        t("> 无法确认当前构建是否已经包含该版本。若当前使用的是本地构建，请自行判断是否需要下载。"),
       );
     }
-    lines.push("", "**可下载产物：**");
+    lines.push("", t("**可下载产物：**"));
     for (const item of info.artifacts) {
       lines.push(
         `- ${PLATFORM_LABELS[item.platform]} · ${item.name} · ${formatSize(item.size)}`,
@@ -112,32 +114,30 @@ export default function BetaUpdateAvailableDialog({
         className="min-w-0"
       >
         <Dialog.Title>
-          发现新的 Beta 构建 #{info.runNumber}.{info.runAttempt}
+          {t("发现新的 Beta 构建 #")}{info.runNumber}.{info.runAttempt}
         </Dialog.Title>
         <Dialog.Description size="2" className="mb-3 text-white/55">
-          构建产物需要前往 GitHub Actions 的构建摘要页，按自己的平台手动下载。
-        </Dialog.Description>
+          {t("构建产物需要前往 GitHub Actions 的构建摘要页，按自己的平台手动下载。")}</Dialog.Description>
 
         <ScrollArea className="mb-3 max-h-[var(--ui-viewport-height-42pct)] overflow-hidden rounded-lg border border-white/10 bg-white/[0.02]">
           <div className="min-w-0 break-words p-3 text-[13px] leading-relaxed text-white/80">
             {notesHtml ? (
               <div dangerouslySetInnerHTML={{ __html: notesHtml }} />
             ) : (
-              <p className="text-white/40">本次构建暂无详细信息。</p>
+              <p className="text-white/40">{t("本次构建暂无详细信息。")}</p>
             )}
           </div>
         </ScrollArea>
 
         {artifact ? (
           <p className="mb-3 text-[12px] leading-relaxed text-white/45">
-            当前平台（{PLATFORM_LABELS[artifact.platform]}）匹配产物：
-            {artifact.name}（{formatSize(artifact.size)}）。
+            {t("当前平台（")}{PLATFORM_LABELS[artifact.platform]}{t("）匹配产物：")}{artifact.name}（{formatSize(artifact.size)}）。
           </p>
         ) : (
           <p className="mb-3 text-[12px] leading-relaxed text-amber-200/80">
             {platform
-              ? "当前平台没有匹配的构建产物，请前往 GitHub 页面手动选择对应平台的包。"
-              : "无法识别当前平台，请前往 GitHub 页面手动选择对应平台的包。"}
+              ? t("当前平台没有匹配的构建产物，请前往 GitHub 页面手动选择对应平台的包。")
+              : t("无法识别当前平台，请前往 GitHub 页面手动选择对应平台的包。")}
           </p>
         )}
 
@@ -152,8 +152,7 @@ export default function BetaUpdateAvailableDialog({
             className={isNarrow ? "w-full" : undefined}
             onClick={handleIgnore}
           >
-            忽略此构建
-          </Button>
+            {t("忽略此构建")}</Button>
           <div
             className={`flex gap-2 ${
               isNarrow ? "flex-col" : "flex-row items-center"
@@ -165,15 +164,13 @@ export default function BetaUpdateAvailableDialog({
               className={isNarrow ? "w-full" : undefined}
               onClick={() => onOpenChange(false)}
             >
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button
               className={isNarrow ? "w-full" : undefined}
               onClick={handleOpenBuildPage}
             >
               <GithubLogoIcon size={15} weight="fill" />
-              前往 GitHub 下载
-            </Button>
+              {t("前往 GitHub 下载")}</Button>
           </div>
         </div>
       </Dialog.Content>

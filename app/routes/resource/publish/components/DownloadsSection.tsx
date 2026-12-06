@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
   UploadSimpleIcon,
   PlusIcon,
@@ -139,9 +140,9 @@ function encryptionLockedTitle(
   const sharedRows = downloads.filter((row) => rowsSharePackage(row, item));
   if (sharedRows.some((row) => canTogglePackageEncryption(row))) return undefined;
   if (sharedRows.some((row) => Boolean(row.file))) {
-    return "该包体沿用仓库中的已有文件，本次发布不会重新上传，加密状态不可更改";
+    return ccT("该包体沿用仓库中的已有文件，本次发布不会重新上传，加密状态不可更改");
   }
-  return "请先导入包体，再设置加密状态";
+  return ccT("请先导入包体，再设置加密状态");
 }
 
 /** `1.2.3（65536）`：展示版本 + 由包体派生的 versionCode。 */
@@ -208,10 +209,10 @@ interface DownloadsSectionProps {
 }
 
 export function DownloadsSection({
-  title = "资源下载配置",
-  description = "为不同设备提供不同的资源包体",
+  title = ccT("资源下载配置"),
+  description = ccT("为不同设备提供不同的资源包体"),
   fieldKey = "downloads",
-  emptyMessage = "还未添加任何设备",
+  emptyMessage = ccT("还未添加任何设备"),
   downloads,
   sortedDeviceOptions,
   allDeviceOptions,
@@ -234,6 +235,7 @@ export function DownloadsSection({
   onFillAll,
   onPaidMappingStateChange,
 }: DownloadsSectionProps) {
+  const { t } = useCcI18n();
   const [batchSelectOpen, setBatchSelectOpen] = useState(false);
   const [fillAllOpen, setFillAllOpen] = useState(false);
   const [versionEditor, setVersionEditor] = useState<{
@@ -277,7 +279,7 @@ export function DownloadsSection({
   const vendorGroups = useMemo(() => {
     const groups = new Map<string, DeviceOption[]>();
     for (const opt of sortedDeviceOptions) {
-      const vendor = opt.vendor || "其他";
+      const vendor = opt.vendor || t("其他");
       if (!groups.has(vendor)) groups.set(vendor, []);
       groups.get(vendor)!.push(opt);
     }
@@ -348,7 +350,7 @@ export function DownloadsSection({
   };
 
   const pickDownloadFile = async (uid: string) => {
-    const files = await pickFiles({ accept: fileAccept, title: "选择包体文件" });
+    const files = await pickFiles({ accept: fileAccept, title: t("选择包体文件") });
     const file = files[0];
     if (!file) return;
     log.info("download/file", "选择包体文件", {
@@ -419,10 +421,10 @@ export function DownloadsSection({
         // 身份不一致只在导入时用 toast 提醒；它不属于「包体配置」这一行的
         // 常驻状态，塞在行内会让创作者以为每次发布都要处理一次。
         toast.error(
-          `${info.source === "canopus-manifest" ? "包内模块 ID" : "包体包名"}（${info.identity}）与资源 ID（${resourceId?.trim()}）不一致` +
+          `${info.source === "canopus-manifest" ? ccT("包内模块 ID") : ccT("包体包名")}（${info.identity}）与资源 ID（${resourceId?.trim()}）不一致` +
             (info.source === "canopus-manifest"
-              ? "。请把资源 ID 改成包内模块 ID，或用该资源 ID 重新构建 canopus 模块后导入。"
-              : "，将无法自动检查更新，请先统一 ID。"),
+              ? ccT("。请把资源 ID 改成包内模块 ID，或用该资源 ID 重新构建 canopus 模块后导入。")
+              : ccT("，将无法自动检查更新，请先统一 ID。")),
           { duration: 8000 },
         );
       }
@@ -447,9 +449,9 @@ export function DownloadsSection({
           toast.error(
             `包体 version 已从 ${previousLocalVersion} 变为 ${nextVersion}，但 versionCode 仍是 ${info.versionCode}。` +
               (info.writable
-                ? "请同时提升 versionCode，否则用户检测不到更新。"
+                ? ccT("请同时提升 versionCode，否则用户检测不到更新。")
                 : info.reason ??
-                  "该包体无法在控制台内改版本，请回构建工具链提升 versionCode 后重新打包。"),
+                  ccT("该包体无法在控制台内改版本，请回构建工具链提升 versionCode 后重新打包。")),
             { duration: 8000 },
           );
           if (info.writable) {
@@ -478,11 +480,11 @@ export function DownloadsSection({
         // 回各自的构建工具链改 versionCode 后重新打包。rpk 与 .canopus 的
         // 原因不同，一律套 rpk 文案会让 canopus 创作者去改不存在的东西。
         toast.warning(
-          `包体版本未递增（versionCode ${info.versionCode} ≤ 上次 ${previousVersionCode}）。` +
+          t("包体版本未递增（versionCode {1} ≤ 上次 {2}）。", [info.versionCode, previousVersionCode]) +
             (info.writable
-              ? "请修改版本后再提交。"
+              ? t("请修改版本后再提交。")
               : info.reason ??
-                "该包体无法在控制台内改版本，请按构建工具链重新打包后再导入。"),
+                t("该包体无法在控制台内改版本，请按构建工具链重新打包后再导入。")),
           // 比默认稍长，够读完三行指引；再长就变成噪音了。
           { duration: info.writable ? undefined : 8000 },
         );
@@ -497,7 +499,7 @@ export function DownloadsSection({
       // 而「已锁定」是静默状态，行内版本列已经能看到读到的值。
       if (!readable) {
         toast.warning(
-          `无法从该包体解析版本${info.reason ? `：${info.reason}` : ""}，请手动填写。`,
+          t("无法从该包体解析版本{1}，请手动填写。", [info.reason ? `：${info.reason}` : ""]),
         );
       }
     } catch (error) {
@@ -568,7 +570,7 @@ export function DownloadsSection({
       return;
     }
     if (!loadExistingPackage) {
-      toast.error("当前模式无法读取仓库中的包体");
+      toast.error(ccT("当前模式无法读取仓库中的包体"));
       return;
     }
     setVersionEditorLoadingUid(item.uid);
@@ -593,7 +595,7 @@ export function DownloadsSection({
       headerExtra={
         <FieldHelpButton
           onClick={() => setHelpOpen(true)}
-          title="下载配置字段说明"
+          title={t("下载配置字段说明")}
         />
       }
     >
@@ -610,14 +612,13 @@ export function DownloadsSection({
           <Callout.Icon>
             <WarningDiamondIcon size={18} weight="fill" />
           </Callout.Icon>
-          <Callout.Text>设备列表不可用，请稍后重试</Callout.Text>
+          <Callout.Text>{t("设备列表不可用，请稍后重试")}</Callout.Text>
         </Callout.Root>
       )}
       <div className="flex flex-col gap-3 max-w-full">
         {packageOptional && (
           <p className="px-1 text-sm leading-relaxed text-white/60">
-            已由插件接管安装，正式包体可不上传。请选择支持的设备并填写版本，安装由插件完成。
-          </p>
+            {t("已由插件接管安装，正式包体可不上传。请选择支持的设备并填写版本，安装由插件完成。")}</p>
         )}
         <div className="flex items-center gap-1.5 px-1">
           {onBatchSetDevices && (
@@ -635,8 +636,7 @@ export function DownloadsSection({
                   disabled={sortedDeviceOptions.length === 0 || isDeviceLoading}
                 >
                   <ListChecksIcon size={14} />
-                  批量选择设备
-                </Button>
+                  {t("批量选择设备")}</Button>
               </Popover.Trigger>
               <Popover.Content width="320px">
                 <BatchDeviceSelector
@@ -660,24 +660,20 @@ export function DownloadsSection({
                   disabled={!hasTemplate}
                 >
                   <CopyIcon size={14} />
-                  一键填充
-                </Button>
+                  {t("一键填充")}</Button>
               </AlertDialog.Trigger>
               <AlertDialog.Content maxWidth="420px">
-                <AlertDialog.Title>一键填充配置</AlertDialog.Title>
+                <AlertDialog.Title>{t("一键填充配置")}</AlertDialog.Title>
                 <AlertDialog.Description size="2">
-                  将第一行已填写的版本号、包体文件、加密上传设置和更新日志复制到所有其他设备行。所有行会共用同一份包体，加密状态也随之共用：之后任意一行切换开关，其他行会一起切换。此操作会覆盖已有配置，确定继续吗？
-                </AlertDialog.Description>
+                  {t("将第一行已填写的版本号、包体文件、加密上传设置和更新日志复制到所有其他设备行。所有行会共用同一份包体，加密状态也随之共用：之后任意一行切换开关，其他行会一起切换。此操作会覆盖已有配置，确定继续吗？")}</AlertDialog.Description>
                 <div className="flex justify-end gap-3 mt-4">
                   <AlertDialog.Cancel>
                     <Button variant="soft" color="gray">
-                      取消
-                    </Button>
+                      {t("取消")}</Button>
                   </AlertDialog.Cancel>
                   <AlertDialog.Action>
                     <Button variant="solid" onClick={handleFillAll}>
-                      确认填充
-                    </Button>
+                      {t("确认填充")}</Button>
                   </AlertDialog.Action>
                 </div>
               </AlertDialog.Content>
@@ -692,8 +688,7 @@ export function DownloadsSection({
             onClick={onAddRow}
           >
             <PlusIcon size={14} weight="bold" />
-            添加设备
-          </Button>
+            {t("添加设备")}</Button>
         </div>
         <div className="flex flex-col gap-2">
           {downloads.length === 0 ? (
@@ -714,7 +709,7 @@ export function DownloadsSection({
                 <div className="flex items-center gap-2">
                   <div className="flex min-w-0 flex-1 items-center gap-2 md:max-w-md">
                     <span className="shrink-0 text-xs font-medium text-white/55">
-                      设备 {index + 1}
+                      {t("设备")} {index + 1}
                     </span>
                     <div className="min-w-0 flex-1">
                       <Select.Root
@@ -737,7 +732,7 @@ export function DownloadsSection({
                       >
                         <Select.Trigger
                           radius="large"
-                          placeholder="请选择设备"
+                          placeholder={t("请选择设备")}
                           className="w-full whitespace-normal"
                         />
                         <Select.Content position="popper">
@@ -767,7 +762,7 @@ export function DownloadsSection({
                                 }
                               >
                                 {opt.name}
-                                {usedElsewhere ? "（已使用）" : ""}
+                                {usedElsewhere ? t("（已使用）") : ""}
                               </Select.Item>
                             );
                           })}
@@ -777,8 +772,8 @@ export function DownloadsSection({
                   </div>
                   <button
                     type="button"
-                    aria-label="删除该设备行"
-                    title="删除"
+                    aria-label={t("删除该设备行")}
+                    title={t("删除")}
                     className="ml-auto shrink-0 rounded-lg p-1 text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
                     onClick={() => onRemoveRow(item.uid)}
                   >
@@ -792,7 +787,7 @@ export function DownloadsSection({
                       {item.versionLocked ? (
                         <div className="flex min-w-0 flex-wrap items-center gap-2">
                           <span className="inline-flex items-center gap-1.5 rounded-md bg-white/[0.06] px-2 py-1 text-sm text-white/85">
-                            {item.version ? `版本 ${item.version}` : "版本未知"}
+                            {item.version ? t("版本 {1}", [item.version]) : t("版本未知")}
                             {item.versionCode !== undefined && (
                               <span className="text-xs text-white/45">
                                 versionCode {item.versionCode}
@@ -804,15 +799,15 @@ export function DownloadsSection({
                                 // 同样不可改写，但原因和处理方式完全不同。按包体
                                 // 来源区分，来源未知时保持中性描述。
                                 item.encryptOnUpload
-                                  ? "该包体已加密上传，无法在控制台内读取并改写版本"
+                                  ? t("该包体已加密上传，无法在控制台内读取并改写版本")
                                   : item.canopus
-                                    ? "由包体自动读取；点击「修改版本」时会重新校验能否改写"
+                                    ? t("由包体自动读取；点击「修改版本」时会重新校验能否改写")
                                     : item.packageSource === "zip-manifest"
-                                      ? "由包体自动读取；已签名的 rpk 无法在控制台内改写版本，需在构建工具链重新打包"
+                                      ? t("由包体自动读取；已签名的 rpk 无法在控制台内改写版本，需在构建工具链重新打包")
                                       : item.packageWritable === false
                                         ? item.packageUnwritableReason ??
-                                          "由包体自动读取并锁定，无法在控制台内改写版本"
-                                        : "由包体自动读取，可点击右侧「修改版本」调整"
+                                          t("由包体自动读取并锁定，无法在控制台内改写版本")
+                                        : t("由包体自动读取，可点击右侧「修改版本」调整")
                               }
                             >
                               <LockSimpleIcon
@@ -831,13 +826,13 @@ export function DownloadsSection({
                                 variant="soft"
                                 color="gray"
                                 disabled={versionEditorLoadingUid === item.uid}
-                                title="修改包体版本"
+                                title={t("修改包体版本")}
                                 onClick={() => void openVersionEditor(item)}
                               >
                                 <PencilSimpleLineIcon size={13} weight="bold" />
                                 {versionEditorLoadingUid === item.uid
-                                  ? "读取中…"
-                                  : "修改版本"}
+                                  ? t("读取中…")
+                                  : t("修改版本")}
                               </Button>
                             )}
                           {/*
@@ -852,18 +847,16 @@ export function DownloadsSection({
                             !item.file.skipUpload &&
                             item.packageSource === "zip-manifest" && (
                               <span className="w-full basis-full text-xs leading-relaxed text-amber-200/80">
-                                已签名的 rpk 无法在控制台内改版本：改动包内任一字节都会让手环验签失败、装不上。
-                                请在 rpk 构建工具链里改好 <code>manifest.json</code> 的{" "}
-                                <code>versionName</code> / <code>versionCode</code>，用{" "}
-                                <code>aiot release</code> 重新打包，再回这里重新导入包体。
-                              </span>
+                                {t("已签名的 rpk 无法在控制台内改版本：改动包内任一字节都会让手环验签失败、装不上。 请在 rpk 构建工具链里改好")} <code>manifest.json</code> {t("的")}{" "}
+                                <code>versionName</code> / <code>versionCode</code>{t("，用")}{" "}
+                                <code>aiot release</code> {t("重新打包，再回这里重新导入包体。")}</span>
                             )}
                           {item.previousVersion !== undefined ||
                           item.previousVersionCode !== undefined ? (
                             <span className="text-xs text-white/40">
                               {item.versionSource === "package"
-                                ? "版本更新："
-                                : "上次发布 "}
+                                ? t("版本更新：")
+                                : t("上次发布 ")}
                               {item.versionSource === "package" ? (
                                 <>
                                   {formatVersionWithCode(
@@ -889,7 +882,7 @@ export function DownloadsSection({
                         <div className="flex items-center gap-2">
                           <div className="min-w-0 flex-1 md:w-36 md:flex-none">
                             <TextField.Root
-                              placeholder="版本号"
+                              placeholder={t("版本号")}
                               value={item.version}
                               radius="large"
                               disabled={!packageOptional && !item.file}
@@ -900,7 +893,7 @@ export function DownloadsSection({
                                 );
                                 logFieldChange(
                                   `download-version-${item.uid}`,
-                                  `版本号(${device?.name ?? (item.platformId || "未选设备")})`,
+                                  `版本号(${device?.name ?? (item.platformId || t("未选设备"))})`,
                                   e.target.value,
                                 );
                                 onUpdateRow(item.uid, (row) => ({
@@ -912,7 +905,7 @@ export function DownloadsSection({
                           </div>
                           <div
                             className="min-w-0 flex-1 md:w-28 md:flex-none"
-                            title="数字版本号（versionCode），客户端用它检测是否有更新"
+                            title={t("数字版本号（versionCode），客户端用它检测是否有更新")}
                           >
                             <TextField.Root
                               placeholder="versionCode"
@@ -933,7 +926,7 @@ export function DownloadsSection({
                                 const parsed = raw === "" ? NaN : Number(raw);
                                 logFieldChange(
                                   `download-version-code-${item.uid}`,
-                                  `versionCode(${device?.name ?? (item.platformId || "未选设备")})`,
+                                  `versionCode(${device?.name ?? (item.platformId || t("未选设备"))})`,
                                   raw,
                                 );
                                 onUpdateRow(item.uid, (row) => ({
@@ -959,7 +952,7 @@ export function DownloadsSection({
                         </span>
                       ) : (
                         <span className="min-w-0 truncate text-emerald-100">
-                          当前: {item.existingFileName}
+                          {t("当前:")} {item.existingFileName}
                         </span>
                       )}
                     </div>
@@ -968,7 +961,7 @@ export function DownloadsSection({
 
                 {isNonIncrementRow(item) && (
                   <p className="text-xs text-red-300">
-                    versionCode 未递增（{item.versionCode} ≤ 上次{" "}
+                    {t("versionCode 未递增（")}{item.versionCode} {t("≤ 上次")}{" "}
                     {item.previousVersionCode}）
                     {/*
                       不可改写的行没有「修改版本」按钮（被 packageWritable
@@ -976,15 +969,15 @@ export function DownloadsSection({
                       原因按包体来源取，rpk 与 canopus 各自回自己的工具链。
                     */}
                     {item.packageWritable === false
-                      ? `，${item.packageUnwritableReason ?? "请按构建工具链重新打包导入。"}`
-                      : "，请点「修改版本」。"}
+                      ? `，${item.packageUnwritableReason ?? t("请按构建工具链重新打包导入。")}`
+                      : t("，请点「修改版本」。")}
                   </p>
                 )}
 
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {isVip && allowEncryption && (
                     <div className="flex shrink-0 items-center gap-2 max-lg:ml-auto">
-                      <span className="text-xs text-white/65">加密上传</span>
+                      <span className="text-xs text-white/65">{t("加密上传")}</span>
                       {/*
                         加密是整份包体的属性：一键填充把同一个包体复制到所有行，
                         发布时也按同一路径上传、只登记一份密钥。因此开关必须按
@@ -1065,9 +1058,8 @@ export function DownloadsSection({
                       }
                     >
                       <NotebookIcon size={16} weight="bold" />
-                      配置更新日志
-                      {item.updatelogs && item.updatelogs.length > 0
-                        ? `（${item.updatelogs.length} 条）`
+                      {t("配置更新日志")}{item.updatelogs && item.updatelogs.length > 0
+                        ? t("（{1} 条）", [item.updatelogs.length])
                         : ""}
                     </Button>
                     <Button
@@ -1080,9 +1072,9 @@ export function DownloadsSection({
                       <UploadSimpleIcon size={16} weight="bold" />
                       {item.file || item.existingFileName
                         ? item.previousVersion !== undefined || item.previousVersionCode !== undefined
-                          ? "更新包体"
-                          : "更换包体"
-                        : packageOptional ? "导入包体（可选）" : "导入包体"}
+                          ? t("更新包体")
+                          : t("更换包体")
+                        : packageOptional ? t("导入包体（可选）") : t("导入包体")}
                     </Button>
                     {packageOptional && (item.file || item.existingFileName) && (
                       <Button
@@ -1105,8 +1097,7 @@ export function DownloadsSection({
                           canopus: undefined,
                         }))}
                       >
-                        移除包体
-                      </Button>
+                        {t("移除包体")}</Button>
                     )}
                   </div>
                 </div>
@@ -1141,7 +1132,7 @@ export function DownloadsSection({
       <FieldHelpDialog
         open={helpOpen}
         onOpenChange={setHelpOpen}
-        title={`${title}字段说明`}
+        title={t("{1}字段说明", [title])}
         items={DOWNLOAD_FIELD_HELP}
       />
     </SectionCard>
@@ -1169,6 +1160,7 @@ function UpdateLogCard({
   onVersionChange: (version: string) => void;
   onContentChange: (content: string) => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <div
       data-log-slot=""
@@ -1181,21 +1173,20 @@ function UpdateLogCard({
         <div
           role="button"
           tabIndex={0}
-          aria-label="拖动排序"
+          aria-label={t("拖动排序")}
           className="cursor-grab touch-none rounded p-1.5 text-white/40 active:cursor-grabbing"
           onPointerDown={onDragHandlePointerDown}
         >
           <DotsSixVerticalIcon size={15} weight="bold" />
         </div>
         <span className="min-w-0 flex-1 text-xs font-medium text-white/55">
-          第 {index + 1} 条
-        </span>
+          {t("第")} {index + 1} {t("条")}</span>
         <button
           type="button"
           disabled={index === 0}
           className="rounded p-1 text-white/50 transition hover:bg-white/10 hover:text-white disabled:opacity-20"
           onClick={() => onMove(-1)}
-          aria-label="上移"
+          aria-label={t("上移")}
         >
           <ArrowUpIcon size={14} />
         </button>
@@ -1204,17 +1195,16 @@ function UpdateLogCard({
           disabled={index === entryCount - 1}
           className="rounded p-1 text-white/50 transition hover:bg-white/10 hover:text-white disabled:opacity-20"
           onClick={() => onMove(1)}
-          aria-label="下移"
+          aria-label={t("下移")}
         >
           <ArrowDownIcon size={14} />
         </button>
         <Button size="1" variant="ghost" color="red" onClick={onRemove}>
           <TrashIcon size={14} />
-          删除
-        </Button>
+          {t("删除")}</Button>
       </div>
       <TextField.Root
-        placeholder="版本号，如 1.2.0"
+        placeholder={t("版本号，如 1.2.0")}
         value={log.version}
         radius="large"
         color={duplicated ? "red" : undefined}
@@ -1222,10 +1212,10 @@ function UpdateLogCard({
         onChange={(event) => onVersionChange(event.target.value)}
       />
       {duplicated && (
-        <p className="mt-1 text-xs text-red-300">版本号与其他日志重复</p>
+        <p className="mt-1 text-xs text-red-300">{t("版本号与其他日志重复")}</p>
       )}
       <TextArea
-        placeholder="本次更新内容，每行一条"
+        placeholder={t("本次更新内容，每行一条")}
         value={log.content}
         radius="large"
         className="mt-2 w-full"
@@ -1262,6 +1252,7 @@ function UpdateLogEditorDialog({
   onClose: () => void;
   onSave: (entries: UpdateLogEntry[]) => void;
 }) {
+  const { t } = useCcI18n();
   const [entries, setEntries] = useState<UpdateLogDraft[]>(() =>
     initialEntries.map((log) => createUpdateLogDraft(log.version, log.content)),
   );
@@ -1645,7 +1636,7 @@ function UpdateLogEditorDialog({
     const duplicated = duplicateUpdateLogVersions(cleaned);
     if (duplicated.size > 0) {
       const label = [...duplicated]
-        .map((version) => (version ? version : "（空版本号）"))
+        .map((version) => (version ? version : t("（空版本号）")))
         .join("、");
       toast.error(`更新日志的版本号不能重复：${label}`);
       return;
@@ -1661,10 +1652,9 @@ function UpdateLogEditorDialog({
       }}
     >
       <Dialog.Content maxWidth="620px">
-        <Dialog.Title>配置更新日志</Dialog.Title>
+        <Dialog.Title>{t("配置更新日志")}</Dialog.Title>
         <Dialog.Description size="2">
-          越靠上的日志越先显示。新添加的一条默认使用当前导入包的版本号；该版本已有日志时版本号留空。拖动左侧手柄或点上下箭头可调整顺序。
-        </Dialog.Description>
+          {t("越靠上的日志越先显示。新添加的一条默认使用当前导入包的版本号；该版本已有日志时版本号留空。拖动左侧手柄或点上下箭头可调整顺序。")}</Dialog.Description>
         <div ref={viewportRef} className="relative mt-3 overflow-x-clip">
         <ScrollArea
           className={`max-h-[var(--ui-viewport-height-52pct)] ${
@@ -1724,8 +1714,7 @@ function UpdateLogEditorDialog({
             })}
             {entries.length === 0 && (
               <p className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-sm text-white/45">
-                还没有更新日志。可添加多条，按版本展示更新内容。
-              </p>
+                {t("还没有更新日志。可添加多条，按版本展示更新内容。")}</p>
             )}
           </div>
         </ScrollArea>
@@ -1774,22 +1763,18 @@ function UpdateLogEditorDialog({
         </div>
         {duplicates.size > 0 && (
           <p className="mt-2 text-xs text-red-300">
-            存在重复的版本号，请修改后再保存。
-          </p>
+            {t("存在重复的版本号，请修改后再保存。")}</p>
         )}
         <div className="mt-3 flex items-center justify-between gap-2">
           <Button size="1" variant="soft" color="gray" onClick={addEntry}>
             <PlusIcon size={14} weight="bold" />
-            添加一条
-          </Button>
+            {t("添加一条")}</Button>
           <div className="flex shrink-0 items-center gap-2">
             <Button variant="soft" color="gray" onClick={onClose}>
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button onClick={save}>
               <ChecksIcon size={14} weight="bold" />
-              保存
-            </Button>
+              {t("保存")}</Button>
           </div>
         </div>
       </Dialog.Content>
@@ -1808,6 +1793,7 @@ function BatchDeviceSelector({
   onApply: (ids: string[]) => void;
   onCancel: () => void;
 }) {
+  const { t } = useCcI18n();
   const allIds = useMemo(
     () => Array.from(vendorGroups.values()).flat().map((d) => d.id),
     [vendorGroups],
@@ -1838,8 +1824,7 @@ function BatchDeviceSelector({
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <Text size="2" weight="medium">
-          选择支持的设备
-        </Text>
+          {t("选择支持的设备")}</Text>
         <Button
           size="1"
           variant="ghost"
@@ -1847,7 +1832,7 @@ function BatchDeviceSelector({
           onClick={toggleAll}
           className="text-xs!"
         >
-          {allSelected ? "取消全选" : "全选"}
+          {allSelected ? t("取消全选") : t("全选")}
         </Button>
       </div>
       <ScrollArea className="max-h-[280px]">
@@ -1882,20 +1867,18 @@ function BatchDeviceSelector({
       </ScrollArea>
       <div className="flex justify-between items-center pt-1 border-t border-white/10">
         <Text size="1" color="gray">
-          已选 {pending.size} / {allIds.length}
+          {t("已选")} {pending.size} / {allIds.length}
         </Text>
         <div className="flex gap-2">
           <Button size="1" variant="soft" color="gray" onClick={onCancel}>
-            取消
-          </Button>
+            {t("取消")}</Button>
           <Button
             size="1"
             variant="solid"
             onClick={() => onApply(Array.from(pending))}
           >
             <ChecksIcon size={14} />
-            应用
-          </Button>
+            {t("应用")}</Button>
         </div>
       </div>
     </div>

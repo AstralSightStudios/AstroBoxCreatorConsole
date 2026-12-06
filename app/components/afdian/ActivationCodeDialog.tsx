@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -47,6 +48,7 @@ export function ActivationCodeDialog({
   onClose: () => void;
   onSend: (userId: string, content: string) => Promise<void>;
 }) {
+  const { t } = useCcI18n();
   const account = useDisplayAccount();
   const allowed = hasCreatorPlusOrAbove(account.plan);
   const queryClient = useQueryClient();
@@ -103,7 +105,7 @@ export function ActivationCodeDialog({
       onDraftChange(generated);
       void queryClient.invalidateQueries({ queryKey: ["sellerCdks", resourceId] });
     } catch (error) {
-      setError(getAfdianErrorMessage(error, "激活码生成失败"));
+      setError(getAfdianErrorMessage(error, t("激活码生成失败")));
     } finally {
       operationRef.current = false;
       setGenerating(false);
@@ -121,7 +123,7 @@ export function ActivationCodeDialog({
       );
       onClose();
     } catch (error) {
-      setError(getAfdianErrorMessage(error, "消息发送失败，请重试"));
+      setError(getAfdianErrorMessage(error, t("消息发送失败，请重试")));
     } finally {
       operationRef.current = false;
     }
@@ -137,19 +139,19 @@ export function ActivationCodeDialog({
       }}
     >
       <Dialog.Content ref={setSelectContainer}>
-        <Dialog.Title>发送激活码</Dialog.Title>
+        <Dialog.Title>{t("发送激活码")}</Dialog.Title>
         <Dialog.Description size="2">
-          收件人：{recipient.name}（{recipient.userId}）
+          {t("收件人：")}{recipient.name}（{recipient.userId}）
         </Dialog.Description>
         <Flex direction="column" gap="4" mt="4">
           {!allowed && (
             <Callout.Root color="amber">
-              <Callout.Text>CreatorPlus 或更高档位可生成并发送激活码。</Callout.Text>
+              <Callout.Text>{t("CreatorPlus 或更高档位可生成并发送激活码。")}</Callout.Text>
             </Callout.Root>
           )}
           {!connected && (
             <Callout.Root color="amber">
-              <Callout.Text>请重新登录爱发电后发送。</Callout.Text>
+              <Callout.Text>{t("请重新登录爱发电后发送。")}</Callout.Text>
             </Callout.Root>
           )}
           {allowed && !draft && (
@@ -157,13 +159,13 @@ export function ActivationCodeDialog({
               {resourcesQuery.isLoading && (
                 <Flex align="center" gap="2">
                   <Spinner />
-                  <Text size="2">正在加载资源…</Text>
+                  <Text size="2">{t("正在加载资源…")}</Text>
                 </Flex>
               )}
               {resourcesQuery.isError && (
                 <Callout.Root color="red">
                   <Callout.Text>
-                    {getAfdianErrorMessage(resourcesQuery.error, "资源加载失败")}
+                    {getAfdianErrorMessage(resourcesQuery.error, t("资源加载失败"))}
                   </Callout.Text>
                   <Button
                     variant="soft"
@@ -171,25 +173,22 @@ export function ActivationCodeDialog({
                     disabled={resourcesQuery.isFetching}
                     onClick={() => void resourcesQuery.refetch()}
                   >
-                    重试
-                  </Button>
+                    {t("重试")}</Button>
                 </Callout.Root>
               )}
               {resourcesQuery.isSuccess && resources.length === 0 && (
                 <Text size="2" color="gray">
-                  暂无可管理的已发布资源。
-                </Text>
+                  {t("暂无可管理的已发布资源。")}</Text>
               )}
               <Flex direction="column" gap="2">
                 <Text as="label" size="2" htmlFor="afdian-cdk-resource">
-                  资源
-                </Text>
+                  {t("资源")}</Text>
                 <Select.Root
                   value={resourceId}
                   onValueChange={selectResource}
                   disabled={busy || resourcesQuery.isError || !resources.length}
                 >
-                  <Select.Trigger id="afdian-cdk-resource" placeholder="选择资源" />
+                  <Select.Trigger id="afdian-cdk-resource" placeholder={t("选择资源")} />
                   <Select.Content position="popper" container={selectContainer}>
                     {resources.map(({ entry }) => (
                       <Select.Item key={entry.id} value={entry.id}>
@@ -201,11 +200,10 @@ export function ActivationCodeDialog({
               </Flex>
               <Flex direction="column" gap="2">
                 <Text as="label" size="2" htmlFor="afdian-cdk-device">
-                  设备
-                </Text>
+                  {t("设备")}</Text>
                 {deviceOptions.length ? (
                   <Select.Root value={deviceId} onValueChange={setDeviceId} disabled={busy}>
-                    <Select.Trigger id="afdian-cdk-device" placeholder="选择设备" />
+                    <Select.Trigger id="afdian-cdk-device" placeholder={t("选择设备")} />
                     <Select.Content position="popper" container={selectContainer}>
                       {deviceOptions.map((device) => (
                         <Select.Item key={device} value={device}>
@@ -217,7 +215,7 @@ export function ActivationCodeDialog({
                 ) : (
                   <TextField.Root
                     id="afdian-cdk-device"
-                    placeholder="设备 ID"
+                    placeholder={t("设备 ID")}
                     value={deviceId}
                     disabled={busy || !resourceId}
                     onChange={(event) => setDeviceId(event.target.value)}
@@ -229,18 +227,16 @@ export function ActivationCodeDialog({
           {draft && (
             <>
               <Text size="2">
-                资源：{draft.resourceName}<br />设备：{draft.deviceName || draft.deviceId}
+                {t("资源：")}{draft.resourceName}<br />{t("设备：")}{draft.deviceName || draft.deviceId}
               </Text>
               <Flex direction="column" gap="2">
                 <Text as="label" size="2" htmlFor="afdian-cdk-code">
-                  激活码
-                </Text>
+                  {t("激活码")}</Text>
                 <TextField.Root id="afdian-cdk-code" value={draft.code} readOnly />
               </Flex>
               <Flex direction="column" gap="2">
                 <Text as="label" size="2" htmlFor="afdian-cdk-content">
-                  消息内容
-                </Text>
+                  {t("消息内容")}</Text>
                 <TextArea
                   id="afdian-cdk-content"
                   rows={6}
@@ -252,12 +248,11 @@ export function ActivationCodeDialog({
                   }}
                 />
                 {missingCode && (
-                  <Text size="2" color="red">消息中需保留完整激活码。</Text>
+                  <Text size="2" color="red">{t("消息中需保留完整激活码。")}</Text>
                 )}
               </Flex>
               <Text size="2" color="gray">
-                关闭后，已生成的激活码仍可在激活码管理中查看。
-              </Text>
+                {t("关闭后，已生成的激活码仍可在激活码管理中查看。")}</Text>
             </>
           )}
           {error && (
@@ -274,24 +269,21 @@ export function ActivationCodeDialog({
                 if (!operationRef.current) onClose();
               }}
             >
-              关闭
-            </Button>
+              {t("关闭")}</Button>
             {draft ? (
               <Button
                 disabled={busy || !allowed || !connected || missingCode}
                 onClick={() => void send()}
               >
                 {sending && <Spinner size="1" />}
-                发送
-              </Button>
+                {t("发送")}</Button>
             ) : (
               <Button
                 disabled={busy || !allowed || !connected || !selectedResource || !deviceId.trim() || resourcesQuery.isError}
                 onClick={() => void generate()}
               >
                 {generating && <Spinner size="1" />}
-                生成激活码
-              </Button>
+                {t("生成激活码")}</Button>
             )}
           </Flex>
         </Flex>

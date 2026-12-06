@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useCallback, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -68,6 +69,7 @@ export default function AccountsSection({
   hideNotificationSwitch?: boolean;
   cardClassName?: string;
 }) {
+  const { t } = useCcI18n();
   const accounts = useAccountState();
   const embedState = useAbEmbedState();
   const hideAfdian = shouldHideAfdianInEmbed(embedState);
@@ -116,7 +118,7 @@ export default function AccountsSection({
   const handleAddedReader = useCallback(
     (reader: GithubReaderAccount) => {
       setAddReaderOpen(false);
-      toast.success(`已添加读取账号 @${reader.username}`);
+      toast.success(t("已添加读取账号 @{1}", [reader.username]));
       void handleRefreshQuota();
     },
     [handleRefreshQuota],
@@ -131,7 +133,7 @@ export default function AccountsSection({
     if (!readerToRemove) return;
     removeGithubReader(readerToRemove.username);
     forgetGithubQuota(readerToRemove.username);
-    toast.success(`已移除读取账号 @${readerToRemove.username}`);
+    toast.success(t("已移除读取账号 @{1}", [readerToRemove.username]));
     setReaderToRemove(null);
   };
 
@@ -165,14 +167,14 @@ export default function AccountsSection({
     const code = githubSession?.userCode;
     if (!code) return;
     if (embedState.embedded && (await copyTextViaAbHost(code))) {
-      toast.success("已复制设备授权码");
+      toast.success(t("已复制设备授权码"));
       return;
     }
     try {
       await navigator.clipboard.writeText(code);
-      toast.success("已复制设备授权码");
+      toast.success(t("已复制设备授权码"));
     } catch {
-      toast.error("复制失败，请手动复制");
+      toast.error(ccT("复制失败，请手动复制"));
     }
   };
 
@@ -187,15 +189,14 @@ export default function AccountsSection({
         title={
           hideCardTitle ? undefined : (
             <Text color="gray" highContrast>
-              账号
-            </Text>
+              {t("账号")}</Text>
           )
         }
         description={
           <Text color="gray">
             {embedState.embedded
-              ? `已自动复用 AstroBox 客户端账号与服务节点（${activeNodeMeta.label}）。GitHub 仅在提审/管理仓库 PR 时按需授权${embedState.hostGithubUsername ? `（已绑定 @${embedState.hostGithubUsername}）` : ""}。`
-              : "AstroBox 和 GitHub 主账号必须登录；读取账号仅对具备社区仓库审核权限的主账号开放，用于审核者绕过 API 速率限制。"}
+              ? `已自动复用 AstroBox 客户端账号与服务节点（${activeNodeMeta.label}）。GitHub 仅在提审/管理仓库 PR 时按需授权${embedState.hostGithubUsername ? t("（已绑定 @{1}）", [embedState.hostGithubUsername]) : ""}。`
+              : t("AstroBox 和 GitHub 主账号必须登录；读取账号仅对具备社区仓库审核权限的主账号开放，用于审核者绕过 API 速率限制。")}
           </Text>
         }
         className={cardClassName}
@@ -210,14 +211,14 @@ export default function AccountsSection({
             />
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--gray-12)]">
-                AstroBox <Badge color="gray">必需</Badge>
+                AstroBox <Badge color="gray">{t("必需")}</Badge>
               </p>
               <p className="truncate text-xs text-[var(--gray-11)]">
                 {accounts.astrobox?.token?.trim()
                   ? accounts.astrobox?.name ||
                     accounts.astrobox?.username ||
                     "AstroBox"
-                  : "登录后使用数据分析与创作者服务"}
+                  : t("登录后使用数据分析与创作者服务")}
               </p>
             </div>
             {accounts.astrobox?.token?.trim() ? (
@@ -227,11 +228,10 @@ export default function AccountsSection({
                 onClick={() => setLogoutProvider("astrobox")}
               >
                 <SignOutIcon size={15} />
-                退出登录
-              </Button>
+                {t("退出登录")}</Button>
             ) : (
               <Button asChild>
-                <Link to="/login">登录 AstroBox</Link>
+                <Link to="/login">{t("登录 AstroBox")}</Link>
               </Button>
             )}
           </div>
@@ -243,12 +243,12 @@ export default function AccountsSection({
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--gray-12)]">
                 GitHub
-                <Badge color="gray">必需</Badge>
+                <Badge color="gray">{t("必需")}</Badge>
               </p>
               <p className="truncate text-xs text-[var(--gray-11)]">
                 {accounts.github?.token?.trim()
-                  ? `@${accounts.github.username} · 主账号负责审核/合并；读取账号分摊内容浏览额度`
-                  : "登录后发布和管理资源；审核者可以添加读取账号分摊额度"}
+                  ? t("@{1} · 主账号负责审核/合并；读取账号分摊内容浏览额度", [accounts.github.username])
+                  : t("登录后发布和管理资源；审核者可以添加读取账号分摊额度")}
               </p>
             </div>
             {accounts.github?.token?.trim() ? (
@@ -266,7 +266,7 @@ export default function AccountsSection({
                 onClick={() => void startGithubLogin()}
               >
                 {githubBusy && <Spinner size="1" />}
-                {githubBusy ? "等待授权" : "登录 GitHub"}
+                {githubBusy ? t("等待授权") : t("登录 GitHub")}
               </Button>
             )}
           </div>
@@ -274,8 +274,7 @@ export default function AccountsSection({
           {githubSession && (
             <Flex direction="column" gap="3" px="2" py="3" aria-live="polite">
               <Text size="2">
-                在浏览器中输入以下代码，完成 GitHub 授权。
-              </Text>
+                {t("在浏览器中输入以下代码，完成 GitHub 授权。")}</Text>
               <Text size="5" weight="bold" asChild>
                 <code>{githubSession.userCode}</code>
               </Text>
@@ -285,15 +284,13 @@ export default function AccountsSection({
                   onClick={() => void handleOpenAuthorization()}
                 >
                   <ArrowSquareOutIcon />
-                  打开授权页面
-                </Button>
+                  {t("打开授权页面")}</Button>
                 <Button
                   variant="soft"
                   color="gray"
                   onClick={() => void handleCopyUserCode()}
                 >
-                  复制授权码
-                </Button>
+                  {t("复制授权码")}</Button>
               </Flex>
             </Flex>
           )}
@@ -303,7 +300,7 @@ export default function AccountsSection({
                 <WarningIcon />
               </Callout.Icon>
               <Callout.Text>
-                {primaryLoginError || "GitHub 登录失败，请重试。"}
+                {primaryLoginError || t("GitHub 登录失败，请重试。")}
               </Callout.Text>
             </Callout.Root>
           )}
@@ -312,12 +309,11 @@ export default function AccountsSection({
             <Flex justify="between" align="center" gap="3" wrap="wrap">
               <div className="flex flex-col gap-0.5">
                 <Text size="2" weight="medium">
-                  账号系统服务节点
-                </Text>
+                  {t("账号系统服务节点")}</Text>
                 <Text size="1" color="gray">
                   {embedState.embedded
-                    ? `跟随 AstroBox 客户端节点：${activeNodeMeta.label}`
-                    : "切换 AstroBox 账号与社区接口节点，切换后立即生效"}
+                    ? t("跟随 AstroBox 客户端节点：{1}", [activeNodeMeta.label])
+                    : t("切换 AstroBox 账号与社区接口节点，切换后立即生效")}
                 </Text>
               </div>
               {embedState.embedded ? (
@@ -335,7 +331,7 @@ export default function AccountsSection({
                       onClick={() => {
                         setAstroboxServerNode(node.id);
                         setServerNode(node.id);
-                        toast.success(`已切换至 ${node.label}`);
+                        toast.success(t("已切换至 {1}", [node.label]));
                       }}
                     >
                       {node.label}
@@ -384,22 +380,18 @@ export default function AccountsSection({
         }}
       >
         <AlertDialog.Content>
-          <AlertDialog.Title>移除读取账号</AlertDialog.Title>
+          <AlertDialog.Title>{t("移除读取账号")}</AlertDialog.Title>
           <AlertDialog.Description>
-            移除 @{readerToRemove?.username}{" "}
-            后，它不会再参与内容浏览。若要彻底撤销，请到 GitHub
-            设置中删除该 Token 或撤销 OAuth 授权。
-          </AlertDialog.Description>
+            {t("移除 @")}{readerToRemove?.username}{" "}
+            {t("后，它不会再参与内容浏览。若要彻底撤销，请到 GitHub 设置中删除该 Token 或撤销 OAuth 授权。")}</AlertDialog.Description>
           <Flex gap="3" mt="4" justify="end">
             <AlertDialog.Cancel>
               <Button variant="soft" color="gray">
-                取消
-              </Button>
+                {t("取消")}</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action>
               <Button color="red" onClick={confirmRemoveReader}>
-                移除
-              </Button>
+                {t("移除")}</Button>
             </AlertDialog.Action>
           </Flex>
         </AlertDialog.Content>
@@ -413,23 +405,20 @@ export default function AccountsSection({
       >
         <AlertDialog.Content>
           <AlertDialog.Title>
-            退出 {logoutProvider === "astrobox" ? "AstroBox" : "GitHub"} 账号
-          </AlertDialog.Title>
+            {t("退出")} {logoutProvider === "astrobox" ? "AstroBox" : "GitHub"} {t("账号")}</AlertDialog.Title>
           <AlertDialog.Description>
             {logoutProvider === "github"
-              ? "退出后会同时移除所有读取账号，审核与合并将不可用。"
-              : "退出后需要重新登录，才能继续使用控制台。"}
+              ? t("退出后会同时移除所有读取账号，审核与合并将不可用。")
+              : t("退出后需要重新登录，才能继续使用控制台。")}
           </AlertDialog.Description>
           <Flex gap="3" mt="4" justify="end">
             <AlertDialog.Cancel>
               <Button variant="soft" color="gray">
-                取消
-              </Button>
+                {t("取消")}</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action>
               <Button color="red" onClick={handleLogout}>
-                退出登录
-              </Button>
+                {t("退出登录")}</Button>
             </AlertDialog.Action>
           </Flex>
         </AlertDialog.Content>

@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
   AlertDialog,
   Badge,
@@ -48,12 +49,12 @@ const SEARCH_THRESHOLD = 6;
 const FILE_KEY_LIST_LIMIT = 500;
 
 /** 复制文本到剪贴板，成功/失败均有 toast 反馈。 */
-async function copyText(text: string, successMessage = "已复制") {
+async function copyText(text: string, successMessage = ccT("已复制")) {
   try {
     await navigator.clipboard.writeText(text);
     toast.success(successMessage);
   } catch (err) {
-    toast.error("复制失败：" + ((err as Error)?.message || "未知错误"));
+    toast.error(ccT("复制失败：") + ((err as Error)?.message || ccT("未知错误")));
   }
 }
 
@@ -193,6 +194,7 @@ function KeyEntryDeleteButton({
   isDeleting: boolean;
   onDelete: (entry: SellerResourceFileKey) => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <AlertDialog.Root>
       <AlertDialog.Trigger>
@@ -201,26 +203,23 @@ function KeyEntryDeleteButton({
           variant="soft"
           color="red"
           disabled={isDeleting}
-          title="删除密钥映射"
+          title={t("删除密钥映射")}
         >
           {isDeleting ? <Spinner size="2" /> : <TrashIcon size={16} />}
         </Button>
       </AlertDialog.Trigger>
       <AlertDialog.Content maxWidth="420px">
-        <AlertDialog.Title>删除密钥映射</AlertDialog.Title>
+        <AlertDialog.Title>{t("删除密钥映射")}</AlertDialog.Title>
         <AlertDialog.Description size="2">
-          确定要删除该加密文件的密钥映射吗？删除后已购买用户将无法解密该文件。
-        </AlertDialog.Description>
+          {t("确定要删除该加密文件的密钥映射吗？删除后已购买用户将无法解密该文件。")}</AlertDialog.Description>
         <div className="mt-4 flex justify-end gap-2">
           <AlertDialog.Cancel>
             <Button variant="soft" color="gray">
-              取消
-            </Button>
+              {t("取消")}</Button>
           </AlertDialog.Cancel>
           <AlertDialog.Action>
             <Button color="red" onClick={() => onDelete(entry)}>
-              确认删除
-            </Button>
+              {t("确认删除")}</Button>
           </AlertDialog.Action>
         </div>
       </AlertDialog.Content>
@@ -250,6 +249,7 @@ function KeyEntryDetailsDialog({
   resource: ResourceCatalogContext;
   downloadFileNames?: Record<string, string>;
 }) {
+  const { t } = useCcI18n();
   const fileName = downloadFileNames?.[entry.deviceId]?.trim();
   const fileUrl = fileName
     ? buildGithubFileUrl(resource.entry, fileName)
@@ -260,20 +260,18 @@ function KeyEntryDetailsDialog({
   return (
     <Dialog.Root>
       <Dialog.Trigger>
-        <Button size="2" variant="soft" color="gray" title="包体详情">
+        <Button size="2" variant="soft" color="gray" title={t("包体详情")}>
           <InfoIcon size={16} />
         </Button>
       </Dialog.Trigger>
       <Dialog.Content maxWidth="480px">
-        <Dialog.Title>包体详情</Dialog.Title>
+        <Dialog.Title>{t("包体详情")}</Dialog.Title>
         <Dialog.Description size="2" className="text-white/60">
-          服务端保存的密钥映射。哈希是密文文件的 sha256，用于识别"哪个加密包
-          配哪条密钥"；密钥本身不下发到控制台。
-        </Dialog.Description>
+          {t("服务端保存的密钥映射。哈希是密文文件的 sha256，用于识别\"哪个加密包 配哪条密钥\"；密钥本身不下发到控制台。")}</Dialog.Description>
 
         <div className="mt-4 flex flex-col gap-3">
           <div className="flex items-start justify-between gap-2">
-            <span className="shrink-0 text-sm text-white/50">哈希</span>
+            <span className="shrink-0 text-sm text-white/50">{t("哈希")}</span>
             <div className="flex min-w-0 items-start justify-end gap-1.5">
               <code className="min-w-0 break-all text-right text-xs text-white/80 bg-white/10 px-1.5 py-0.5 rounded">
                 {hash}
@@ -282,24 +280,24 @@ function KeyEntryDetailsDialog({
                 size="1"
                 variant="soft"
                 color="gray"
-                title="复制完整哈希"
-                onClick={() => void copyText(hash, "哈希已复制")}
+                title={t("复制完整哈希")}
+                onClick={() => void copyText(hash, t("哈希已复制"))}
               >
                 <CopyIcon size={14} />
               </Button>
             </div>
           </div>
 
-          <DetailRow label="设备">{entry.deviceId}</DetailRow>
-          <DetailRow label="创建时间">
+          <DetailRow label={t("设备")}>{entry.deviceId}</DetailRow>
+          <DetailRow label={t("创建时间")}>
             {new Date(entry.createdAt).toLocaleString()}
           </DetailRow>
           {entry.updatedAt.trim() && entry.updatedAt !== entry.createdAt && (
-            <DetailRow label="更新时间">
+            <DetailRow label={t("更新时间")}>
               {new Date(entry.updatedAt).toLocaleString()}
             </DetailRow>
           )}
-          {fileName && <DetailRow label="包体文件">{fileName}</DetailRow>}
+          {fileName && <DetailRow label={t("包体文件")}>{fileName}</DetailRow>}
 
           {(fileUrl || dirUrl) && (
             <div className="flex justify-end">
@@ -310,8 +308,7 @@ function KeyEntryDetailsDialog({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 text-sm text-white/70 underline-offset-4 transition-colors hover:text-white hover:underline"
                 >
-                  在 GitHub 打开该文件
-                  <ArrowSquareOutIcon size={14} />
+                  {t("在 GitHub 打开该文件")}<ArrowSquareOutIcon size={14} />
                 </a>
               ) : (
                 <a
@@ -320,8 +317,7 @@ function KeyEntryDetailsDialog({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 text-sm text-white/70 underline-offset-4 transition-colors hover:text-white hover:underline"
                 >
-                  在 GitHub 打开 downloads 目录
-                  <ArrowSquareOutIcon size={14} />
+                  {t("在 GitHub 打开 downloads 目录")}<ArrowSquareOutIcon size={14} />
                 </a>
               )}
             </div>
@@ -331,8 +327,7 @@ function KeyEntryDetailsDialog({
         <div className="mt-5 flex justify-end">
           <Dialog.Close>
             <Button variant="soft" color="gray">
-              关闭
-            </Button>
+              {t("关闭")}</Button>
           </Dialog.Close>
         </div>
       </Dialog.Content>
@@ -398,6 +393,7 @@ function DeviceKeySection({
   isDeleting: (entry: SellerResourceFileKey) => boolean;
   onDelete: (entry: SellerResourceFileKey) => void;
 }) {
+  const { t } = useCcI18n();
   const [historyOpen, setHistoryOpen] = useState(false);
   const fileName = downloadFileNames?.[group.deviceId]?.trim();
   const fileUrl = fileName
@@ -416,20 +412,19 @@ function DeviceKeySection({
               href={fileUrl}
               target="_blank"
               rel="noreferrer"
-              title={`在 GitHub 打开加密文件 ${fileName}`}
+              title={t("在 GitHub 打开加密文件 {1}", [fileName])}
               className="text-white/50 transition-colors hover:text-white"
             >
               <GithubLogoIcon size={15} />
             </a>
           )}
           <span className="text-xs text-white/45">
-            {group.history.length + 1} 条映射
-          </span>
+            {group.history.length + 1} {t("条映射")}</span>
         </div>
       </div>
       <KeyEntryRow
         entry={group.latest}
-        badge="最新"
+        badge={t("最新")}
         resource={resource}
         downloadFileNames={downloadFileNames}
         isDeleting={isDeleting(group.latest)}
@@ -450,7 +445,7 @@ function DeviceKeySection({
                   transition: "transform 0.15s ease",
                 }}
               />
-              历史版本（{group.history.length}）
+              {t("历史版本（")}{group.history.length}）
             </Button>
           </Collapsible.Trigger>
           <Collapsible.Content className="abcc-collapsible-content">
@@ -486,6 +481,7 @@ function ResourceGroupSection({
   isDeleting: (entry: SellerResourceFileKey) => boolean;
   onDelete: (entry: SellerResourceFileKey) => void;
 }) {
+  const { t } = useCcI18n();
   const [open, setOpen] = useState(false);
   const deviceGroups = groupItemsByDevice(group.items);
   const reachedLimit = group.items.length >= FILE_KEY_LIST_LIMIT;
@@ -529,15 +525,14 @@ function ResourceGroupSection({
             href={githubDownloadsUrl}
             target="_blank"
             rel="noreferrer"
-            title="在 GitHub 打开加密文件所在目录"
+            title={t("在 GitHub 打开加密文件所在目录")}
             className="shrink-0 text-white/50 transition-colors hover:text-white"
           >
             <GithubLogoIcon size={18} />
           </a>
         )}
         <Badge size="1" variant="soft" color="gray" className="shrink-0">
-          {deviceGroups.length} 设备 / {group.items.length} 条映射
-        </Badge>
+          {deviceGroups.length} {t("设备 /")} {group.items.length} {t("条映射")}</Badge>
       </div>
       <Collapsible.Content className="abcc-collapsible-content">
         <div>
@@ -553,8 +548,7 @@ function ResourceGroupSection({
           ))}
           {reachedLimit && (
             <div className="border-t border-white/5 px-4 py-2 text-xs text-white/50">
-              该资源已返回 {FILE_KEY_LIST_LIMIT} 条映射，可能还有更早的历史记录未显示。
-            </div>
+              {t("该资源已返回")} {FILE_KEY_LIST_LIMIT} {t("条映射，可能还有更早的历史记录未显示。")}</div>
           )}
         </div>
       </Collapsible.Content>
@@ -564,6 +558,7 @@ function ResourceGroupSection({
 
 /** 加密了的资源：按资源折叠查看已保存的密钥映射，并可删除。 */
 export function EncryptedFilesCard({ isVip }: EncryptedFilesCardProps) {
+  const { t } = useCcI18n();
   const queryClient = useQueryClient();
 
   const {
@@ -594,7 +589,7 @@ export function EncryptedFilesCard({ isVip }: EncryptedFilesCardProps) {
   } = usePagination(filteredResources, { pageSize: 10, resetKey: keyword });
 
   const encryptedError = encryptedErrorRaw
-    ? (encryptedErrorRaw as Error).message || "加载失败"
+    ? (encryptedErrorRaw as Error).message || t("加载失败")
     : "";
 
   const deleteMutation = useMutation({
@@ -621,13 +616,13 @@ export function EncryptedFilesCard({ isVip }: EncryptedFilesCardProps) {
             .filter((group) => group.items.length > 0);
         },
       );
-      toast.success("密钥映射已删除");
+      toast.success(t("密钥映射已删除"));
     },
     onError: (err) => {
       toast.error(
         (err as any)?.response?.data?.message ||
           (err as Error)?.message ||
-          "删除失败",
+          ccT("删除失败"),
       );
     },
   });
@@ -648,13 +643,13 @@ export function EncryptedFilesCard({ isVip }: EncryptedFilesCardProps) {
 
   return (
     <SectionCard
-      title="加密了的资源"
-      description="查看已启用加密上传并已保存密钥映射的资源，展开资源可查看详情"
+      title={t("加密了的资源")}
+      description={t("查看已启用加密上传并已保存密钥映射的资源，展开资源可查看详情")}
     >
       {isVip && encryptedLoading && (
         <div className="flex items-center gap-2 px-1 py-4 text-white/60">
           <Spinner size="2" />
-          <span className="text-sm">正在加载加密资源...</span>
+          <span className="text-sm">{t("正在加载加密资源...")}</span>
         </div>
       )}
 
@@ -668,7 +663,7 @@ export function EncryptedFilesCard({ isVip }: EncryptedFilesCardProps) {
             <WarningOctagonIcon size={16} weight="fill" />
           </Callout.Icon>
           <Callout.Text className="font-semibold">
-            加载失败：{encryptedError}
+            {t("加载失败：")}{encryptedError}
           </Callout.Text>
         </Callout.Root>
       )}
@@ -678,8 +673,7 @@ export function EncryptedFilesCard({ isVip }: EncryptedFilesCardProps) {
         !encryptedError &&
         encryptedResources.length === 0 && (
           <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
-            还没有已保存密钥映射的加密资源。
-          </div>
+            {t("还没有已保存密钥映射的加密资源。")}</div>
         )}
 
       {isVip &&
@@ -690,7 +684,7 @@ export function EncryptedFilesCard({ isVip }: EncryptedFilesCardProps) {
             {encryptedResources.length >= SEARCH_THRESHOLD && (
               <TextField.Root
                 size="2"
-                placeholder="搜索资源名称 / ID"
+                placeholder={t("搜索资源名称 / ID")}
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 radius="large"
@@ -702,8 +696,7 @@ export function EncryptedFilesCard({ isVip }: EncryptedFilesCardProps) {
             )}
             {filteredResources.length === 0 && (
               <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
-                没有符合搜索条件的资源。
-              </div>
+                {t("没有符合搜索条件的资源。")}</div>
             )}
             {page.items.map((group) => (
               <div

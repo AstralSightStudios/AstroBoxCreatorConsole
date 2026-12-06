@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { PlusIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Switch, TextArea, TextField } from "~/components/ScaleAwareThemes";
@@ -31,10 +32,10 @@ const MEDIA_LABEL: Record<MediaKind, string> = { icon: "图标", cover: "封面"
 
 async function prepareMedia(file: File, kind: MediaKind): Promise<UploadItem> {
   const meta = await inspectImageFile(file);
-  const error = checkImageFormat(file.name) ?? (meta.format === "svg" || meta.format === "unknown" ? "不支持的图片格式。" : null);
+  const error = checkImageFormat(file.name) ?? (meta.format === "svg" || meta.format === "unknown" ? ccT("不支持的图片格式。") : null);
   if (error) throw new Error(error);
   if (meta.animated) {
-    if (kind !== "preview") throw new Error(`${MEDIA_LABEL[kind]}不支持动图。`);
+    if (kind !== "preview") throw new Error(ccT("{1}不支持动图。", [MEDIA_LABEL[kind]]));
     const issue = checkAnimatedPreview(meta, file.size);
     if (issue?.level === "fail") throw new Error(issue.message);
   }
@@ -50,7 +51,7 @@ async function prepareMedia(file: File, kind: MediaKind): Promise<UploadItem> {
   if (sizeError) throw new Error(sizeError);
   const imageMeta = await inspectImageFile(processed);
   const extension = extensionForFormat(imageMeta.format);
-  if (!extension) throw new Error("不支持的图片格式。");
+  if (!extension) throw new Error(ccT("不支持的图片格式。"));
   if (kind === "preview" && !imageMeta.animated) {
     const issue = checkStaticPreviewSize(processed.size);
     if (issue?.level === "fail") throw new Error(issue.message);
@@ -74,6 +75,7 @@ export function ResourceI18nSection({ value, issues, onChange }: {
   issues?: string[];
   onChange: (next: ResourceI18n<LocalizedMedia>) => void;
 }) {
+  const { t } = useCcI18n();
   const [open, setOpen] = useState(false);
   const [originalTag, setOriginalTag] = useState<string>();
   const [tag, setTag] = useState("");
@@ -94,9 +96,9 @@ export function ResourceI18nSection({ value, issues, onChange }: {
     if (importPending.current) return;
     const locale = tag.trim();
     const key = resourceLocaleKey(locale);
-    if (!key) { setError("请输入有效的 BCP 47 语言标签。"); return; }
+    if (!key) { setError(t("请输入有效的 BCP 47 语言标签。")); return; }
     if (Object.keys(value).some((current) => current !== originalTag && resourceLocaleKey(current) === key)) {
-      setError("该语言已存在。");
+      setError(t("该语言已存在。"));
       return;
     }
     const next = { ...value };
@@ -109,7 +111,7 @@ export function ResourceI18nSection({ value, issues, onChange }: {
       ...(cover === undefined ? {} : { cover }),
       ...(preview === undefined ? {} : { preview }),
     };
-    if (!Object.keys(next[locale]).length) { setError("请至少填写一项。"); return; }
+    if (!Object.keys(next[locale]).length) { setError(t("请至少填写一项。")); return; }
     onChange(next);
     setOpen(false);
   }
@@ -136,15 +138,14 @@ export function ResourceI18nSection({ value, issues, onChange }: {
   }
 
   return (
-    <SectionCard title="资源多语言" fieldKey="i18n" headerExtra={
+    <SectionCard title={t("资源多语言")} fieldKey="i18n" headerExtra={
       <Button type="button" size="1" variant="soft" onClick={() => edit()}>
-        <PlusIcon size={14} /> 添加语言
-      </Button>
+        <PlusIcon size={14} /> {t("添加语言")}</Button>
     }>
       {!!issues?.length && (
         <div role="alert" className="px-2 text-sm text-red-400">
           <ul>{issues.map((issue, index) => <li key={index}>{issue}</li>)}</ul>
-          <Button type="button" size="1" variant="soft" color="red" onClick={() => onChange(value)}>删除无效字段</Button>
+          <Button type="button" size="1" variant="soft" color="red" onClick={() => onChange(value)}>{t("删除无效字段")}</Button>
         </div>
       )}
       {!!Object.keys(value).length && (
@@ -159,19 +160,16 @@ export function ResourceI18nSection({ value, issues, onChange }: {
       )}
       <Dialog.Root open={open} onOpenChange={(next) => { if (!importPending.current) setOpen(next); }}>
         <Dialog.Content maxWidth="520px" aria-describedby={undefined} className="overflow-auto">
-          <Dialog.Title>{originalTag ? "编辑语言" : "添加语言"}</Dialog.Title>
+          <Dialog.Title>{originalTag ? t("编辑语言") : t("添加语言")}</Dialog.Title>
           <fieldset disabled={picking} className="grid min-w-0 gap-3">
             <label className="grid gap-1 text-sm">
-              语言标签
-              <TextField.Root value={tag} placeholder="en-US" onChange={(event) => setTag(event.target.value)} />
+              {t("语言标签")}<TextField.Root value={tag} placeholder="en-US" onChange={(event) => setTag(event.target.value)} />
             </label>
             <label className="grid gap-1 text-sm">
-              名称
-              <TextField.Root value={draft.name ?? ""} onChange={(event) => setDraft({ ...draft, name: event.target.value || undefined })} />
+              {t("名称")}<TextField.Root value={draft.name ?? ""} onChange={(event) => setDraft({ ...draft, name: event.target.value || undefined })} />
             </label>
             <label className="grid gap-1 text-sm">
-              描述
-              <TextArea value={draft.description ?? ""} onChange={(event) => setDraft({ ...draft, description: event.target.value || undefined })} />
+              {t("描述")}<TextArea value={draft.description ?? ""} onChange={(event) => setDraft({ ...draft, description: event.target.value || undefined })} />
             </label>
             {LOCALIZED_IMAGE_FIELDS.map((kind) => {
               const media = draft[kind];
@@ -182,20 +180,18 @@ export function ResourceI18nSection({ value, issues, onChange }: {
                     {kind === "preview" ? (
                       <label className="flex items-center gap-2 text-sm">
                         <Switch checked={draft.preview !== undefined} onCheckedChange={(checked) => setDraft({ ...draft, preview: checked ? [] : undefined })} />
-                        替换预览图组
-                      </label>
+                        {t("替换预览图组")}</label>
                     ) : <span className="text-sm">{MEDIA_LABEL[kind]}</span>}
                     {(kind !== "preview" || draft.preview !== undefined) && (
-                      <Button type="button" size="1" variant="soft" aria-label={`选择${MEDIA_LABEL[kind]}`} onClick={() => void pick(kind)}>
-                        <UploadSimpleIcon size={14} /> 选择图片
-                      </Button>
+                      <Button type="button" size="1" variant="soft" aria-label={t("选择{1}", [MEDIA_LABEL[kind]])} onClick={() => void pick(kind)}>
+                        <UploadSimpleIcon size={14} /> {t("选择图片")}</Button>
                     )}
                   </div>
                   {items.map((item, index) => (
                     <div key={typeof item === "string" ? `${index}:${item}` : item.id} className="flex items-center gap-2 px-1">
                       {typeof item !== "string" && <LocalImageThumb file={item.file} />}
                       <span className="min-w-0 flex-1 break-all text-xs text-white/70">{typeof item === "string" ? item : item.name}</span>
-                      <Button type="button" size="1" variant="ghost" aria-label={`移除${MEDIA_LABEL[kind]} ${index + 1}`} onClick={() => setDraft(kind === "preview"
+                      <Button type="button" size="1" variant="ghost" aria-label={t("移除{1} {2}", [MEDIA_LABEL[kind], index + 1])} onClick={() => setDraft(kind === "preview"
                         ? { ...draft, preview: items.filter((_, position) => index !== position) }
                         : { ...draft, [kind]: undefined })}>
                         <XIcon size={14} />
@@ -213,9 +209,9 @@ export function ResourceI18nSection({ value, issues, onChange }: {
               delete next[originalTag];
               onChange(next);
               setOpen(false);
-            }}>删除语言</Button>}
-            <Button type="button" variant="soft" color="gray" disabled={picking} onClick={() => setOpen(false)}>取消</Button>
-            <Button type="button" disabled={picking} onClick={save}>保存</Button>
+            }}>{t("删除语言")}</Button>}
+            <Button type="button" variant="soft" color="gray" disabled={picking} onClick={() => setOpen(false)}>{t("取消")}</Button>
+            <Button type="button" disabled={picking} onClick={save}>{t("保存")}</Button>
           </div>
         </Dialog.Content>
       </Dialog.Root>

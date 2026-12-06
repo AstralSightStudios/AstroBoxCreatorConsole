@@ -1,3 +1,4 @@
+import { ccT, useCcI18n } from "~/i18n/core";
 import { Badge, Button, Code, Select, Spinner, TextField } from "@radix-ui/themes";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -26,7 +27,8 @@ function featureLabel(tag: string) {
   return value || tag;
 }
 
-function FeatureList({ features, empty = "暂无" }: { features?: FeedFeature[] | null; empty?: string }) {
+function FeatureList({ features, empty = ccT("暂无") }: { features?: FeedFeature[] | null; empty?: string }) {
+  const { t } = useCcI18n();
   if (!features?.length) return <span className="text-white/35">{empty}</span>;
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -50,6 +52,7 @@ function StatCard({ label, value, hint, tone = "text-white" }: { label: string; 
 }
 
 function ItemDetail({ item, onClose, onRefresh }: { item: FeedItem; onClose: () => void; onRefresh: () => Promise<void> }) {
+  const { t } = useCcI18n();
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [hidden, setHidden] = useState(item.hidden);
@@ -58,14 +61,14 @@ function ItemDetail({ item, onClose, onRefresh }: { item: FeedItem; onClose: () 
     setSaving(true);
     try {
       await FeedAdminApi.patchItem(item.key, { hidden, canonicalGroupId: canonical.trim() });
-      toast.success("资源修订已保存");
+      toast.success(t("资源修订已保存"));
       await onRefresh();
     } catch (error) { toast.error(errorMessage(error)); }
     finally { setSaving(false); }
   };
   const enrich = async () => {
     setBusy(true);
-    try { await FeedAdminApi.enrich(item.key); toast.success("已加入详情与 AI 标注队列"); }
+    try { await FeedAdminApi.enrich(item.key); toast.success(t("已加入详情与 AI 标注队列")); }
     catch (error) { toast.error(errorMessage(error)); }
     finally { setBusy(false); }
   };
@@ -76,23 +79,23 @@ function ItemDetail({ item, onClose, onRefresh }: { item: FeedItem; onClose: () 
         <Dialog.Description className="break-all text-white/50">{item.key}</Dialog.Description>
         <div className="mt-4 grid gap-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatCard label="来源" value={item.source} />
-            <StatCard label="类型" value={item.resourceType || "--"} />
-            <StatCard label="状态" value={item.hidden ? "已隐藏" : item.status} />
-            <StatCard label="版本" value={item.version || "--"} />
+            <StatCard label={t("来源")} value={item.source} />
+            <StatCard label={t("类型")} value={item.resourceType || "--"} />
+            <StatCard label={t("状态")} value={item.hidden ? "已隐藏" : item.status} />
+            <StatCard label={t("版本")} value={item.version || "--"} />
           </div>
-          <Panel title="AI 标注">
+          <Panel title={t("AI 标注")}>
             <FeatureList features={item.aiFeatures} />
             {item.aiFeatures?.length > 0 && <div className="mt-3 grid gap-2">{item.aiFeatures.map((feature) => <div key={feature.tag} className="rounded-lg bg-black/20 p-2 text-xs text-white/65"><b className="text-white/85">{featureLabel(feature.tag)}</b> · {Math.round(feature.confidence * 100)}% · {feature.evidence}</div>)}</div>}
-            <div className="mt-3 text-xs text-white/40">模型：{item.ai?.model || "--"}　标注时间：{formatDateTime(item.ai?.generatedAt)}</div>
+            <div className="mt-3 text-xs text-white/40">{t("模型：")}{item.ai?.model || "--"}　{t("标注时间：")}{formatDateTime(item.ai?.generatedAt)}</div>
           </Panel>
-          <Panel title="标签与兼容性">
-            <div className="grid gap-3 text-sm"><div><span className="text-white/45">来源标签：</span>{item.sourceTags?.join("、") || "暂无"}</div><div><span className="text-white/45">规则标签：</span><FeatureList features={item.ruleFeatures} /></div><div><span className="text-white/45">确认设备：</span>{item.manualCompatibility?.verifiedDeviceIds?.join(", ") || item.compatibility?.verifiedDeviceIds?.join(", ") || "暂无"}</div><div><span className="text-white/45">可能设备：</span>{item.manualCompatibility?.possibleDeviceIds?.join(", ") || item.compatibility?.possibleDeviceIds?.join(", ") || "暂无"}</div></div>
+          <Panel title={t("标签与兼容性")}>
+            <div className="grid gap-3 text-sm"><div><span className="text-white/45">{t("来源标签：")}</span>{item.sourceTags?.join("、") || t("暂无")}</div><div><span className="text-white/45">{t("规则标签：")}</span><FeatureList features={item.ruleFeatures} /></div><div><span className="text-white/45">{t("确认设备：")}</span>{item.manualCompatibility?.verifiedDeviceIds?.join(", ") || item.compatibility?.verifiedDeviceIds?.join(", ") || t("暂无")}</div><div><span className="text-white/45">{t("可能设备：")}</span>{item.manualCompatibility?.possibleDeviceIds?.join(", ") || item.compatibility?.possibleDeviceIds?.join(", ") || t("暂无")}</div></div>
           </Panel>
-          <Panel title="管理员修订">
-            <div className="grid gap-3"><label className="flex items-center gap-2 text-sm text-white/75"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> 隐藏此资源</label><label className="grid gap-1 text-sm text-white/70">跨来源作品分组 ID<TextField.Root value={canonical} onChange={(e) => setCanonical(e.target.value)} placeholder="可选，例如 work:2048" /></label></div>
+          <Panel title={t("管理员修订")}>
+            <div className="grid gap-3"><label className="flex items-center gap-2 text-sm text-white/75"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> {t("隐藏此资源")}</label><label className="grid gap-1 text-sm text-white/70">{t("跨来源作品分组 ID")}<TextField.Root value={canonical} onChange={(e) => setCanonical(e.target.value)} placeholder={t("可选，例如 work:2048")} /></label></div>
           </Panel>
-          <div className="flex flex-wrap justify-end gap-2"><Button variant="soft" onClick={onClose}>关闭</Button><Button variant="soft" onClick={() => void enrich()} disabled={busy}>{busy ? <Spinner /> : "重新标注"}</Button><Button onClick={() => void save()} disabled={saving}>{saving ? <Spinner /> : "保存修订"}</Button></div>
+          <div className="flex flex-wrap justify-end gap-2"><Button variant="soft" onClick={onClose}>{t("关闭")}</Button><Button variant="soft" onClick={() => void enrich()} disabled={busy}>{busy ? <Spinner /> : t("重新标注")}</Button><Button onClick={() => void save()} disabled={saving}>{saving ? <Spinner /> : t("保存修订")}</Button></div>
         </div>
       </Dialog.Content>
     </Dialog.Root>
@@ -100,6 +103,7 @@ function ItemDetail({ item, onClose, onRefresh }: { item: FeedItem; onClose: () 
 }
 
 export default function AdminFeedPage() {
+  const { t } = useCcI18n();
   const [status, setStatus] = useState<FeedStatus | null>(null);
   const [items, setItems] = useState<FeedItem[]>([]);
   const [jobs, setJobs] = useState<FeedJob[]>([]);
@@ -129,27 +133,27 @@ export default function AdminFeedPage() {
   const aiPending = stateCount(status, "enrich", "pending") + stateCount(status, "reviews", "pending");
   const run = async (task: "official" | "devices" | "bandbbs" | "enrichment" | "stats" | "profiles") => {
     setAction(task);
-    try { await FeedAdminApi.run(task); toast.success("任务已加入队列"); await load(); }
+    try { await FeedAdminApi.run(task); toast.success(t("任务已加入队列")); await load(); }
     catch (err) { toast.error(errorMessage(err)); }
     finally { setAction(""); }
   };
   const retry = async (job: FeedJob) => {
     setAction(job._id);
-    try { await FeedAdminApi.retryJob(job._id); toast.success("任务已重新排队"); await load(); }
+    try { await FeedAdminApi.retryJob(job._id); toast.success(t("任务已重新排队")); await load(); }
     catch (err) { toast.error(errorMessage(err)); }
     finally { setAction(""); }
   };
   return (
-    <AdminPage title="Feed 管理" description="仅 admin 可访问。查看目录、AI 标注、同步进度和画像后台任务。" requiredRoles={["admin"]} loading={loading} error={error} onRetry={() => void load()}>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><StatCard label="目录资源" value={formatCount(status ? sourceCount(status, "astrobox") + sourceCount(status, "bandbbs") : 0)} hint={`官方 ${formatCount(sourceCount(status, "astrobox"))} · BandBBS ${formatCount(sourceCount(status, "bandbbs"))}`} /><StatCard label="AI 标注" value={formatCount(stateCount(status, "enrich", "done"))} hint={`今日 ${formatCount(aiUsed)} / ${formatCount(status?.aiDailyLimit)}`} tone="text-cyan-200" /><StatCard label="AI 待处理" value={formatCount(aiPending)} hint={`失败 ${formatCount(stateCount(status, "enrich", "failed") + stateCount(status, "reviews", "failed"))}`} tone={aiPending ? "text-amber-200" : "text-emerald-200"} /><StatCard label="待重建画像" value={formatCount(status?.pendingProfiles)} hint={`事件失败 ${formatCount(status?.tracking.failedSinceStart)}`} /></div>
-      <Panel title="后台操作" action={<Button size="1" variant="soft" onClick={() => void load()}>刷新</Button>}>
-        <div className="flex flex-wrap gap-2">{([ ["bandbbs", "继续 BandBBS 同步"], ["enrichment", "扫描 AI 标注"], ["official", "同步官方目录"], ["stats", "刷新统计"], ["profiles", "重建画像"] ] as const).map(([task, label]) => <Button key={task} size="2" variant="soft" onClick={() => void run(task)} disabled={!!action}>{action === task ? <Spinner /> : label}</Button>)}</div>
-        <div className="mt-3 text-xs text-white/45">BandBBS：{status?.bandbbsConfigured ? "已配置" : "未配置"} · worker：{status?.workerEnabled ? "运行中" : "关闭"} · 算法：{status?.algorithmVersion}</div>
+    <AdminPage title={t("Feed 管理")} description={t("仅 admin 可访问。查看目录、AI 标注、同步进度和画像后台任务。")} requiredRoles={["admin"]} loading={loading} error={error} onRetry={() => void load()}>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><StatCard label={t("目录资源")} value={formatCount(status ? sourceCount(status, "astrobox") + sourceCount(status, "bandbbs") : 0)} hint={t("官方 {1} · BandBBS {2}", [formatCount(sourceCount(status, "astrobox")), formatCount(sourceCount(status, "bandbbs"))])} /><StatCard label={t("AI 标注")} value={formatCount(stateCount(status, "enrich", "done"))} hint={t("今日 {1} / {2}", [formatCount(aiUsed), formatCount(status?.aiDailyLimit)])} tone="text-cyan-200" /><StatCard label={t("AI 待处理")} value={formatCount(aiPending)} hint={t("失败 {1}", [formatCount(stateCount(status, "enrich", "failed") + stateCount(status, "reviews", "failed"))])} tone={aiPending ? "text-amber-200" : "text-emerald-200"} /><StatCard label={t("待重建画像")} value={formatCount(status?.pendingProfiles)} hint={t("事件失败 {1}", [formatCount(status?.tracking.failedSinceStart)])} /></div>
+      <Panel title={t("后台操作")} action={<Button size="1" variant="soft" onClick={() => void load()}>{t("刷新")}</Button>}>
+        <div className="flex flex-wrap gap-2">{([ ["bandbbs", t("继续 BandBBS 同步")], ["enrichment", t("扫描 AI 标注")], ["official", t("同步官方目录")], ["stats", t("刷新统计")], ["profiles", t("重建画像")] ] as const).map(([task, label]) => <Button key={task} size="2" variant="soft" onClick={() => void run(task)} disabled={!!action}>{action === task ? <Spinner /> : label}</Button>)}</div>
+        <div className="mt-3 text-xs text-white/45">BandBBS：{status?.bandbbsConfigured ? t("已配置") : t("未配置")} · worker：{status?.workerEnabled ? t("运行中") : t("关闭")} {t("· 算法：")}{status?.algorithmVersion}</div>
       </Panel>
-      <Panel title="资源目录" action={<div className="flex flex-wrap gap-2"><TextField.Root placeholder="搜索 key / 标题 / 标签" value={search} onChange={(e) => setSearch(e.target.value)} /><Select.Root value={source || "all"} onValueChange={(v) => setSource(v === "all" ? "" : v)}><Select.Trigger placeholder="来源" /><Select.Content><Select.Item value="all">全部来源</Select.Item><Select.Item value="astrobox">官方</Select.Item><Select.Item value="bandbbs">BandBBS</Select.Item></Select.Content></Select.Root><Select.Root value={itemStatus || "all"} onValueChange={(v) => setItemStatus(v === "all" ? "" : v)}><Select.Trigger placeholder="状态" /><Select.Content><Select.Item value="all">全部状态</Select.Item><Select.Item value="active">active</Select.Item><Select.Item value="stale">stale</Select.Item><Select.Item value="unavailable">unavailable</Select.Item></Select.Content></Select.Root></div>}>
-        <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="text-xs text-white/45"><tr><th className="px-2 py-2">资源</th><th className="px-2 py-2">来源</th><th className="px-2 py-2">AI 标签</th><th className="px-2 py-2">兼容设备</th><th className="px-2 py-2">状态</th><th /></tr></thead><tbody>{filteredItems.map((item) => <tr key={item.key} className="border-t border-white/5"><td className="max-w-[280px] px-2 py-3"><div className="truncate text-white">{item.title || item.key}</div><Code variant="ghost" className="max-w-full truncate">{item.key}</Code></td><td className="px-2 py-3"><Badge color={item.source === "bandbbs" ? "orange" : "blue"}>{item.source}</Badge></td><td className="max-w-[260px] px-2 py-3"><FeatureList features={item.aiFeatures} /></td><td className="px-2 py-3 text-xs text-white/60">{item.compatibility?.verifiedDeviceIds?.join(", ") || item.compatibility?.possibleDeviceIds?.join(", ") || "--"}</td><td className="px-2 py-3 text-xs text-white/60">{item.hidden ? "hidden" : item.status}</td><td className="px-2 py-3 text-right"><Button size="1" variant="soft" onClick={async () => { try { setSelected(await FeedAdminApi.item(item.key)); } catch (err) { toast.error(errorMessage(err)); } }}>详情</Button></td></tr>)}</tbody></table>{!filteredItems.length && <div className="py-12 text-center text-sm text-white/40">没有匹配资源</div>}</div>
+      <Panel title={t("资源目录")} action={<div className="flex flex-wrap gap-2"><TextField.Root placeholder={t("搜索 key / 标题 / 标签")} value={search} onChange={(e) => setSearch(e.target.value)} /><Select.Root value={source || "all"} onValueChange={(v) => setSource(v === "all" ? "" : v)}><Select.Trigger placeholder={t("来源")} /><Select.Content><Select.Item value="all">{t("全部来源")}</Select.Item><Select.Item value="astrobox">{t("官方")}</Select.Item><Select.Item value="bandbbs">BandBBS</Select.Item></Select.Content></Select.Root><Select.Root value={itemStatus || "all"} onValueChange={(v) => setItemStatus(v === "all" ? "" : v)}><Select.Trigger placeholder={t("状态")} /><Select.Content><Select.Item value="all">{t("全部状态")}</Select.Item><Select.Item value="active">active</Select.Item><Select.Item value="stale">stale</Select.Item><Select.Item value="unavailable">unavailable</Select.Item></Select.Content></Select.Root></div>}>
+        <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="text-xs text-white/45"><tr><th className="px-2 py-2">{t("资源")}</th><th className="px-2 py-2">{t("来源")}</th><th className="px-2 py-2">{t("AI 标签")}</th><th className="px-2 py-2">{t("兼容设备")}</th><th className="px-2 py-2">{t("状态")}</th><th /></tr></thead><tbody>{filteredItems.map((item) => <tr key={item.key} className="border-t border-white/5"><td className="max-w-[280px] px-2 py-3"><div className="truncate text-white">{item.title || item.key}</div><Code variant="ghost" className="max-w-full truncate">{item.key}</Code></td><td className="px-2 py-3"><Badge color={item.source === "bandbbs" ? "orange" : "blue"}>{item.source}</Badge></td><td className="max-w-[260px] px-2 py-3"><FeatureList features={item.aiFeatures} /></td><td className="px-2 py-3 text-xs text-white/60">{item.compatibility?.verifiedDeviceIds?.join(", ") || item.compatibility?.possibleDeviceIds?.join(", ") || "--"}</td><td className="px-2 py-3 text-xs text-white/60">{item.hidden ? "hidden" : item.status}</td><td className="px-2 py-3 text-right"><Button size="1" variant="soft" onClick={async () => { try { setSelected(await FeedAdminApi.item(item.key)); } catch (err) { toast.error(errorMessage(err)); } }}>{t("详情")}</Button></td></tr>)}</tbody></table>{!filteredItems.length && <div className="py-12 text-center text-sm text-white/40">{t("没有匹配资源")}</div>}</div>
       </Panel>
-      <Panel title="失败 / 待处理任务"><div className="grid gap-2">{jobs.filter((job) => job.state === "failed" || job.kind === "enrich").slice(0, 20).map((job) => <div key={job._id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/15 px-3 py-2 text-xs"><span className="font-mono text-white/70">{job.kind} · {job.state} · {job.lastError || "等待处理"}</span>{job.state === "failed" && <Button size="1" variant="soft" onClick={() => void retry(job)} disabled={!!action}>{action === job._id ? <Spinner /> : "重试"}</Button>}</div>)}{!jobs.some((job) => job.state === "failed" || job.kind === "enrich") && <div className="text-sm text-white/40">暂无异常任务</div>}</div></Panel>
+      <Panel title={t("失败 / 待处理任务")}><div className="grid gap-2">{jobs.filter((job) => job.state === "failed" || job.kind === "enrich").slice(0, 20).map((job) => <div key={job._id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/15 px-3 py-2 text-xs"><span className="font-mono text-white/70">{job.kind} · {job.state} · {job.lastError || t("等待处理")}</span>{job.state === "failed" && <Button size="1" variant="soft" onClick={() => void retry(job)} disabled={!!action}>{action === job._id ? <Spinner /> : t("重试")}</Button>}</div>)}{!jobs.some((job) => job.state === "failed" || job.kind === "enrich") && <div className="text-sm text-white/40">{t("暂无异常任务")}</div>}</div></Panel>
       {selected && <ItemDetail item={selected} onClose={() => setSelected(null)} onRefresh={async () => { await load(); setSelected(await FeedAdminApi.item(selected.key)); }} />}
     </AdminPage>
   );

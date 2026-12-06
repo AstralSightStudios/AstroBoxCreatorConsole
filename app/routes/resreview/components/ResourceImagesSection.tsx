@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { ArrowClockwiseIcon, GithubLogoIcon } from "@phosphor-icons/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -103,6 +104,7 @@ function DimensionTrackedImage({
   onLoad?: React.ReactEventHandler<HTMLImageElement>;
   enabled?: boolean;
 }) {
+  const { t } = useCcI18n();
   const { src, status, retry } = useEagerMedia(rawUrl, enabled);
   return (
     <>
@@ -116,7 +118,7 @@ function DimensionTrackedImage({
         <span
           role="button"
           tabIndex={0}
-          aria-label="图片加载失败，点击重试"
+          aria-label={t("图片加载失败，点击重试")}
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -131,8 +133,7 @@ function DimensionTrackedImage({
           className="absolute inset-0 z-10 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md bg-black/60 px-2 text-center text-[11px] text-white/85 transition hover:bg-black/70"
         >
           <ArrowClockwiseIcon size={16} />
-          加载失败，点击重试
-        </span>
+          {t("加载失败，点击重试")}</span>
       )}
     </>
   );
@@ -147,6 +148,7 @@ function PreviewLightbox({
   animated?: boolean;
   onClose: () => void;
 }) {
+  const { t } = useCcI18n();
   const proxiedUrl = useProxiedMediaUrl(url);
   const { portalContainer } = useUiScaleViewport();
   const [actual, setActual] = useState(false);
@@ -172,7 +174,7 @@ function PreviewLightbox({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="图片预览"
+      aria-label={t("图片预览")}
       className="fixed inset-0 bg-black/85 backdrop-blur-sm"
       style={{ zIndex: 65 }}
       onClick={onClose}
@@ -182,7 +184,7 @@ function PreviewLightbox({
           <img
             key={replayKey}
             src={proxiedUrl}
-            alt={animated ? "动图预览" : "预览大图"}
+            alt={animated ? t("动图预览") : t("预览大图")}
             onClick={(event) => {
               event.stopPropagation();
               setActual((value) => !value);
@@ -205,8 +207,7 @@ function PreviewLightbox({
           className="fixed bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs text-white/80 transition hover:bg-white/20"
           style={{ bottom: "max(1.25rem, var(--ui-safe-area-bottom))" }}
         >
-          重播动图
-        </button>
+          {t("重播动图")}</button>
       )}
       <div
         className="fixed z-10 flex items-center gap-2"
@@ -223,18 +224,18 @@ function PreviewLightbox({
               openExternalSource(githubUrl);
             }}
             className="flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 text-xs text-white/80 transition hover:bg-white/20 hover:text-white"
-            aria-label="在 GitHub 查看源文件"
-            title="在 GitHub 查看源文件"
+            aria-label={t("在 GitHub 查看源文件")}
+            title={t("在 GitHub 查看源文件")}
           >
             <GithubLogoIcon size={16} weight="fill" />
-            <span className="hidden sm:inline">查看源文件</span>
+            <span className="hidden sm:inline">{t("查看源文件")}</span>
           </button>
         )}
         <button
           type="button"
           onClick={onClose}
           className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/70 transition hover:bg-white/20"
-          aria-label="关闭"
+          aria-label={t("关闭")}
         >
           <svg width="18" height="18" viewBox="0 0 256 256" fill="currentColor"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z" /></svg>
         </button>
@@ -310,6 +311,7 @@ export function ResourceImagesSection({
   /** PR 详情仍在加载时为 false：先展示资源信息，图片稍后再开始下载。 */
   enabled?: boolean;
 }) {
+  const { t } = useCcI18n();
   const { logicalHeight } = useUiScaleViewport();
   const {
     imageMetaMap,
@@ -448,8 +450,8 @@ export function ResourceImagesSection({
     <>
       <div className="rounded-lg border border-white/10 bg-black/20 p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs">
-          <span className="font-semibold text-white/55">图片资源</span>
-          <span className="text-white/35">点击 Icon / Cover 在 GitHub 查看源文件</span>
+          <span className="font-semibold text-white/55">{t("图片资源")}</span>
+          <span className="text-white/35">{t("点击 Icon / Cover 在 GitHub 查看源文件")}</span>
         </div>
         <div className="space-y-3">
           {(resource.iconUrl || resource.coverUrl) && (
@@ -458,14 +460,14 @@ export function ResourceImagesSection({
                 <div ref={iconRef} className={`rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm`}>
                   <div className="break-all text-xs text-white/55">Icon · {resource.iconUrl.split("/").pop() || "icon"}</div>
                   <div className="mt-1 text-xs text-white/55">
-                    像素：{formatImageDimensions(resource.iconUrl)} ·
+                    {t("像素：")}{formatImageDimensions(resource.iconUrl)} ·
                     <span className={isIconRatioValid(resource.iconUrl) ? "" : "font-semibold text-red-400"}>
-                      {" "}宽高比：{formatAspectRatio(resource.iconUrl)}
+                      {" "}{t("宽高比：")}{formatAspectRatio(resource.iconUrl)}
                     </span>
                   </div>
                   <button
                     type="button"
-                    title="在 GitHub 查看 Icon 源文件"
+                    title={t("在 GitHub 查看 Icon 源文件")}
                     onClick={() =>
                       openExternalSource(
                         rawGithubUrlToBlobUrl(resource.iconUrl) ?? resource.iconUrl,
@@ -473,7 +475,7 @@ export function ResourceImagesSection({
                     }
                     className="relative mx-auto mt-2 flex h-[200px] w-[200px] cursor-pointer items-center justify-center overflow-hidden rounded-full border border-white/10 bg-black/40 transition hover:border-white/30"
                   >
-                    <DimensionTrackedImage rawUrl={resource.iconUrl} alt="Icon 预览" className="h-full w-full rounded-full object-contain p-3" onLoad={handleIconLoad} enabled={enabled} />
+                    <DimensionTrackedImage rawUrl={resource.iconUrl} alt={t("Icon 预览")} className="h-full w-full rounded-full object-contain p-3" onLoad={handleIconLoad} enabled={enabled} />
                   </button>
                 </div>
               )}
@@ -481,14 +483,14 @@ export function ResourceImagesSection({
                 <div ref={coverRef} className={`rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm`}>
                   <div className="break-all text-xs text-white/55">Cover · {resource.coverUrl.split("/").pop() || "cover"}</div>
                   <div className="mt-1 text-xs text-white/55">
-                    像素：{formatImageDimensions(resource.coverUrl)} ·
+                    {t("像素：")}{formatImageDimensions(resource.coverUrl)} ·
                     <span className={isCoverRatioValid(resource.coverUrl) ? "" : "font-semibold text-red-400"}>
-                      {" "}宽高比：{formatAspectRatio(resource.coverUrl)}
+                      {" "}{t("宽高比：")}{formatAspectRatio(resource.coverUrl)}
                     </span>
                   </div>
                   <button
                     type="button"
-                    title="在 GitHub 查看 Cover 源文件"
+                    title={t("在 GitHub 查看 Cover 源文件")}
                     onClick={() =>
                       openExternalSource(
                         rawGithubUrlToBlobUrl(resource.coverUrl) ?? resource.coverUrl,
@@ -496,7 +498,7 @@ export function ResourceImagesSection({
                     }
                     className="relative mt-2 block w-full cursor-pointer overflow-hidden rounded-lg border border-white/10 bg-black/40 transition hover:border-white/30"
                   >
-                    <DimensionTrackedImage rawUrl={resource.coverUrl} alt="Cover 预览" className="max-h-[var(--ui-viewport-height-30pct)] w-full object-contain" onLoad={handleCoverLoad} enabled={enabled} />
+                    <DimensionTrackedImage rawUrl={resource.coverUrl} alt={t("Cover 预览")} className="max-h-[var(--ui-viewport-height-30pct)] w-full object-contain" onLoad={handleCoverLoad} enabled={enabled} />
                     <PaidCoverTag paidType={resource.entry.paid_type} />
                   </button>
                 </div>
@@ -507,21 +509,20 @@ export function ResourceImagesSection({
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <div className="text-xs text-white/55">
-                  预览图（{resource.previewUrls.length} 张
-                  {(() => {
+                  {t("预览图（")}{resource.previewUrls.length} {t("张")}{(() => {
                     const animatedCount = resource.previewUrls.filter(
                       (url) => contentMetaMap[url]?.animated,
                     ).length;
-                    return animatedCount > 0 ? `，${animatedCount} 张动图` : "";
+                    return animatedCount > 0 ? t("，{1} 张动图", [animatedCount]) : "";
                   })()}
                   ）
                 </div>
                 {resource.previewUrls.length > 1 && (
                   <div className="inline-flex items-center gap-1">
-                    <button type="button" aria-label="上一张预览图" onClick={() => scrollPreviewTo(Math.max(0, previewActiveIndex - 1))} disabled={previewActiveIndex === 0} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/10 text-white/60 hover:bg-white/10 disabled:opacity-30 transition">
+                    <button type="button" aria-label={t("上一张预览图")} onClick={() => scrollPreviewTo(Math.max(0, previewActiveIndex - 1))} disabled={previewActiveIndex === 0} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/10 text-white/60 hover:bg-white/10 disabled:opacity-30 transition">
                       <svg width="14" height="14" viewBox="0 0 256 256" fill="currentColor"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z" /></svg>
                     </button>
-                    <button type="button" aria-label="下一张预览图" onClick={() => scrollPreviewTo(Math.min(resource.previewUrls.length - 1, previewActiveIndex + 1))} disabled={previewActiveIndex === resource.previewUrls.length - 1} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/10 text-white/60 hover:bg-white/10 disabled:opacity-30 transition">
+                    <button type="button" aria-label={t("下一张预览图")} onClick={() => scrollPreviewTo(Math.min(resource.previewUrls.length - 1, previewActiveIndex + 1))} disabled={previewActiveIndex === resource.previewUrls.length - 1} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/10 text-white/60 hover:bg-white/10 disabled:opacity-30 transition">
                       <svg width="14" height="14" viewBox="0 0 256 256" fill="currentColor"><path d="M101.66,53.66a8,8,0,0,1,11.32-11.32l80,80a8,8,0,0,1,0,11.32l-80,80a8,8,0,0,1-11.32-11.32L164.69,128Z" /></svg>
                     </button>
                   </div>
@@ -543,12 +544,11 @@ export function ResourceImagesSection({
                           <DimensionTrackedImage rawUrl={url} alt={`Preview ${index + 1}`} className="block h-auto w-full" onLoad={handlePreviewLoad(url)} enabled={enabled} />
                           {contentMeta?.animated && (
                             <span className="absolute left-1.5 top-1.5 rounded border border-sky-300/30 bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
-                              动图
-                            </span>
+                              {t("动图")}</span>
                           )}
                         </button>
                         <div className="mt-2 flex min-w-0 items-center justify-center gap-1 text-xs text-white/45">
-                          <span className="min-w-0 break-all">{url.split("/").pop() || `预览 ${index + 1}`}</span>
+                          <span className="min-w-0 break-all">{url.split("/").pop() || t("预览 {1}", [index + 1])}</span>
                           <button
                             type="button"
                             onClick={() =>
@@ -557,8 +557,8 @@ export function ResourceImagesSection({
                               )
                             }
                             className="shrink-0 rounded p-0.5 text-white/35 transition hover:bg-white/10 hover:text-blue-300"
-                            aria-label="在 GitHub 查看源文件"
-                            title="在 GitHub 查看源文件"
+                            aria-label={t("在 GitHub 查看源文件")}
+                            title={t("在 GitHub 查看源文件")}
                           >
                             <GithubLogoIcon size={13} weight="fill" />
                           </button>
@@ -567,8 +567,8 @@ export function ResourceImagesSection({
                           <div className="mt-1 text-[10px] text-sky-300/80">
                             {formatLabel}
                             {contentMeta.partial
-                              ? " · 文件较大，帧率未完整解析"
-                              : ` · 峰值 ${contentMeta.peakFps != null ? `${contentMeta.peakFps.toFixed(1)}fps` : "未知"} · ${contentMeta.frames != null ? `${contentMeta.frames} 帧` : "帧数未知"}${contentMeta.durationMs != null ? ` · ${(contentMeta.durationMs / 1000).toFixed(2)}s` : ""}`}
+                              ? t(" · 文件较大，帧率未完整解析")
+                              : ` · 峰值 ${contentMeta.peakFps != null ? `${contentMeta.peakFps.toFixed(1)}fps` : t("未知")} · ${contentMeta.frames != null ? t("{1} 帧", [contentMeta.frames]) : t("帧数未知")}${contentMeta.durationMs != null ? ` · ${(contentMeta.durationMs / 1000).toFixed(2)}s` : ""}`}
                           </div>
                         )}
                       </div>
@@ -579,13 +579,13 @@ export function ResourceImagesSection({
               {resource.previewUrls.length > 1 && (
                 <div className="flex items-center justify-center gap-1.5">
                   {resource.previewUrls.map((_, index) => (
-                    <button type="button" key={index} aria-label={`查看第 ${index + 1} 张预览图`} onClick={() => scrollPreviewTo(index)} className={`h-1.5 rounded-full transition-all ${index === previewActiveIndex ? "w-5 bg-white/70" : "w-2 bg-white/20 hover:bg-white/35"}`} />
+                    <button type="button" key={index} aria-label={t("查看第 {1} 张预览图", [index + 1])} onClick={() => scrollPreviewTo(index)} className={`h-1.5 rounded-full transition-all ${index === previewActiveIndex ? "w-5 bg-white/70" : "w-2 bg-white/20 hover:bg-white/35"}`} />
                   ))}
                 </div>
               )}
             </div>
           ) : (
-            !resource.manifestError && <div className="text-xs text-white/45">未检测到预览图</div>
+            !resource.manifestError && <div className="text-xs text-white/45">{t("未检测到预览图")}</div>
           )}
         </div>
       </div>

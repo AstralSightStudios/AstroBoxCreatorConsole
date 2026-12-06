@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -47,6 +48,7 @@ export default function InboxMessageCard({
   onToggleMessage,
   onOpenResource,
 }: InboxMessageCardProps) {
+  const { t } = useCcI18n();
   const busy = !!pendingAction;
   const unread = !message.readAt;
   const meta = isCcNoticeMetadata(message.metadata) ? message.metadata : null;
@@ -195,7 +197,7 @@ export default function InboxMessageCard({
               onMarkRead(message);
             }}
           >
-            {pendingAction === "read" ? <Spinner size="1" /> : "标记已读"}
+            {pendingAction === "read" ? <Spinner size="1" /> : t("标记已读")}
           </button>
         )}
       </motion.div>
@@ -220,7 +222,7 @@ export default function InboxMessageCard({
                   onClick={() => onOpenResource(message)}
                 >
                   <PackageIcon size={16} />
-                  {betaFeedback ? "查看反馈" : "查看资源"}
+                  {betaFeedback ? t("查看反馈") : t("查看资源")}
                 </PanelButton>
               )}
               {meta?.prUrl && (
@@ -230,8 +232,7 @@ export default function InboxMessageCard({
                   onClick={() => void openUrl(meta.prUrl!)}
                 >
                   <GithubLogoIcon size={16} weight="duotone" />
-                  在 GitHub上查看
-                </PanelButton>
+                  {t("在 GitHub上查看")}</PanelButton>
               )}
               {unread && (
                 <PanelButton
@@ -241,8 +242,7 @@ export default function InboxMessageCard({
                   onClick={() => onMarkRead(message)}
                 >
                   <CheckCircleIcon size={16} />
-                  标记已读
-                </PanelButton>
+                  {t("标记已读")}</PanelButton>
               )}
               <PanelButton
                 fullWidth
@@ -252,8 +252,7 @@ export default function InboxMessageCard({
                 onClick={() => onDeleteMessage(message.id)}
               >
                 <TrashIcon size={16} />
-                删除
-              </PanelButton>
+                {t("删除")}</PanelButton>
             </div>
           </motion.div>
         )}

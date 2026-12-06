@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PlugsConnectedIcon, WarningIcon } from "@phosphor-icons/react";
 import { Button, SegmentedControl, Select, Switch, TextArea, TextField } from "~/components/ScaleAwareThemes";
@@ -64,6 +65,7 @@ const HELP: FieldHelpItem[] = [
  * 让某个插件接管资源的下载/安装按钮：插件名、不可用时的行为、以及交给插件的自定义数据。
  */
 export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionProps) {
+  const { t } = useCcI18n();
   const [helpOpen, setHelpOpen] = useState(false);
   const value = useMemo(() => readPluginInstall(extRaw), [extRaw]);
   const azkiResourceId = useMemo(() => readAzkiResourceId(extRaw), [extRaw]);
@@ -169,18 +171,18 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
 
   return (
     <SectionCard
-      title="插件接管安装"
-      description="让一个插件接管本资源的下载/安装按钮：由插件完成核销、传输或入队安装。"
-      headerExtra={<FieldHelpButton onClick={() => setHelpOpen(true)} title="插件接管安装说明" />}
+      title={t("插件接管安装")}
+      description={t("让一个插件接管本资源的下载/安装按钮：由插件完成核销、传输或入队安装。")}
+      headerExtra={<FieldHelpButton onClick={() => setHelpOpen(true)} title={t("插件接管安装说明")} />}
     >
       <div data-publish-field="pluginInstall" className="flex flex-col gap-3">
         <div className="flex flex-col gap-2">
-          <label htmlFor="azki-resource-id" className="text-sm font-medium text-white">Azki 资源 ID 快速填写</label>
+          <label htmlFor="azki-resource-id" className="text-sm font-medium text-white">{t("Azki 资源 ID 快速填写")}</label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <TextField.Root
               id="azki-resource-id"
               value={azkiRidDraft}
-              placeholder="例如 114514"
+              placeholder={t("例如 114514")}
               radius="large"
               spellCheck={false}
               autoComplete="off"
@@ -194,17 +196,15 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
               }}
             />
             <Button radius="large" variant="soft" disabled={!azkiRidDraft.trim()} onClick={applyAzki}>
-              应用 Azki 配置
-            </Button>
+              {t("应用 Azki 配置")}</Button>
           </div>
           <p className="text-xs leading-relaxed text-white/50">
-            自动使用 Azki Server 安装此资源，插件不可用时停止安装。下方填写支持设备与版本后，可不上传正式包体。
-          </p>
+            {t("自动使用 Azki Server 安装此资源，插件不可用时停止安装。下方填写支持设备与版本后，可不上传正式包体。")}</p>
         </div>
         <div className="rounded-lg border border-white/10 bg-black/20 px-3 py-3">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1">
-              <p className="text-sm font-medium text-white">由插件接管下载/安装</p>
+              <p className="text-sm font-medium text-white">{t("由插件接管下载/安装")}</p>
             </div>
             <Switch checked={enabled} onCheckedChange={toggle} />
           </div>
@@ -212,11 +212,11 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
           {value ? (
             <div className="mt-3 flex flex-col gap-3 border-t border-white/10 pt-3">
               <div className="flex flex-col gap-1.5">
-                <p className="text-xs text-white/60">插件名</p>
+                <p className="text-xs text-white/60">{t("插件名")}</p>
                 <TextField.Root
                   value={value.plugin}
                   radius="large"
-                  placeholder="插件市场里的插件名称"
+                  placeholder={t("插件市场里的插件名称")}
                   maxLength={PLUGIN_INSTALL_NAME_MAX_CHARS}
                   spellCheck={false}
                   autoComplete="off"
@@ -228,7 +228,7 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
                     value={pluginOptions.some((entry) => entry.name === value.plugin) ? value.plugin : undefined}
                     onValueChange={(plugin) => patch({ plugin })}
                   >
-                    <Select.Trigger placeholder="从插件市场选择" radius="large" />
+                    <Select.Trigger placeholder={t("从插件市场选择")} radius="large" />
                     <Select.Content position="popper">
                       {pluginOptions.map((entry) => (
                         <Select.Item
@@ -238,22 +238,22 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
                         >
                           {entry.name}
                           {entry.apiLevel < PLUGIN_INSTALL_MIN_API_LEVEL
-                            ? `（Level ${entry.apiLevel}，不支持）`
+                            ? t("（Level {1}，不支持）", [entry.apiLevel])
                             : ""}
                         </Select.Item>
                       ))}
                     </Select.Content>
                   </Select.Root>
                 ) : pluginsLoading ? (
-                  <p className="text-xs text-white/50">正在加载插件市场…</p>
+                  <p className="text-xs text-white/50">{t("正在加载插件市场…")}</p>
                 ) : pluginsError ? (
-                  <p className="text-xs text-amber-300">无法加载插件市场：{pluginsError}</p>
+                  <p className="text-xs text-amber-300">{t("无法加载插件市场：")}{pluginsError}</p>
                 ) : null}
                 {marketIssue ? <p className="text-xs text-amber-300">{marketIssue}</p> : null}
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <p className="text-xs text-white/60">插件不可用时</p>
+                <p className="text-xs text-white/60">{t("插件不可用时")}</p>
                 <SegmentedControl.Root
                   value={value.fallback}
                   onValueChange={(fallback) => patch({ fallback: fallback as PluginInstallFallback })}
@@ -264,23 +264,21 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
                 </SegmentedControl.Root>
                 <p className="text-xs leading-relaxed text-white/50">
                   {value.fallback === "block"
-                    ? "正式包体可不上传，由插件完整负责安装；支持设备与版本仍需填写。"
-                    : "需为每台支持设备提供正式包体，供插件不可用时常规下载。"}
+                    ? t("正式包体可不上传，由插件完整负责安装；支持设备与版本仍需填写。")
+                    : t("需为每台支持设备提供正式包体，供插件不可用时常规下载。")}
                 </p>
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <p className="text-xs text-white/60">
-                  交给插件的数据（JSON，选填）
-                  <span className={`ml-2 ${dataBytes > PLUGIN_INSTALL_DATA_MAX_BYTES ? "text-red-400" : "text-white/40"}`}>
-                    {dataBytes}/{PLUGIN_INSTALL_DATA_MAX_BYTES} 字节
-                  </span>
+                  {t("交给插件的数据（JSON，选填）")}<span className={`ml-2 ${dataBytes > PLUGIN_INSTALL_DATA_MAX_BYTES ? "text-red-400" : "text-white/40"}`}>
+                    {dataBytes}/{PLUGIN_INSTALL_DATA_MAX_BYTES} {t("字节")}</span>
                 </p>
                 <TextArea
                   rows={5}
                   radius="large"
                   spellCheck={false}
-                  placeholder='例如 {"sku": "abc"}'
+                  placeholder={t("例如 {\"sku\": \"abc\"}")}
                   className="font-mono"
                   color={dataState.ok ? undefined : "red"}
                   value={dataDraft}
@@ -291,7 +289,7 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
                   }}
                 />
                 {!dataState.ok ? (
-                  <p className="px-1 text-xs text-red-400">不是合法的 JSON：{dataState.error}</p>
+                  <p className="px-1 text-xs text-red-400">{t("不是合法的 JSON：")}{dataState.error}</p>
                 ) : null}
               </div>
             </div>
@@ -305,7 +303,7 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
         ))}
       </div>
 
-      <FieldHelpDialog open={helpOpen} onOpenChange={setHelpOpen} title="插件接管安装说明" items={HELP} />
+      <FieldHelpDialog open={helpOpen} onOpenChange={setHelpOpen} title={t("插件接管安装说明")} items={HELP} />
     </SectionCard>
   );
 }

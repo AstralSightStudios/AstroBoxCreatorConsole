@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import DataCard from "~/components/cards/datacard";
 import AnimatedNumber from "~/components/animated-number";
 import { useEffect, useMemo, useState } from "react";
@@ -15,6 +16,7 @@ function isPaidType(paidType: string) {
 }
 
 export default function PublishedStats() {
+  const { t } = useCcI18n();
     const [total, setTotal] = useState(0);
     const [paid, setPaid] = useState(0);
     const [watchface, setWatchface] = useState(0);
@@ -55,7 +57,7 @@ export default function PublishedStats() {
                 setError(
                     fetchError instanceof Error
                         ? fetchError.message
-                        : "加载已发布资源统计失败",
+                        : t("加载已发布资源统计失败"),
                 );
             } finally {
                 if (active) {
@@ -73,30 +75,30 @@ export default function PublishedStats() {
     const stats = useMemo<PublishedStat[]>(() => {
         if (loading) {
             return [
-                { label: "已发布资源数", value: null },
-                { label: "已发布付费资源数", value: null },
-                { label: "已发布表盘数", value: null },
-                { label: "已发布快应用数", value: null },
-                { label: "已发布模块数", value: null },
+                { label: t("已发布资源数"), value: null },
+                { label: t("已发布付费资源数"), value: null },
+                { label: t("已发布表盘数"), value: null },
+                { label: t("已发布快应用数"), value: null },
+                { label: t("已发布模块数"), value: null },
             ];
         }
 
         if (error) {
             return [
-                { label: "已发布资源数", value: null },
-                { label: "已发布付费资源数", value: null },
-                { label: "已发布表盘数", value: null },
-                { label: "已发布快应用数", value: null },
-                { label: "已发布模块数", value: null },
+                { label: t("已发布资源数"), value: null },
+                { label: t("已发布付费资源数"), value: null },
+                { label: t("已发布表盘数"), value: null },
+                { label: t("已发布快应用数"), value: null },
+                { label: t("已发布模块数"), value: null },
             ];
         }
 
         return [
-            { label: "已发布资源数", value: total },
-            { label: "已发布付费资源数", value: paid },
-            { label: "已发布表盘数", value: watchface },
-            { label: "已发布快应用数", value: quickApp },
-            { label: "已发布模块数", value: canopus },
+            { label: t("已发布资源数"), value: total },
+            { label: t("已发布付费资源数"), value: paid },
+            { label: t("已发布表盘数"), value: watchface },
+            { label: t("已发布快应用数"), value: quickApp },
+            { label: t("已发布模块数"), value: canopus },
         ];
     }, [canopus, error, loading, paid, quickApp, total, watchface]);
 
@@ -128,8 +130,7 @@ export default function PublishedStats() {
             </div>
             {error && (
                 <p className="px-1.5 text-size-small text-white/45">
-                    已发布资源统计暂不可用，已显示占位信息。
-                </p>
+                    {t("已发布资源统计暂不可用，已显示占位信息。")}</p>
             )}
         </>
     );

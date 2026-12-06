@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { DotsNineIcon } from "@phosphor-icons/react";
 import { useNavVisibility } from "../../layout/nav-visibility-context";
 import { CreatorConsoleLogoIcon } from "../svgs";
@@ -14,6 +15,7 @@ export default function FunctionButton({
   title,
   ...props
 }: FunctionButtonProps) {
+  const { t } = useCcI18n();
   const { isDesktop } = useNavVisibility();
 
   const mergedClassName = [
@@ -41,8 +43,8 @@ export default function FunctionButton({
       type="button"
       {...props}
       className={mergedClassName}
-      aria-label={ariaLabel ?? "切换功能导航"}
-      title={title ?? "切换功能导航"}
+      aria-label={ariaLabel ?? t("切换功能导航")}
+      title={title ?? t("切换功能导航")}
     >
       {children ?? (
         <DotsNineIcon className="fill-icon-primary" size={20} weight="bold" />

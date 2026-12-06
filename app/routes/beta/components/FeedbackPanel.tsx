@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import {
     ArrowClockwiseIcon,
     CaretLeftIcon,
@@ -45,6 +46,7 @@ export default function FeedbackPanel({
     initialThreadId?: string | null;
     onUnreadChanged?: () => void;
 }) {
+  const { t } = useCcI18n();
     const [filter, setFilter] = useState<Filter>("open");
     const [threads, setThreads] = useState<BetaThread[]>([]);
     const [total, setTotal] = useState(0);
@@ -66,7 +68,7 @@ export default function FeedbackPanel({
                 setTotal(data.total);
                 setPage(nextPage);
             } catch (err) {
-                setError(describeBetaError(err, "加载反馈失败"));
+                setError(describeBetaError(err, t("加载反馈失败")));
             } finally {
                 setLoading(false);
             }
@@ -105,25 +107,24 @@ export default function FeedbackPanel({
                         size="1"
                         className="flex-1"
                     >
-                        <SegmentedControl.Item value="open">待处理</SegmentedControl.Item>
-                        <SegmentedControl.Item value="resolved">已解决</SegmentedControl.Item>
-                        <SegmentedControl.Item value="all">全部</SegmentedControl.Item>
+                        <SegmentedControl.Item value="open">{t("待处理")}</SegmentedControl.Item>
+                        <SegmentedControl.Item value="resolved">{t("已解决")}</SegmentedControl.Item>
+                        <SegmentedControl.Item value="all">{t("全部")}</SegmentedControl.Item>
                     </SegmentedControl.Root>
-                    <Button size="1" variant="ghost" color="gray" onClick={() => void load(1)} aria-label="刷新">
+                    <Button size="1" variant="ghost" color="gray" onClick={() => void load(1)} aria-label={t("刷新")}>
                         <ArrowClockwiseIcon size={15} />
                     </Button>
                 </div>
                 {loading ? (
                     <div className="flex items-center gap-2 py-6 text-sm text-white/60">
                         <Spinner size="2" />
-                        正在加载反馈...
-                    </div>
+                        {t("正在加载反馈...")}</div>
                 ) : error ? (
                     <p className="py-4 text-sm text-red-300">{error}</p>
                 ) : threads.length === 0 ? (
                     <div className="flex flex-col items-center gap-2 rounded-[14px] bg-nav-item py-10 text-sm text-white/50">
                         <ChatsCircleIcon size={28} />
-                        {filter === "open" ? "没有待处理的反馈" : "还没有反馈"}
+                        {filter === "open" ? t("没有待处理的反馈") : t("还没有反馈")}
                     </div>
                 ) : (
                     <div className="flex flex-col gap-1.5">
@@ -146,7 +147,7 @@ export default function FeedbackPanel({
                                     )}
                                 </div>
                                 <p className="line-clamp-2 text-xs text-white/55">
-                                    {thread.lastSenderRole === "author" ? "你：" : ""}
+                                    {thread.lastSenderRole === "author" ? t("你：") : ""}
                                     {thread.lastMessagePreview}
                                 </p>
                                 <div className="flex items-center gap-1.5 text-[11px] text-white/40">
@@ -158,8 +159,7 @@ export default function FeedbackPanel({
                         ))}
                         {threads.length < total && (
                             <Button variant="soft" color="gray" onClick={() => void load(page + 1)}>
-                                加载更多
-                            </Button>
+                                {t("加载更多")}</Button>
                         )}
                     </div>
                 )}
@@ -178,8 +178,7 @@ export default function FeedbackPanel({
                 ) : (
                     <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 rounded-[14px] bg-nav-item text-sm text-white/45">
                         <ChatsCircleIcon size={30} />
-                        选择一条反馈查看对话
-                    </div>
+                        {t("选择一条反馈查看对话")}</div>
                 )}
             </div>
         </div>
@@ -199,6 +198,7 @@ function ThreadView({
     onRead: (threadId: string) => void;
     onThreadChanged: (thread: BetaThread) => void;
 }) {
+  const { t } = useCcI18n();
     const [detail, setDetail] = useState<BetaThreadDetail | null>(null);
     const [error, setError] = useState("");
     const [lightbox, setLightbox] = useState<BetaUploadedFile | null>(null);
@@ -212,7 +212,7 @@ function ThreadView({
             setDetail(data);
             onRead(threadId);
         } catch (err) {
-            setError(describeBetaError(err, "加载对话失败"));
+            setError(describeBetaError(err, t("加载对话失败")));
         }
     }, [threadId, onRead]);
 
@@ -246,7 +246,7 @@ function ThreadView({
             ...detail.thread,
             messageCount: detail.thread.messageCount + 1,
             lastMessageAt: message.createdAt,
-            lastMessagePreview: message.body || "[图片]",
+            lastMessagePreview: message.body || t("[图片]"),
             lastSenderRole: "author",
         };
         setDetail({ ...detail, thread, messages: [...detail.messages, message] });
@@ -259,11 +259,9 @@ function ThreadView({
                 {error}
                 <div className="flex gap-2">
                     <Button size="1" variant="soft" color="gray" onClick={onBack}>
-                        返回
-                    </Button>
+                        {t("返回")}</Button>
                     <Button size="1" variant="soft" onClick={() => void load()}>
-                        重试
-                    </Button>
+                        {t("重试")}</Button>
                 </div>
             </div>
         );
@@ -273,8 +271,7 @@ function ThreadView({
         return (
             <div className="flex items-center gap-2 rounded-[14px] bg-nav-item p-4 text-sm text-white/60">
                 <Spinner size="2" />
-                正在加载对话...
-            </div>
+                {t("正在加载对话...")}</div>
         );
     }
 
@@ -291,25 +288,25 @@ function ThreadView({
                     <div className="flex items-center gap-2">
                         <h3 className="min-w-0 truncate text-base font-medium text-white">{thread.title}</h3>
                         <Badge color={thread.status === "open" ? "amber" : "green"} variant="soft" size="1">
-                            {thread.status === "open" ? "待处理" : "已解决"}
+                            {thread.status === "open" ? t("待处理") : t("已解决")}
                         </Badge>
                     </div>
                     <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-white/45">
                         <span>{displayNameOf(thread.tester)}</span>
-                        {thread.buildVersion && <span>测试版本 {thread.buildVersion}</span>}
+                        {thread.buildVersion && <span>{t("测试版本")} {thread.buildVersion}</span>}
                         <span>{formatDateTime(thread.createdAt)}</span>
                     </p>
                     {device && (device.name || device.model) && (
                         <p className="mt-1 flex items-center gap-1 text-[11px] text-white/45">
                             <DeviceMobileIcon size={12} />
-                            {[device.name, device.model, device.firmware && `固件 ${device.firmware}`, device.platform, device.appVersion && `AstroBox ${device.appVersion}`]
+                            {[device.name, device.model, device.firmware && t("固件 {1}", [device.firmware]), device.platform, device.appVersion && `AstroBox ${device.appVersion}`]
                                 .filter(Boolean)
                                 .join(" · ")}
                         </p>
                     )}
                 </div>
                 <Button size="1" variant="soft" color="gray" loading={updatingStatus} onClick={() => void toggleStatus()}>
-                    {thread.status === "open" ? "标记已解决" : "重新打开"}
+                    {thread.status === "open" ? t("标记已解决") : t("重新打开")}
                 </Button>
             </div>
 
@@ -324,7 +321,7 @@ function ThreadView({
 
             <Dialog.Root open={Boolean(lightbox)} onOpenChange={(open) => !open && setLightbox(null)}>
                 <Dialog.Content maxWidth="min(92vw, 1100px)" className="relative p-2!">
-                    <Dialog.Title className="sr-only">图片预览</Dialog.Title>
+                    <Dialog.Title className="sr-only">{t("图片预览")}</Dialog.Title>
                     {lightbox && (
                         <img
                             src={resolveBetaUrl(lightbox.url)}
@@ -335,7 +332,7 @@ function ThreadView({
                     <Dialog.Close>
                         <button
                             type="button"
-                            aria-label="关闭图片预览"
+                            aria-label={t("关闭图片预览")}
                             className="absolute right-3 top-3 grid size-9 place-items-center rounded-full border border-white/15 bg-black/55 text-white/80 backdrop-blur-sm transition hover:bg-black/75 hover:text-white"
                         >
                             <XIcon size={17} weight="bold" />
@@ -354,13 +351,14 @@ function MessageBubble({
     message: BetaMessage;
     onOpenImage: (file: BetaUploadedFile) => void;
 }) {
+  const { t } = useCcI18n();
     const mine = message.role === "author";
     return (
         <div className={`flex gap-2 ${mine ? "flex-row-reverse" : ""}`}>
             <Avatar profile={message.sender} size={28} />
             <div className={`flex min-w-0 max-w-[80%] flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
                 <div className="flex items-center gap-1.5 text-[11px] text-white/45">
-                    <span>{mine ? "你" : displayNameOf(message.sender)}</span>
+                    <span>{mine ? t("你") : displayNameOf(message.sender)}</span>
                     <span>{formatRelative(message.createdAt)}</span>
                 </div>
                 {message.body && (
@@ -405,6 +403,7 @@ function Composer({
     threadId: string;
     onSent: (message: BetaMessage) => void;
 }) {
+  const { t } = useCcI18n();
     const [body, setBody] = useState("");
     const [images, setImages] = useState<PendingImage[]>([]);
     const [sending, setSending] = useState(false);
@@ -419,11 +418,11 @@ function Composer({
     );
 
     const addImages = async () => {
-        const files = await pickFiles({ accept: "png,jpg,jpeg,webp,gif", multiple: true, title: "选择图片" });
+        const files = await pickFiles({ accept: "png,jpg,jpeg,webp,gif", multiple: true, title: t("选择图片") });
         const room = MAX_ATTACHMENTS - images.length;
         const accepted = files.filter((file) => file.size <= MAX_IMAGE_BYTES).slice(0, room);
         if (files.length > accepted.length) {
-            toast.warning(`每条最多 ${MAX_ATTACHMENTS} 张，单张不超过 10 MB`);
+            toast.warning(t("每条最多 {1} 张，单张不超过 10 MB", [MAX_ATTACHMENTS]));
         }
         setImages((current) => [
             ...current,
@@ -497,7 +496,7 @@ function Composer({
                                     type="button"
                                     onClick={() => removeImage(image.key)}
                                     className="absolute right-0.5 top-0.5 flex size-5 items-center justify-center rounded-full bg-black/70 text-white"
-                                    aria-label="移除图片"
+                                    aria-label={t("移除图片")}
                                 >
                                     <XIcon size={11} weight="bold" />
                                 </button>
@@ -511,7 +510,7 @@ function Composer({
                 rows={3}
                 maxLength={4000}
                 disabled={sending}
-                placeholder="回复（Ctrl/⌘ + Enter 发送）"
+                placeholder={t("回复（Ctrl/⌘ + Enter 发送）")}
                 onChange={(event) => setBody(event.target.value)}
                 onKeyDown={(event) => {
                     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -528,12 +527,10 @@ function Composer({
                     onClick={() => void addImages()}
                 >
                     <ImageIcon size={16} />
-                    图片
-                </Button>
+                    {t("图片")}</Button>
                 <Button loading={sending} disabled={!canSend} onClick={() => void send()}>
                     <PaperPlaneRightIcon size={15} />
-                    发送
-                </Button>
+                    {t("发送")}</Button>
             </div>
         </div>
     );

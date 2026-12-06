@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useMemo } from "react";
 import { PUBLISH_CONFIG } from "~/config/publish";
 import { normalizeCatalogEntryForCsv, type CatalogEntry } from "~/logic/publish/catalog";
@@ -73,9 +74,9 @@ function buildCatalogRowDiff(resource: PrResourcePreview): CatalogRowDiff | null
 /** 付费类型：空串与 free 等价（目录里视为免费）。 */
 function formatPaidType(value: string): string {
   const normalized = value.trim().toLowerCase();
-  if (!normalized || normalized === "free") return "免费";
-  if (normalized === "paid") return "付费";
-  if (normalized === "force_paid") return "强制付费";
+  if (!normalized || normalized === "free") return ccT("免费");
+  if (normalized === "paid") return ccT("付费");
+  if (normalized === "force_paid") return ccT("强制付费");
   return value;
 }
 
@@ -139,6 +140,7 @@ function CatalogFieldValue({
  * 列宽按内容展开、超出容器时横向滚动。
  */
 function CatalogChangeTable({ diff }: { diff: CatalogRowDiff }) {
+  const { t } = useCcI18n();
   const showBase = diff.mode === "edit" || diff.mode === "delete";
   const showNext = diff.mode !== "delete";
 
@@ -154,8 +156,8 @@ function CatalogChangeTable({ diff }: { diff: CatalogRowDiff }) {
     <tr>
       <th
         scope="row"
-        title={tone === "old" ? "当前目录" : "本次提交"}
-        aria-label={tone === "old" ? "当前目录" : "本次提交"}
+        title={tone === "old" ? t("当前目录") : t("本次提交")}
+        aria-label={tone === "old" ? t("当前目录") : t("本次提交")}
         className={`w-6 select-none border-b border-r border-white/5 py-1.5 text-center font-mono-sarasa text-sm font-semibold ${
           tone === "old" ? "text-red-300" : "text-emerald-300"
         }`}
@@ -231,6 +233,7 @@ export function CatalogRowChanges({
   resources: PrResourcePreview[];
   onFileComment?: (path: string) => void;
 }) {
+  const { t } = useCcI18n();
   const items = useMemo(
     () =>
       resources
@@ -247,10 +250,9 @@ export function CatalogRowChanges({
   return (
     <div className="flex flex-col gap-2">
       <div>
-        <h3 className="text-sm font-semibold text-white">index_v2.csv 目录行改动预览</h3>
+        <h3 className="text-sm font-semibold text-white">{t("index_v2.csv 目录行改动预览")}</h3>
         <p className="mt-0.5 text-xs text-white/45">
-          对比目标仓库当前最新目录行与本次 tmp 提交的资源行，高亮发生变化的字段。
-        </p>
+          {t("对比目标仓库当前最新目录行与本次 tmp 提交的资源行，高亮发生变化的字段。")}</p>
       </div>
       {items.map(({ resource, diff }) => (
         <div
@@ -271,10 +273,10 @@ export function CatalogRowChanges({
               }`}
             >
               {diff.mode === "create"
-                ? "新增行"
+                ? t("新增行")
                 : diff.mode === "delete"
-                  ? "删除行"
-                  : "更新行"}
+                  ? t("删除行")
+                  : t("更新行")}
             </span>
             {(resource.entry.name || resource.entry.id) && (
               <span className="ml-auto min-w-0 truncate text-xs text-white/45">
@@ -300,8 +302,7 @@ export function CatalogRowChanges({
           <div className="border-t border-white/10 p-3">
             {diff.missingBase ? (
               <p className="text-xs text-amber-300">
-                未能在当前 index_v2.csv 中定位将被替换的原行（original_id 匹配失败），请人工核对后再合入。
-              </p>
+                {t("未能在当前 index_v2.csv 中定位将被替换的原行（original_id 匹配失败），请人工核对后再合入。")}</p>
             ) : (
               <CatalogChangeTable diff={diff} />
             )}

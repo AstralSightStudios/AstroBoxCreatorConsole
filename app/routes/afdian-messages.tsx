@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -193,7 +194,7 @@ function formatDateTime(value?: string | null) {
 
 function formatAmount(value?: string | null) {
   if (!value) return "--";
-  if (value === "**") return "未公开";
+  if (value === "**") return ccT("未公开");
   const amount = Number(value.replaceAll(",", ""));
   if (!Number.isFinite(amount)) return value;
   return `¥${new Intl.NumberFormat("zh-CN", {
@@ -211,7 +212,7 @@ function formatBirthday(value?: string | null) {
 
 function formatHiddenValue(value?: string | null) {
   if (!value) return null;
-  return value === "**" ? "未公开" : value;
+  return value === "**" ? ccT("未公开") : value;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -264,7 +265,7 @@ function parseAfdianOrder(content: unknown) {
       textValue(record.title) ||
       textValue(record.product_name) ||
       planName ||
-      (isProduct ? "商品订单" : "发电订单"),
+      (isProduct ? ccT("商品订单") : ccT("发电订单")),
     remark: textValue(record.remark),
     skuDetails,
   };
@@ -281,7 +282,7 @@ function parseAfdianGroup(content: unknown) {
 
   return {
     cover,
-    title: title || "爱发电电圈",
+    title: title || ccT("爱发电电圈"),
   };
 }
 
@@ -301,7 +302,7 @@ function parseAfdianComplaint(content: unknown) {
   const amount = lines.pop() || null;
   const submittedAt = lines.pop() || null;
   const complaintNo = lines.shift() || null;
-  const reason = lines.join("\n") || "用户申请退款";
+  const reason = lines.join("\n") || ccT("用户申请退款");
   const userId = profileUrl?.split("/").filter(Boolean).at(-1) || null;
 
   return {
@@ -339,28 +340,28 @@ function formatRemainingDuration(duration: number) {
   const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
   const minutes = totalMinutes % 60;
 
-  if (days > 0) return `${days} 天 ${hours} 小时`;
-  if (hours > 0) return `${hours} 小时 ${minutes} 分钟`;
-  return `${minutes} 分钟`;
+  if (days > 0) return ccT("{1} 天 {2} 小时", [days, hours]);
+  if (hours > 0) return ccT("{1} 小时 {2} 分钟", [hours, minutes]);
+  return ccT("{1} 分钟", [minutes]);
 }
 
 function getComplaintStatus(submittedAt: string | null, now: number) {
   const submittedTimestamp = parseAfdianDateTime(submittedAt);
   if (submittedTimestamp === null) {
-    return "订单已暂时冻结，请在 24 小时内回复并联系用户撤诉。";
+    return ccT("订单已暂时冻结，请在 24 小时内回复并联系用户撤诉。");
   }
 
   const defaultWithdrawAt = submittedTimestamp + COMPLAINT_RESPONSE_WINDOW_MS;
   if (now < defaultWithdrawAt) {
-    return `订单已暂时冻结，请在 ${formatRemainingDuration(defaultWithdrawAt - now)} 内回复并联系用户撤诉。`;
+    return ccT("订单已暂时冻结，请在 {1} 内回复并联系用户撤诉。", [formatRemainingDuration(defaultWithdrawAt - now)]);
   }
 
   const unfreezeAt = defaultWithdrawAt + COMPLAINT_UNFREEZE_DELAY_MS;
   if (now < unfreezeAt) {
-    return `用户超过 24 小时未继续投诉，已默认撤诉。订单预计在 ${formatRemainingDuration(unfreezeAt - now)} 后自动解冻。`;
+    return ccT("用户超过 24 小时未继续投诉，已默认撤诉。订单预计在 {1} 后自动解冻。", [formatRemainingDuration(unfreezeAt - now)]);
   }
 
-  return "用户超过 24 小时未继续投诉，已默认撤诉。订单已到达自动解冻时间。";
+  return ccT("用户超过 24 小时未继续投诉，已默认撤诉。订单已到达自动解冻时间。");
 }
 
 function normalizeOrderText(value: string) {
@@ -413,10 +414,10 @@ function getMessageField(content: string, label: string) {
 function parseAfdianShippingMessage(content: string) {
   if (!content.includes("你购买的商品已发货")) return null;
 
-  const productName = getMessageField(content, "商品名称");
-  const orderNo = getMessageField(content, "爱发电订单号");
-  const trackingNo = getMessageField(content, "快递运单号");
-  const carrier = getMessageField(content, "快递公司");
+  const productName = getMessageField(content, ccT("商品名称"));
+  const orderNo = getMessageField(content, ccT("爱发电订单号"));
+  const trackingNo = getMessageField(content, ccT("快递运单号"));
+  const carrier = getMessageField(content, ccT("快递公司"));
   const detailsUrl = getMessageUrls(content).find((value) => {
     const url = getAfdianUrl(value);
     return url?.pathname.startsWith("/dashboard/order");
@@ -511,21 +512,22 @@ function AfdianShippingCard({
 }: {
   shipping: NonNullable<ReturnType<typeof parseAfdianShippingMessage>>;
 }) {
+  const { t } = useCcI18n();
   const details = [
-    ["爱发电订单号", shipping.orderNo],
-    ["快递运单号", shipping.trackingNo],
-    ["快递公司", shipping.carrier],
+    [t("爱发电订单号"), shipping.orderNo],
+    [t("快递运单号"), shipping.trackingNo],
+    [t("快递公司"), shipping.carrier],
   ].filter((item): item is [string, string] => Boolean(item[1]));
 
   return (
     <div className="w-full min-w-0 overflow-hidden rounded-[18px] text-white/90">
       <div className="flex items-center gap-2 bg-violet-500 px-4 py-3 text-white">
         <PackageIcon size={20} weight="fill" />
-        <p className="text-base font-medium">你购买的商品已发货</p>
+        <p className="text-base font-medium">{t("你购买的商品已发货")}</p>
       </div>
       <div className="min-w-0 bg-[#2C2C2E] px-4 py-3.5">
         <p className="break-words text-base font-medium leading-6 text-white">
-          {shipping.productName || "商品发货信息"}
+          {shipping.productName || t("商品发货信息")}
         </p>
         {details.length > 0 && (
           <dl className="mt-3 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-t border-white/10 pt-3 text-sm leading-5">
@@ -549,8 +551,7 @@ function AfdianShippingCard({
             className="mt-3 flex w-full items-center justify-center gap-1.5 border-t border-white/10 pt-3 text-sm font-medium text-violet-300 transition-colors hover:text-violet-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
             onClick={() => openExternalLink(shipping.detailsUrl!)}
           >
-            查看订单详情
-            <ArrowSquareOutIcon size={16} />
+            {t("查看订单详情")}<ArrowSquareOutIcon size={16} />
           </button>
         )}
       </div>
@@ -584,8 +585,9 @@ function AfdianOrderCard({
   content: unknown;
   usedRedemptionCode: boolean;
 }) {
+  const { t } = useCcI18n();
   const order = parseAfdianOrder(content);
-  if (!order) return <p>此订单消息没有可显示的内容</p>;
+  if (!order) return <p>{t("此订单消息没有可显示的内容")}</p>;
 
   const {
     amount,
@@ -612,22 +614,21 @@ function AfdianOrderCard({
             </span>
           ) : (
             <span className="text-sm font-medium">
-              {isProduct ? "商品订单" : "发电订单"}
+              {isProduct ? t("商品订单") : t("发电订单")}
             </span>
           )}
           {redeemed && (
             <span className="shrink-0 text-sm font-medium text-white/90">
-              使用兑换码
-            </span>
+              {t("使用兑换码")}</span>
           )}
         </div>
         {month && month > 0 && !isProduct && (
-          <p className="mt-1 text-xs text-white/75">{month} 个月</p>
+          <p className="mt-1 text-xs text-white/75">{month} {t("个月")}</p>
         )}
       </div>
       <div className="min-w-0 bg-[#2C2C2E] px-4 py-3.5">
         <p className="break-words text-base font-medium leading-6 text-white">
-          {isProduct ? "购买了" : "发电了"} {orderTitle}
+          {isProduct ? t("购买了") : t("发电了")} {orderTitle}
         </p>
         {skuDetails.length > 0 && (
           <div className="mt-3 flex min-w-0 flex-col gap-1 border-t border-white/10 pt-3 text-sm leading-5 text-white/80">
@@ -641,7 +642,7 @@ function AfdianOrderCard({
         )}
         {remark && (
           <div className="mt-3 border-t border-white/10 pt-3">
-            <p className="mb-1 text-xs text-white/45">用户填写</p>
+            <p className="mb-1 text-xs text-white/45">{t("用户填写")}</p>
             <p className="whitespace-pre-wrap break-words text-sm leading-5 text-white/80">
               {remark}
             </p>
@@ -649,7 +650,7 @@ function AfdianOrderCard({
         )}
         {orderNo && (
           <p className="mt-3 break-all border-t border-white/10 pt-3 font-mono-sarasa text-xs leading-5 text-white/45">
-            订单号 {orderNo}
+            {t("订单号")} {orderNo}
           </p>
         )}
       </div>
@@ -658,13 +659,14 @@ function AfdianOrderCard({
 }
 
 function AfdianComplaintCard({ content }: { content: unknown }) {
+  const { t } = useCcI18n();
   const complaint = parseAfdianComplaint(content);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  if (!complaint) return <p>此投诉消息没有可显示的内容</p>;
+  if (!complaint) return <p>{t("此投诉消息没有可显示的内容")}</p>;
 
   const status = getComplaintStatus(complaint.submittedAt, now);
 
@@ -674,8 +676,7 @@ function AfdianComplaintCard({ content }: { content: unknown }) {
         <Flex align="center" gap="2">
           <WarningCircleIcon size={20} weight="fill" />
           <Text size="3" weight="bold" highContrast>
-            微信支付投诉
-          </Text>
+            {t("微信支付投诉")}</Text>
         </Flex>
         <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-5">
           {complaint.reason}
@@ -693,13 +694,13 @@ function AfdianComplaintCard({ content }: { content: unknown }) {
         <DataList.Root size="1">
           {complaint.submittedAt && (
             <DataList.Item align="start">
-              <DataList.Label minWidth="88px">投诉时间</DataList.Label>
+              <DataList.Label minWidth="88px">{t("投诉时间")}</DataList.Label>
               <DataList.Value>{complaint.submittedAt}</DataList.Value>
             </DataList.Item>
           )}
           {complaint.orderNo && (
             <DataList.Item align="start">
-              <DataList.Label minWidth="88px">订单号</DataList.Label>
+              <DataList.Label minWidth="88px">{t("订单号")}</DataList.Label>
               <DataList.Value className="min-w-0 break-all font-mono-sarasa">
                 {complaint.orderNo}
               </DataList.Value>
@@ -707,7 +708,7 @@ function AfdianComplaintCard({ content }: { content: unknown }) {
           )}
           {complaint.complaintNo && (
             <DataList.Item align="start">
-              <DataList.Label minWidth="88px">投诉单号</DataList.Label>
+              <DataList.Label minWidth="88px">{t("投诉单号")}</DataList.Label>
               <DataList.Value className="min-w-0 break-all font-mono-sarasa">
                 {complaint.complaintNo}
               </DataList.Value>
@@ -715,7 +716,7 @@ function AfdianComplaintCard({ content }: { content: unknown }) {
           )}
           {complaint.userId && (
             <DataList.Item align="start">
-              <DataList.Label minWidth="88px">用户 ID</DataList.Label>
+              <DataList.Label minWidth="88px">{t("用户 ID")}</DataList.Label>
               <DataList.Value className="min-w-0 break-all font-mono-sarasa">
                 {complaint.userId}
               </DataList.Value>
@@ -728,20 +729,20 @@ function AfdianComplaintCard({ content }: { content: unknown }) {
 }
 
 function AfdianGroupCard({ content }: { content: unknown }) {
+  const { t } = useCcI18n();
   const group = parseAfdianGroup(content);
-  if (!group) return <p>此电圈消息没有可显示的内容</p>;
+  if (!group) return <p>{t("此电圈消息没有可显示的内容")}</p>;
 
   return (
     <Flex direction="column" gap="3" p="3" className="w-full min-w-0">
       <Text as="p" size="2" highContrast>
-        您已加入
-      </Text>
+        {t("您已加入")}</Text>
       <Flex align="center" gap="3" className="min-w-0">
         <Avatar
           size="6"
           radius="medium"
           src={group.cover ?? undefined}
-          fallback={group.title.slice(0, 1) || "圈"}
+          fallback={group.title.slice(0, 1) || t("圈")}
           className="shrink-0"
         />
         <Text
@@ -767,6 +768,7 @@ function MessageContent({
   sent: boolean;
   usedRedemptionCode: boolean;
 }) {
+  const { t } = useCcI18n();
   if (parseAfdianComplaint(message.content)) {
     return <AfdianComplaintCard content={message.content} />;
   }
@@ -794,11 +796,11 @@ function MessageContent({
       <p className="whitespace-pre-wrap text-sm leading-6 text-white/70">
         {typeof message.content === "string"
           ? message.content
-          : "系统消息"}
+          : t("系统消息")}
       </p>
     );
   }
-  return <p className="text-sm text-white/55">此类消息请在爱发电中查看</p>;
+  return <p className="text-sm text-white/55">{t("此类消息请在爱发电中查看")}</p>;
 }
 
 function MessageBubble({
@@ -896,6 +898,7 @@ function MessageComposer({
   canSendActivationCode: boolean;
   onSendActivationCode: () => void;
 }) {
+  const { t } = useCcI18n();
   const sendOnEnter = sendShortcut === "enter";
   const navigate = useNavigate();
   const composerRef = useRef<HTMLDivElement>(null);
@@ -1018,7 +1021,7 @@ function MessageComposer({
                 color="gray"
                 radius="full"
                 disabled={sending}
-                aria-label="打开辅助功能"
+                aria-label={t("打开辅助功能")}
                 className="mb-0.5 !size-9 shrink-0 bg-white/[0.14]! !p-0 text-white! shadow-lg shadow-black/20"
               >
                 <PlusIcon size={20} weight="regular" />
@@ -1035,8 +1038,7 @@ function MessageComposer({
               <ScrollArea className="max-h-96">
                 <div className="px-3 py-2.5">
                   <Text size="2" weight="medium">
-                    私信工具
-                  </Text>
+                    {t("私信工具")}</Text>
                 </div>
 
                 {canSendActivationCode && (
@@ -1052,8 +1054,7 @@ function MessageComposer({
                       }}
                     >
                       <TicketIcon size={17} />
-                      发送激活码
-                    </Button>
+                      {t("发送激活码")}</Button>
                   </Flex>
                 )}
 
@@ -1063,18 +1064,17 @@ function MessageComposer({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-white/90">
-                      AI 自动回复
-                    </p>
+                      {t("AI 自动回复")}</p>
                     <p className="truncate text-xs text-white/45">
                       {!aiAutoReplySupported
-                        ? "仅支持桌面客户端"
+                        ? t("仅支持桌面客户端")
                         : aiApiKeyStatusQuery.isLoading && !hasKeywordAutoReply
-                          ? "正在检查配置"
+                          ? t("正在检查配置")
                           : aiAutoReplyConfigured
                             ? aiAutoReplyConfig.enabled
-                              ? "已开启"
-                              : "已配置"
-                            : "需要先完成配置"}
+                              ? t("已开启")
+                              : t("已配置")
+                            : t("需要先完成配置")}
                     </p>
                   </div>
                   <Button
@@ -1082,14 +1082,14 @@ function MessageComposer({
                     size="1"
                     variant="ghost"
                     color="gray"
-                    aria-label="配置 AI 自动回复"
+                    aria-label={t("配置 AI 自动回复")}
                     onClick={openAiAutoReplySettings}
                   >
                     <GearSixIcon size={15} />
                   </Button>
                   <Switch
                     size="1"
-                    aria-label="AI 自动回复"
+                    aria-label={t("AI 自动回复")}
                     checked={aiAutoReplyConfig.enabled}
                     disabled={
                       !aiAutoReplySupported ||
@@ -1101,7 +1101,7 @@ function MessageComposer({
 
                 <div className="border-t border-white/10 px-3 py-3">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs font-medium text-white/65">常用语</p>
+                    <p className="text-xs font-medium text-white/65">{t("常用语")}</p>
                     <Button
                       type="button"
                       size="1"
@@ -1109,14 +1109,12 @@ function MessageComposer({
                       color="gray"
                       onClick={openQuickReplyManager}
                     >
-                      管理
-                    </Button>
+                      {t("管理")}</Button>
                   </div>
                   <div className="mt-1.5 flex flex-col gap-1">
                     {quickReplies.length === 0 ? (
                       <p className="py-2 text-center text-xs text-white/40">
-                        暂无常用语
-                      </p>
+                        {t("暂无常用语")}</p>
                     ) : (
                       quickReplies.map((reply) => (
                         <Button
@@ -1137,7 +1135,7 @@ function MessageComposer({
                 </div>
 
                 <div className="border-t border-white/10 px-3 py-3">
-                  <p className="text-xs font-medium text-white/65">发送快捷键</p>
+                  <p className="text-xs font-medium text-white/65">{t("发送快捷键")}</p>
                   <SegmentedControl.Root
                     size="1"
                     radius="full"
@@ -1159,8 +1157,8 @@ function MessageComposer({
                   </SegmentedControl.Root>
                   <p className="mt-1.5 text-xs text-white/40">
                     {sendOnEnter
-                      ? "Enter 发送，Shift + Enter 换行"
-                      : "Shift + Enter 发送，Enter 换行"}
+                      ? t("Enter 发送，Shift + Enter 换行")
+                      : t("Shift + Enter 发送，Enter 换行")}
                   </p>
                 </div>
               </ScrollArea>
@@ -1171,7 +1169,7 @@ function MessageComposer({
             rows={1}
             value={value}
             disabled={sending}
-            placeholder="输入私信内容"
+            placeholder={t("输入私信内容")}
             style={{ height: inputHeight }}
             className="box-border min-h-9 max-h-[120px] min-w-0 flex-1 resize-none rounded-[18px] border-0 bg-white/[0.14] px-4 py-2 text-sm leading-5 text-white/90 shadow-lg shadow-black/20 outline-none placeholder:text-white/40 disabled:opacity-50"
             onChange={(event) => onChange(event.target.value)}
@@ -1190,8 +1188,8 @@ function MessageComposer({
             disabled={disabled || sending}
             onClick={onSend}
             radius="full"
-            aria-label={sending ? "正在发送" : "发送私信"}
-            title="发送私信"
+            aria-label={sending ? t("正在发送") : t("发送私信")}
+            title={t("发送私信")}
             className="mb-0.5 size-9! shrink-0 p-0! shadow-lg shadow-black/20"
           >
             {sending ? (
@@ -1208,10 +1206,9 @@ function MessageComposer({
         onOpenChange={setQuickReplyDialogOpen}
       >
         <Dialog.Content maxWidth="560px">
-          <Dialog.Title>管理常用语</Dialog.Title>
+          <Dialog.Title>{t("管理常用语")}</Dialog.Title>
           <Dialog.Description size="2" className="mt-1 text-white/55">
-            常用语保存在当前设备，点击加号即可快速插入。
-          </Dialog.Description>
+            {t("常用语保存在当前设备，点击加号即可快速插入。")}</Dialog.Description>
           <ScrollArea className="mt-4 max-h-72">
             <div className="flex flex-col gap-2">
               {quickReplyDrafts.map((reply, index) => (
@@ -1220,9 +1217,9 @@ function MessageComposer({
                     type="text"
                     value={reply}
                     maxLength={200}
-                    aria-label={`常用语 ${index + 1}`}
+                    aria-label={t("常用语 {1}", [index + 1])}
                     className="h-9 min-w-0 flex-1 rounded-lg border-0 bg-white/[0.08] px-3 text-sm text-white/90 outline-none placeholder:text-white/35"
-                    placeholder="输入常用语"
+                    placeholder={t("输入常用语")}
                     onChange={(event) =>
                       setQuickReplyDrafts((items) =>
                         items.map((item, itemIndex) =>
@@ -1236,7 +1233,7 @@ function MessageComposer({
                     size="2"
                     variant="soft"
                     color="red"
-                    aria-label={`删除常用语 ${index + 1}`}
+                    aria-label={t("删除常用语 {1}", [index + 1])}
                     onClick={() =>
                       setQuickReplyDrafts((items) =>
                         items.filter((_, itemIndex) => itemIndex !== index),
@@ -1249,8 +1246,7 @@ function MessageComposer({
               ))}
               {quickReplyDrafts.length === 0 && (
                 <p className="py-4 text-center text-sm text-white/45">
-                  暂无常用语
-                </p>
+                  {t("暂无常用语")}</p>
               )}
             </div>
           </ScrollArea>
@@ -1261,19 +1257,16 @@ function MessageComposer({
             onClick={() => setQuickReplyDrafts((items) => [...items, ""])}
           >
             <PlusIcon size={16} />
-            添加常用语
-          </Button>
+            {t("添加常用语")}</Button>
           <div className="mt-5 flex justify-end gap-2">
             <Button
               type="button"
               variant="soft"
               onClick={() => setQuickReplyDialogOpen(false)}
             >
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button type="button" onClick={saveQuickReplies}>
-              保存
-            </Button>
+              {t("保存")}</Button>
           </div>
         </Dialog.Content>
       </Dialog.Root>
@@ -1282,6 +1275,7 @@ function MessageComposer({
 }
 
 export default function AfdianMessagesPage() {
+  const { t } = useCcI18n();
   const nativeAvailable = isAfdianNativeAvailable();
   const displayAccount = useDisplayAccount();
   const canSendActivationCode = hasCreatorPlusOrAbove(displayAccount.plan);
@@ -1385,7 +1379,7 @@ export default function AfdianMessagesPage() {
     if (!selectedDialog) return [];
     const profile = userDetailsQuery.data;
     const details: HeaderIdentityDetail[] = [
-      { label: "用户 ID", value: selectedDialog.user.userId },
+      { label: t("用户 ID"), value: selectedDialog.user.userId },
     ];
     const addDetail = (
       label: string,
@@ -1430,48 +1424,48 @@ export default function AfdianMessagesPage() {
     if (profile) {
       details.push({
         icon: <ArrowDownLeftIcon size={16} weight="bold" />,
-        label: "对方发电",
-        value: `${formatAmount(profile.sponsoredAmount)} · ${profile.sponsoredOrderCount} 笔`,
+        label: t("对方发电"),
+        value: t("{1} · {2} 笔", [formatAmount(profile.sponsoredAmount), profile.sponsoredOrderCount]),
       });
       details.push({
         icon: <ArrowUpRightIcon size={16} weight="bold" />,
-        label: "我的发电",
-        value: `${formatAmount(profile.receivedAmount)} · ${profile.receivedOrderCount} 笔`,
+        label: t("我的发电"),
+        value: t("{1} · {2} 笔", [formatAmount(profile.receivedAmount), profile.receivedOrderCount]),
       });
       addBadgeDetail(
-        "对方计划",
+        t("对方计划"),
         profile.sponsoredPlanNames,
         <ArrowDownLeftIcon size={16} weight="bold" />,
       );
       addBadgeDetail(
-        "我的计划",
+        t("我的计划"),
         profile.receivedPlanNames,
         <ArrowUpRightIcon size={16} weight="bold" />,
       );
-      addDetail("最近收到", profile.lastSponsoredAt ? formatDateTime(profile.lastSponsoredAt) : null);
-      addDetail("最近发出", profile.lastReceivedAt ? formatDateTime(profile.lastReceivedAt) : null);
-      addDetail("生日", formatBirthday(profile.birthday));
+      addDetail(t("最近收到"), profile.lastSponsoredAt ? formatDateTime(profile.lastSponsoredAt) : null);
+      addDetail(t("最近发出"), profile.lastReceivedAt ? formatDateTime(profile.lastReceivedAt) : null);
+      addDetail(t("生日"), formatBirthday(profile.birthday));
       addDetail(
-        "类型",
+        t("类型"),
         profile.creatorType === 1
-          ? "个人"
+          ? t("个人")
           : profile.creatorType === 2
-            ? "组织"
+            ? t("组织")
             : null,
       );
-      addDetail("分类", profile.categoryName);
-      addDetail("月赞助", formatHiddenValue(profile.monthlyFans));
-      addDetail("月收入", formatAmount(profile.monthlyIncome));
-      addDetail("介绍", profile.creatorDetail, { expandable: true });
+      addDetail(t("分类"), profile.categoryName);
+      addDetail(t("月赞助"), formatHiddenValue(profile.monthlyFans));
+      addDetail(t("月收入"), formatAmount(profile.monthlyIncome));
+      addDetail(t("介绍"), profile.creatorDetail, { expandable: true });
     }
 
-    addDetail("私信", selectedDialog.totalCount);
-    addDetail("未读", selectedDialog.unreadCount);
-    addDetail("联系时间", formatDateTime(selectedDialog.sentAt));
+    addDetail(t("私信"), selectedDialog.totalCount);
+    addDetail(t("未读"), selectedDialog.unreadCount);
+    addDetail(t("联系时间"), formatDateTime(selectedDialog.sentAt));
     return details;
   }, [selectedDialog, userDetailsQuery.data]);
   const userDetailsError = userDetailsQuery.isError
-    ? getAfdianErrorMessage(userDetailsQuery.error, "部分用户资料暂时无法加载")
+    ? getAfdianErrorMessage(userDetailsQuery.error, t("部分用户资料暂时无法加载"))
     : null;
   const requestSelectedUserDetails = useCallback(() => {
     setDetailsUserId(selectedUserId);
@@ -1490,7 +1484,7 @@ export default function AfdianMessagesPage() {
       details: headerIdentityDetails,
       detailsError: userDetailsError,
       detailsLoading: userDetailsQuery.isLoading,
-      fallback: selectedDialogName.slice(0, 1) || "爱",
+      fallback: selectedDialogName.slice(0, 1) || t("爱"),
       isVerified: userDetailsQuery.data?.isVerified,
       name: selectedDialogName,
       onBack: isNarrow ? returnToDialogList : undefined,
@@ -1693,7 +1687,7 @@ export default function AfdianMessagesPage() {
   }, [isAiReplyGenerating, selectedUserId]);
 
   const sendMessageToUser = async (userId: string, content: string) => {
-    if (sendingRef.current) throw new Error("消息正在发送，请稍后再试");
+    if (sendingRef.current) throw new Error(t("消息正在发送，请稍后再试"));
     sendingRef.current = true;
     setIsSending(true);
     try {
@@ -1754,7 +1748,7 @@ export default function AfdianMessagesPage() {
       if (selectedUserIdRef.current === userId) setDraft("");
     } catch (error) {
       if (selectedUserIdRef.current === userId) {
-        setSendError(getAfdianErrorMessage(error, "消息发送失败"));
+        setSendError(getAfdianErrorMessage(error, t("消息发送失败")));
       }
     }
   };
@@ -1809,8 +1803,7 @@ export default function AfdianMessagesPage() {
       <Page>
         <div className="flex flex-col gap-4 px-3 pb-8 pt-[calc(var(--afdian-dialog-list-top-inset)+var(--space-3))] sm:px-5">
           <div className="rounded-xl bg-nav-item px-5 py-12 text-center text-sm text-white/55">
-            爱发电私信仅支持客户端。
-          </div>
+            {t("爱发电私信仅支持客户端。")}</div>
         </div>
       </Page>
     );
@@ -1831,7 +1824,7 @@ export default function AfdianMessagesPage() {
       <Page>
         <div className="flex flex-col gap-4 px-3 pb-8 pt-[calc(var(--afdian-dialog-list-top-inset)+var(--space-3))] sm:px-5">
           <div className="rounded-xl bg-nav-item px-5 py-12 text-center text-sm text-white/55">
-            {getAfdianErrorMessage(sessionQuery.error, "无法读取爱发电登录状态")}
+            {getAfdianErrorMessage(sessionQuery.error, t("无法读取爱发电登录状态"))}
           </div>
         </div>
       </Page>
@@ -1843,11 +1836,10 @@ export default function AfdianMessagesPage() {
       <Page>
         <div className="flex flex-col gap-4 px-3 pb-8 pt-[calc(var(--afdian-dialog-list-top-inset)+var(--space-3))] sm:px-5">
           <div className="flex flex-col items-center gap-3 rounded-xl bg-nav-item px-5 py-12 text-center">
-            <p className="text-white/80">尚未登录爱发电</p>
-            <p className="text-sm text-white/50">登录后即可查看私信对话。</p>
+            <p className="text-white/80">{t("尚未登录爱发电")}</p>
+            <p className="text-sm text-white/50">{t("登录后即可查看私信对话。")}</p>
             <Button onClick={() => navigate("/settings")}>
-              登录爱发电
-            </Button>
+              {t("登录爱发电")}</Button>
           </div>
         </div>
       </Page>
@@ -1859,11 +1851,10 @@ export default function AfdianMessagesPage() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {dialogsQuery.isError ? (
           <div className="flex items-center justify-between px-4 pb-3 pt-[calc(var(--afdian-dialog-list-top-inset)+var(--space-3))] text-sm text-white/60">
-            <span>私信列表暂时无法加载</span>
+            <span>{t("私信列表暂时无法加载")}</span>
             <Button variant="soft" onClick={() => void dialogsQuery.refetch()}>
               <ArrowClockwiseIcon size={14} />
-              重试
-            </Button>
+              {t("重试")}</Button>
           </div>
         ) : dialogsQuery.isLoading ? (
           <div className="flex items-center justify-center pb-16 pt-[calc(var(--afdian-dialog-list-top-inset)+var(--space-9))] text-sm text-white/50">
@@ -1911,8 +1902,8 @@ export default function AfdianMessagesPage() {
                             <CaretDownIcon size={14} weight="bold" />
                           )}
                           {dialogsQuery.isFetchingNextPage
-                            ? "正在加载"
-                            : "加载更多对话"}
+                            ? t("正在加载")
+                            : t("加载更多对话")}
                         </Button>
                       </div>
                     ) : null
@@ -1924,7 +1915,7 @@ export default function AfdianMessagesPage() {
             {!isDesktop && !isNarrow && (
               <div
                 role="separator"
-                aria-label="调整对话列表宽度"
+                aria-label={t("调整对话列表宽度")}
                 aria-orientation="vertical"
                 aria-valuemin={SIDEBAR_MIN_WIDTH}
                 aria-valuemax={SIDEBAR_MAX_WIDTH}
@@ -1972,12 +1963,10 @@ export default function AfdianMessagesPage() {
                   </div>
                 ) : messagesQuery.isError ? (
                   <div className="flex flex-1 items-center justify-center text-sm text-white/50">
-                    私信内容暂时无法加载
-                  </div>
+                    {t("私信内容暂时无法加载")}</div>
                 ) : !selectedDialog ? (
                   <div className="flex flex-1 items-center justify-center text-sm text-white/45">
-                    请选择一个对话
-                  </div>
+                    {t("请选择一个对话")}</div>
                 ) : (
                   <OverlayScrollbarsComponent
                     defer
@@ -1999,7 +1988,7 @@ export default function AfdianMessagesPage() {
                           disabled={messagesQuery.isFetchingNextPage}
                           onClick={() => void messagesQuery.fetchNextPage()}
                         >
-                          {messagesQuery.isFetchingNextPage ? <Spinner size="1" /> : "加载更早消息"}
+                          {messagesQuery.isFetchingNextPage ? <Spinner size="1" /> : t("加载更早消息")}
                         </Button>
                       )}
                       <div className="mt-auto flex flex-col gap-3 px-1 py-4 sm:px-3">
@@ -2008,18 +1997,17 @@ export default function AfdianMessagesPage() {
                             key={message.id}
                             message={message}
                             avatar={selectedDialog.user.avatar}
-                            fallback={selectedDialog.user.name.slice(0, 1) || "爱"}
+                            fallback={selectedDialog.user.name.slice(0, 1) || t("爱")}
                             usedRedemptionCode={redemptionOrderIds.has(message.id)}
                           />
                         ))}
                         <IMessageTypingIndicator
                           typing={isAiReplyGenerating}
-                          label={`AI 正在为 ${selectedDialog.user.name} 生成回复`}
+                          label={t("AI 正在为 {1} 生成回复", [selectedDialog.user.name])}
                         />
                         {visibleMessages.length === 0 && !isAiReplyGenerating && (
                           <div className="flex flex-1 items-center justify-center text-sm text-white/45">
-                            暂无消息内容
-                          </div>
+                            {t("暂无消息内容")}</div>
                         )}
                       </div>
                     </div>

@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -76,11 +77,11 @@ function formatDayOverDaySummary(
     overview: CreatorConsoleDashboardResponse["overview"],
 ) {
     if (overview.dayOverDayChangeIsPlus && !overview.dayOverDayChangeAccessible) {
-        return "捐赠计划专享";
+        return ccT("捐赠计划专享");
     }
 
     if (overview.dayOverDayChangeDirection === "flat") {
-        return "持平";
+        return ccT("持平");
     }
 
     const changeValue = formatInteger(overview.dayOverDayChangeValue);
@@ -89,8 +90,8 @@ function formatDayOverDaySummary(
     }
 
     return overview.dayOverDayChangeDirection === "increase"
-        ? `增加 ${changeValue}`
-        : `减少 ${changeValue}`;
+        ? ccT("增加 {1}", [changeValue])
+        : ccT("减少 {1}", [changeValue]);
 }
 
 function csvEscape(value: string | number | boolean | null | undefined) {
@@ -136,7 +137,7 @@ async function saveTextFile(filename: string, content: string) {
     }
 
     const targetPath = await save({
-        title: "导出概览数据",
+        title: ccT("导出概览数据"),
         defaultPath: filename,
         filters: [
             {
@@ -188,52 +189,52 @@ function buildHumanReadableExportRows(params: {
     } = params;
 
     const rows: Array<Array<string | number | boolean | null | undefined>> = [
-        ["AstroBox Creator Console 概览导出"],
+        [ccT("AstroBox Creator Console 概览导出")],
         [],
-        ["导出信息"],
-        ["项目", "内容"],
-        ["导出时间", formatDateTime(new Date())],
-        ["数据生成时间", formatDateTime(dashboardData.generatedAt)],
-        ["请求的时间范围", PERIOD_LABELS[requestedPeriod]],
+        [ccT("导出信息")],
+        [ccT("项目"), ccT("内容")],
+        [ccT("导出时间"), formatDateTime(new Date())],
+        [ccT("数据生成时间"), formatDateTime(dashboardData.generatedAt)],
+        [ccT("请求的时间范围"), ccT(PERIOD_LABELS[requestedPeriod])],
         [
-            "请求的资源筛选",
-            requestedResourceName === "全部资源" || !requestedResourceId
+            ccT("请求的资源筛选"),
+            !requestedResourceId
                 ? requestedResourceName
                 : `${requestedResourceName} (${requestedResourceId})`,
         ],
-        ["实际应用时间范围", PERIOD_LABELS[appliedPeriod]],
+        [ccT("实际应用时间范围"), ccT(PERIOD_LABELS[appliedPeriod])],
         [
-            "实际应用资源筛选",
-            appliedResourceName === "全部资源" || !appliedResourceId
+            ccT("实际应用资源筛选"),
+            !appliedResourceId
                 ? appliedResourceName
                 : `${appliedResourceName} (${appliedResourceId})`,
         ],
         [],
-        ["下载概览"],
-        ["指标", "数值"],
-        ["今日下载量", formatInteger(dashboardData.overview.todayDownloads)],
-        ["本周下载量", formatInteger(dashboardData.overview.weekDownloads)],
-        ["较昨日变化", formatDayOverDaySummary(dashboardData.overview)],
+        [ccT("下载概览")],
+        [ccT("指标"), ccT("数值")],
+        [ccT("今日下载量"), formatInteger(dashboardData.overview.todayDownloads)],
+        [ccT("本周下载量"), formatInteger(dashboardData.overview.weekDownloads)],
+        [ccT("较昨日变化"), formatDayOverDaySummary(dashboardData.overview)],
         [],
-        ["下载排行"],
-        ["类别", "名称", "下载量"],
+        [ccT("下载排行")],
+        [ccT("类别"), ccT("名称"), ccT("下载量")],
         [
-            "资源下载最多",
+            ccT("资源下载最多"),
             dashboardData.topDownloads.topResource?.name || "--",
             formatInteger(dashboardData.topDownloads.topResource?.downloads),
         ],
         [
-            "设备下载最多",
+            ccT("设备下载最多"),
             dashboardData.topDownloads.topDevice?.name || "--",
             formatInteger(dashboardData.topDownloads.topDevice?.downloads),
         ],
         [],
-        ["资源下载分布"],
-        ["排名", "资源 ID", "资源名称", "下载量", "占比"],
+        [ccT("资源下载分布")],
+        [ccT("排名"), ccT("资源 ID"), ccT("资源名称"), ccT("下载量"), ccT("占比")],
     ];
 
     if (dashboardData.distributions.resources.length === 0) {
-        rows.push(["-", "-", "暂无数据", "-", "-"]);
+        rows.push(["-", "-", ccT("暂无数据"), "-", "-"]);
     } else {
         dashboardData.distributions.resources.forEach((item, index) => {
             rows.push([
@@ -247,11 +248,11 @@ function buildHumanReadableExportRows(params: {
     }
 
     rows.push([]);
-    rows.push(["设备下载分布"]);
-    rows.push(["排名", "设备 ID", "设备名称", "下载量", "占比"]);
+    rows.push([ccT("设备下载分布")]);
+    rows.push([ccT("排名"), ccT("设备 ID"), ccT("设备名称"), ccT("下载量"), ccT("占比")]);
 
     if (dashboardData.distributions.devices.length === 0) {
-        rows.push(["-", "-", "暂无数据", "-", "-"]);
+        rows.push(["-", "-", ccT("暂无数据"), "-", "-"]);
     } else {
         dashboardData.distributions.devices.forEach((item, index) => {
             rows.push([
@@ -344,6 +345,7 @@ function normalizeDashboardDeviceNames(
 }
 
 export default function Home() {
+  const { t } = useCcI18n();
     const navigate = useNavigate();
     const accountState = useAccountState();
     const embedState = useAbEmbedState();
@@ -368,7 +370,7 @@ export default function Home() {
     );
 
     const selectedResourceName = useMemo(() => {
-        if (!selectedResourceId) return "全部资源";
+        if (!selectedResourceId) return t("全部资源");
         return (
             resourceOptions.find((item) => item.id === selectedResourceId)?.name ||
             selectedResourceId
@@ -376,7 +378,7 @@ export default function Home() {
     }, [resourceOptions, selectedResourceId]);
 
     const appliedResourceName = useMemo(() => {
-        if (!appliedResourceId) return "全部资源";
+        if (!appliedResourceId) return t("全部资源");
         return (
             resourceOptions.find((item) => item.id === appliedResourceId)?.name ||
             appliedResourceId
@@ -472,7 +474,7 @@ export default function Home() {
                             setAppliedPeriod(DEFAULT_FILTERS.period);
                             setAppliedResourceId(DEFAULT_FILTERS.resourceId);
                             setDashboardWarning(
-                                "当前服务端尚未返回按时间/资源筛选后的概览聚合，首页已回退到默认数据。若要让排行和分布随筛选联动，需要 `/dashboard/api/creator-console/home` 支持 `period`、`resourceId` 参数。",
+                                t("当前服务端尚未返回按时间/资源筛选后的概览聚合，首页已回退到默认数据。若要让排行和分布随筛选联动，需要 `/dashboard/api/creator-console/home` 支持 `period`、`resourceId` 参数。"),
                             );
                         }
                         return;
@@ -486,7 +488,7 @@ export default function Home() {
                     setDashboardError(
                         error instanceof Error
                             ? error.message
-                            : "加载下载分析数据失败",
+                            : t("加载下载分析数据失败"),
                     );
                 }
             } finally {
@@ -504,7 +506,7 @@ export default function Home() {
 
     const handleExport = async () => {
         if (!dashboardData) {
-            toast.error("当前没有可导出的概览数据。");
+            toast.error(ccT("当前没有可导出的概览数据。"));
             return;
         }
 
@@ -528,10 +530,10 @@ export default function Home() {
             if (!saved) {
                 return;
             }
-            toast.success("概览导出已保存。");
+            toast.success(t("概览导出已保存。"));
         } catch (error) {
             toast.error(
-                error instanceof Error ? error.message : "导出概览数据失败。",
+                error instanceof Error ? error.message : ccT("导出概览数据失败。"),
             );
         }
     };
@@ -557,11 +559,9 @@ export default function Home() {
             {!astroboxToken && (
                 <div className="mb-2 flex items-center justify-between gap-3 rounded-xl bg-nav-item px-4 py-3">
                     <p className="text-size-small text-white/70">
-                        请先登录 AstroBox 账号后再查看下载数据。
-                    </p>
+                        {t("请先登录 AstroBox 账号后再查看下载数据。")}</p>
                     <Button variant="soft" onClick={() => navigate("/login")}>
-                        登录
-                    </Button>
+                        {t("登录")}</Button>
                 </div>
             )}
             <DownloadOverview
@@ -570,7 +570,7 @@ export default function Home() {
                 error={
                     astroboxToken
                         ? dashboardError
-                        : "请先登录 AstroBox 账号。"
+                        : t("请先登录 AstroBox 账号。")
                 }
             />
             {!hideAfdian && <AfdianIncomeOverview />}
@@ -580,7 +580,7 @@ export default function Home() {
                 error={
                     astroboxToken
                         ? dashboardError
-                        : "请先登录 AstroBox 账号。"
+                        : t("请先登录 AstroBox 账号。")
                 }
             />
             </div>

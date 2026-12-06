@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { Link, useLocation } from "react-router";
 import {
   useCallback,
@@ -85,6 +86,7 @@ interface HeaderProps {
 }
 
 function ExpandableText({ text }: { text: string }) {
+  const { t } = useCcI18n();
   const [expanded, setExpanded] = useState(false);
   const canExpand = text.length > 160;
 
@@ -105,7 +107,7 @@ function ExpandableText({ text }: { text: string }) {
           className="mt-1"
           onClick={() => setExpanded((value) => !value)}
         >
-          {expanded ? "收起" : "展开"}
+          {expanded ? t("收起") : t("展开")}
         </Button>
       )}
     </div>
@@ -121,6 +123,7 @@ function HeaderIdentityPopover({
   children: ReactElement;
   identity: HeaderIdentity;
 }) {
+  const { t } = useCcI18n();
   return (
     <Popover.Root
       onOpenChange={(open) => {
@@ -177,7 +180,7 @@ function HeaderIdentityPopover({
                   size={20}
                   weight="fill"
                   className="shrink-0 text-[var(--accent-9)]"
-                  aria-label="已认证创作者"
+                  aria-label={t("已认证创作者")}
                 />
               </Flex>
               {identity.description && (
@@ -203,7 +206,7 @@ function HeaderIdentityPopover({
           {identity.detailsLoading && (
             <Flex align="center" gap="2" pb="3" className="shrink-0">
               <Spinner size="1" />
-              <Text size="2" color="gray">正在加载用户资料</Text>
+              <Text size="2" color="gray">{t("正在加载用户资料")}</Text>
             </Flex>
           )}
           <div>
@@ -229,7 +232,7 @@ function HeaderIdentityPopover({
               </DataList.Root>
             ) : !identity.detailsLoading ? (
               <Text size="2" color="gray">
-                {identity.detailsError || "暂无用户资料"}
+                {identity.detailsError || t("暂无用户资料")}
               </Text>
             ) : null}
             {identity.detailsError && identity.details?.length ? (
@@ -249,6 +252,7 @@ export default function Header({
   disableTitlebarEffect = false,
   uniformBackgroundEffect = false,
 }: HeaderProps) {
+  const { t } = useCcI18n();
   const isMacOS =
     typeof document !== "undefined" &&
     document.documentElement.classList.contains("macos");
@@ -375,8 +379,8 @@ export default function Header({
       {isNarrowConversationHeader && headerIdentity ? (
         <>
           <FunctionButton
-            aria-label="返回对话列表"
-            title="返回对话列表"
+            aria-label={t("返回对话列表")}
+            title={t("返回对话列表")}
             className="app-header-conversation-back tauri-no-drag ml-1 shrink-0"
             onClick={headerIdentity.onBack}
           >
@@ -389,7 +393,7 @@ export default function Header({
           <HeaderIdentityPopover identity={headerIdentity} align="center">
             <button
               type="button"
-              aria-label={`查看 ${headerIdentity.name} 的资料`}
+              aria-label={t("查看 {1} 的资料", [headerIdentity.name])}
               className="app-header-conversation-identity tauri-no-drag absolute left-1/2 flex min-w-0 -translate-x-1/2 cursor-pointer flex-col items-center"
             >
               <Avatar
@@ -414,8 +418,8 @@ export default function Header({
         <FunctionButton
           className={`app-header-function-button ${isCollapsed ? "opacity-100" : "pointer-events-none opacity-0"}`}
           onClick={toggleNav}
-          aria-label="展开导航"
-          title="展开导航"
+          aria-label={t("展开导航")}
+          title={t("展开导航")}
         />
       ) : null}
       {!isNarrowConversationHeader && isMobile ? (
@@ -440,7 +444,7 @@ export default function Header({
             <HeaderIdentityPopover identity={headerIdentity}>
               <button
                 type="button"
-                aria-label={`查看 ${headerIdentity.name} 的资料`}
+                aria-label={t("查看 {1} 的资料", [headerIdentity.name])}
                 className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg px-1.5 py-0.5 text-left transition-colors hover:bg-neutral-800"
               >
                 <Avatar
@@ -475,10 +479,10 @@ export default function Header({
                 : index === breadcrumbKeys.length - 1;
               const label =
                 largeTitle && isLast
-                  ? largeTitle
+                  ? t(largeTitle)
                   : breadcrumbOverride && isLast
-                    ? breadcrumbOverride
-                    : PAGE_NAME_MAP[key] ?? key;
+                    ? t(breadcrumbOverride)
+                    : t(PAGE_NAME_MAP[key] ?? key);
               const to =
                 key === ""
                   ? "/"

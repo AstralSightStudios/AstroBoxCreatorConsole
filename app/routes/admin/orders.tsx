@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { Button, Dialog, Spinner } from "~/components/ScaleAwareThemes";
 import { ScrollArea } from "~/components/scroll-area";
 import { CopyIcon, TrashIcon } from "@phosphor-icons/react";
@@ -48,9 +49,9 @@ function parseJsonText(value: string) {
 async function copyText(value: string) {
   try {
     await navigator.clipboard.writeText(value);
-    toast.success("已复制");
+    toast.success(ccT("已复制"));
   } catch (err) {
-    toast.error("复制失败：" + getErrorMessage(err));
+    toast.error(ccT("复制失败：") + getErrorMessage(err));
   }
 }
 
@@ -80,6 +81,7 @@ function MonoValue({ value }: { value?: string }) {
 }
 
 export default function AdminOrdersPage() {
+  const { t } = useCcI18n();
   const [tab, setTab] = useState<TabKey>("orders");
   const [search, setSearch] = useState("");
   const [sellerUserId, setSellerUserId] = useState("");
@@ -189,7 +191,7 @@ export default function AdminOrdersPage() {
         sourceRef: grantForm.sourceRef.trim() || `manual:${Date.now()}`,
         meta,
       });
-      toast.success("权益已授予");
+      toast.success(t("权益已授予"));
       await load();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -212,7 +214,7 @@ export default function AdminOrdersPage() {
         status: orderForm.status,
         rawPayload: rawPayload ?? {},
       });
-      toast.success("订单已写入");
+      toast.success(t("订单已写入"));
       await load();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -220,10 +222,10 @@ export default function AdminOrdersPage() {
   };
 
   const deleteEntitlement = async (item: AdminResourceEntitlement) => {
-    if (!window.confirm(`撤销 ${item.buyerUserId} 对 ${item.resourceId}/${item.deviceId} 的权益？`)) return;
+    if (!window.confirm(t("撤销 {1} 对 {2}/{3} 的权益？", [item.buyerUserId, item.resourceId, item.deviceId]))) return;
     try {
       await AdminApi.orders.deleteEntitlement(item.id);
-      toast.success("权益已撤销");
+      toast.success(t("权益已撤销"));
       setEntitlements((current) => current.filter((entry) => entry.id !== item.id));
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -232,13 +234,13 @@ export default function AdminOrdersPage() {
 
   return (
     <AdminPage
-      title="订单与权益管理"
-      description="跨卖家管理第三方接入订单、付费资源权益、商品/SKU 映射、CDK 和加密文件键。"
+      title={t("订单与权益管理")}
+      description={t("跨卖家管理第三方接入订单、付费资源权益、商品/SKU 映射、CDK 和加密文件键。")}
       loading={loading && orders.length === 0 && entitlements.length === 0 && !configs}
       error={error}
       onRetry={load}
     >
-      <Panel title="筛选">
+      <Panel title={t("筛选")}>
         <div className="mb-3 flex flex-wrap gap-2">
           {(["orders", "entitlements", "configs"] as TabKey[]).map((item) => (
             <button
@@ -251,7 +253,7 @@ export default function AdminOrdersPage() {
                   : "bg-black/20 text-white/60 hover:bg-white/10"
               }`}
             >
-              {item === "orders" ? "第三方订单" : item === "entitlements" ? "资源权益" : "售卖配置"}
+              {item === "orders" ? t("第三方订单") : item === "entitlements" ? t("资源权益") : t("售卖配置")}
             </button>
           ))}
         </div>
@@ -259,7 +261,7 @@ export default function AdminOrdersPage() {
           {tab !== "configs" && (
             <input
               className={inputClass}
-              placeholder="搜索订单/用户/资源"
+              placeholder={t("搜索订单/用户/资源")}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               onKeyDown={(event) => {
@@ -274,36 +276,36 @@ export default function AdminOrdersPage() {
           <input className={inputClass} placeholder="resourceId" value={resourceId} onChange={(e) => setResourceId(e.target.value)} />
           <input className={inputClass} placeholder="deviceId" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
           <select className={inputClass} value={platform} onChange={(e) => setPlatform(e.target.value as CommercePlatform | "")}>
-            <option value="">全部平台</option>
+            <option value="">{t("全部平台")}</option>
             {PLATFORMS.map((item) => <option key={item} value={item}>{item}</option>)}
           </select>
           {tab === "orders" && (
             <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as PublicOrderStatus | "")}>
-              <option value="">全部订单状态</option>
+              <option value="">{t("全部订单状态")}</option>
               {ORDER_STATUSES.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           )}
           {tab === "entitlements" && (
             <select className={inputClass} value={sourceType} onChange={(e) => setSourceType(e.target.value as EntitlementSourceType | "")}>
-              <option value="">全部来源</option>
+              <option value="">{t("全部来源")}</option>
               {SOURCE_TYPES.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           )}
           {tab === "configs" && (
             <select className={inputClass} value={cdkStatus} onChange={(e) => setCdkStatus(e.target.value as CdkStatus | "")}>
-              <option value="">全部 CDK 状态</option>
+              <option value="">{t("全部 CDK 状态")}</option>
               {CDK_STATUSES.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           )}
           <Button onClick={load} disabled={loading}>
-            {loading ? <Spinner size="1" /> : "查询"}
+            {loading ? <Spinner size="1" /> : t("查询")}
           </Button>
         </div>
       </Panel>
 
       {tab === "orders" && (
         <>
-          <Panel title="手动写入 / 覆盖订单">
+          <Panel title={t("手动写入 / 覆盖订单")}>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-2">
               <input className={inputClass} placeholder="sellerUserId" value={orderForm.sellerUserId} onChange={(e) => setOrderForm((v) => ({ ...v, sellerUserId: e.target.value }))} />
               <select className={inputClass} value={orderForm.platform} onChange={(e) => setOrderForm((v) => ({ ...v, platform: e.target.value as CommercePlatform }))}>
@@ -322,13 +324,13 @@ export default function AdminOrdersPage() {
             </div>
             <textarea
               className={`${textareaClass} mt-2 min-h-20`}
-              placeholder="rawPayload JSON，留空写入 {}"
+              placeholder={t("rawPayload JSON，留空写入 {}")}
               value={orderForm.rawPayloadText}
               onChange={(e) => setOrderForm((v) => ({ ...v, rawPayloadText: e.target.value }))}
             />
-            <Button className="mt-2" onClick={upsertOrder}>写入 / 覆盖订单</Button>
+            <Button className="mt-2" onClick={upsertOrder}>{t("写入 / 覆盖订单")}</Button>
           </Panel>
-          <Panel title={`第三方订单 (${orders.length})`}>
+          <Panel title={t("第三方订单 ({1})", [orders.length])}>
             <div className="grid gap-2 xl:grid-cols-2">
               {orders.map((order) => (
                 <button
@@ -346,11 +348,11 @@ export default function AdminOrdersPage() {
                     <MonoValue value={order.externalOrderId} /> · {order.resourceId}/{order.deviceId}
                   </p>
                   <p className="mt-1 truncate text-xs text-white/50">
-                    买家 <MonoValue value={order.buyerUserId || order.buyerPlatformUserId} /> · 卖家 <MonoValue value={order.sellerUserId} />
+                    {t("买家")} <MonoValue value={order.buyerUserId || order.buyerPlatformUserId} /> {t("· 卖家")} <MonoValue value={order.sellerUserId} />
                   </p>
                 </button>
               ))}
-              {orders.length === 0 && <Empty text="没有匹配订单" />}
+              {orders.length === 0 && <Empty text={t("没有匹配订单")} />}
             </div>
           </Panel>
         </>
@@ -358,7 +360,7 @@ export default function AdminOrdersPage() {
 
       {tab === "entitlements" && (
         <>
-          <Panel title="手动授予权益">
+          <Panel title={t("手动授予权益")}>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-2">
               <input className={inputClass} placeholder="buyerUserId" value={grantForm.buyerUserId} onChange={(e) => setGrantForm((v) => ({ ...v, buyerUserId: e.target.value }))} />
               <input className={inputClass} placeholder="sellerUserId" value={grantForm.sellerUserId} onChange={(e) => setGrantForm((v) => ({ ...v, sellerUserId: e.target.value }))} />
@@ -370,17 +372,17 @@ export default function AdminOrdersPage() {
               <select className={inputClass} value={grantForm.sourcePlatform} onChange={(e) => setGrantForm((v) => ({ ...v, sourcePlatform: e.target.value as CommercePlatform }))}>
                 {PLATFORMS.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
-              <input className={inputClass} placeholder="sourceRef，留空自动生成" value={grantForm.sourceRef} onChange={(e) => setGrantForm((v) => ({ ...v, sourceRef: e.target.value }))} />
+              <input className={inputClass} placeholder={t("sourceRef，留空自动生成")} value={grantForm.sourceRef} onChange={(e) => setGrantForm((v) => ({ ...v, sourceRef: e.target.value }))} />
             </div>
             <textarea
               className={`${textareaClass} mt-2 min-h-20`}
-              placeholder='meta JSON，例如 {"reason":"manual grant"}'
+              placeholder={t("meta JSON，例如 {\"reason\":\"manual grant\"}")}
               value={grantForm.metaText}
               onChange={(e) => setGrantForm((v) => ({ ...v, metaText: e.target.value }))}
             />
-            <Button className="mt-2" onClick={grantEntitlement}>授予 / 覆盖权益</Button>
+            <Button className="mt-2" onClick={grantEntitlement}>{t("授予 / 覆盖权益")}</Button>
           </Panel>
-          <Panel title={`资源权益 (${entitlements.length})`}>
+          <Panel title={t("资源权益 ({1})", [entitlements.length])}>
             <div className="grid gap-2 xl:grid-cols-2">
               {entitlements.map((item) => (
                 <div key={item.id} className="min-w-0 rounded-xl border border-white/10 bg-black/15 p-3">
@@ -393,14 +395,14 @@ export default function AdminOrdersPage() {
                     </button>
                   </div>
                   <p className="truncate text-sm text-white">
-                    <MonoValue value={item.buyerUserId} /> 拥有 {item.resourceId}/{item.deviceId}
+                    <MonoValue value={item.buyerUserId} /> {t("拥有")} {item.resourceId}/{item.deviceId}
                   </p>
                   <p className="mt-1 truncate text-xs text-white/50">
-                    卖家 <MonoValue value={item.sellerUserId} /> · <MonoValue value={item.sourceRef} />
+                    {t("卖家")} <MonoValue value={item.sellerUserId} /> · <MonoValue value={item.sourceRef} />
                   </p>
                 </div>
               ))}
-              {entitlements.length === 0 && <Empty text="没有匹配权益" />}
+              {entitlements.length === 0 && <Empty text={t("没有匹配权益")} />}
             </div>
           </Panel>
         </>
@@ -444,6 +446,7 @@ function OrderDialog({
   onSaved: (order: AdminPublicOrder) => void;
   onDeleted: (id: string) => void;
 }) {
+  const { t } = useCcI18n();
   const [form, setForm] = useState({
     platform: order.platform,
     externalOrderId: order.externalOrderId,
@@ -473,7 +476,7 @@ function OrderDialog({
         externalSkuId: form.externalSkuId,
         rawPayload: parseJsonText(form.rawPayloadText) ?? {},
       });
-      toast.success("订单已更新");
+      toast.success(t("订单已更新"));
       onSaved(next);
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -483,11 +486,11 @@ function OrderDialog({
   };
 
   const remove = async () => {
-    if (!window.confirm(`删除订单 ${order.externalOrderId}？`)) return;
+    if (!window.confirm(t("删除订单 {1}？", [order.externalOrderId]))) return;
     setSaving(true);
     try {
       await AdminApi.orders.deletePublicOrder(order.id);
-      toast.success("订单已删除");
+      toast.success(t("订单已删除"));
       onDeleted(order.id);
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -498,55 +501,55 @@ function OrderDialog({
 
   return (
     <>
-      <Dialog.Title>第三方订单 · {order.externalOrderId}</Dialog.Title>
+      <Dialog.Title>{t("第三方订单 ·")} {order.externalOrderId}</Dialog.Title>
       <Dialog.Description size="2" className="mb-3">
-        {order.platform} · 卖家 {order.sellerUserId} · 创建于 {formatDateTime(order.createdAt)}
+        {order.platform} {t("· 卖家")} {order.sellerUserId} {t("· 创建于")} {formatDateTime(order.createdAt)}
       </Dialog.Description>
       <ScrollArea className="max-h-[var(--ui-viewport-height-72pct)]">
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="平台">
+          <Field label={t("平台")}>
             <select className={inputClass} value={form.platform} onChange={(e) => setForm((v) => ({ ...v, platform: e.target.value as CommercePlatform }))}>
               {PLATFORMS.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           </Field>
-          <Field label="订单 ID">
+          <Field label={t("订单 ID")}>
             <input className={inputClass} value={form.externalOrderId} onChange={(e) => setForm((v) => ({ ...v, externalOrderId: e.target.value }))} />
           </Field>
-          <Field label="状态">
+          <Field label={t("状态")}>
             <select className={inputClass} value={form.status} onChange={(e) => setForm((v) => ({ ...v, status: e.target.value as PublicOrderStatus }))}>
               {ORDER_STATUSES.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           </Field>
-          <Field label="买家 AstroBox ID">
+          <Field label={t("买家 AstroBox ID")}>
             <input className={inputClass} value={form.buyerUserId} onChange={(e) => setForm((v) => ({ ...v, buyerUserId: e.target.value }))} />
           </Field>
-          <Field label="买家平台 ID">
+          <Field label={t("买家平台 ID")}>
             <input className={inputClass} value={form.buyerPlatformUserId} onChange={(e) => setForm((v) => ({ ...v, buyerPlatformUserId: e.target.value }))} />
           </Field>
-          <Field label="资源 ID">
+          <Field label={t("资源 ID")}>
             <input className={inputClass} value={form.resourceId} onChange={(e) => setForm((v) => ({ ...v, resourceId: e.target.value }))} />
           </Field>
-          <Field label="设备 ID">
+          <Field label={t("设备 ID")}>
             <input className={inputClass} value={form.deviceId} onChange={(e) => setForm((v) => ({ ...v, deviceId: e.target.value }))} />
           </Field>
-          <Field label="商品 ID">
+          <Field label={t("商品 ID")}>
             <input className={inputClass} value={form.externalProductId} onChange={(e) => setForm((v) => ({ ...v, externalProductId: e.target.value }))} />
           </Field>
           <Field label="SKU ID">
             <input className={inputClass} value={form.externalSkuId} onChange={(e) => setForm((v) => ({ ...v, externalSkuId: e.target.value }))} />
           </Field>
-          <Field label="原始 payload JSON">
+          <Field label={t("原始 payload JSON")}>
             <textarea className={textareaClass} value={form.rawPayloadText} onChange={(e) => setForm((v) => ({ ...v, rawPayloadText: e.target.value }))} />
           </Field>
         </div>
       </ScrollArea>
       <div className="mt-4 flex justify-between gap-2">
-        <Button color="red" variant="soft" disabled={saving} onClick={remove}>删除订单</Button>
+        <Button color="red" variant="soft" disabled={saving} onClick={remove}>{t("删除订单")}</Button>
         <div className="flex gap-2">
           <Dialog.Close>
-            <Button variant="soft">取消</Button>
+            <Button variant="soft">{t("取消")}</Button>
           </Dialog.Close>
-          <Button disabled={saving} onClick={save}>{saving ? <Spinner size="1" /> : "保存"}</Button>
+          <Button disabled={saving} onClick={save}>{saving ? <Spinner size="1" /> : t("保存")}</Button>
         </div>
       </div>
     </>
@@ -554,9 +557,10 @@ function OrderDialog({
 }
 
 function ConfigsView({ configs }: { configs: AdminResourceCommerceConfigs }) {
+  const { t } = useCcI18n();
   return (
     <div className="grid gap-4">
-      <Panel title={`SKU 映射 (${configs.skus.length})`}>
+      <Panel title={t("SKU 映射 ({1})", [configs.skus.length])}>
         <SimpleRows
           items={configs.skus}
           render={(item) => (
@@ -568,7 +572,7 @@ function ConfigsView({ configs }: { configs: AdminResourceCommerceConfigs }) {
           )}
         />
       </Panel>
-      <Panel title={`商品映射 (${configs.products.length})`}>
+      <Panel title={t("商品映射 ({1})", [configs.products.length])}>
         <SimpleRows
           items={configs.products}
           render={(item) => (
@@ -592,7 +596,7 @@ function ConfigsView({ configs }: { configs: AdminResourceCommerceConfigs }) {
           )}
         />
       </Panel>
-      <Panel title={`加密文件键 (${configs.fileKeys.length})`}>
+      <Panel title={t("加密文件键 ({1})", [configs.fileKeys.length])}>
         <SimpleRows
           items={configs.fileKeys}
           render={(item) => (
@@ -604,7 +608,7 @@ function ConfigsView({ configs }: { configs: AdminResourceCommerceConfigs }) {
           )}
         />
       </Panel>
-      <Panel title={`平台配置 (${configs.platformConfigs.length})`}>
+      <Panel title={t("平台配置 ({1})", [configs.platformConfigs.length])}>
         <SimpleRows
           items={configs.platformConfigs}
           render={(item) => (
@@ -627,7 +631,8 @@ function SimpleRows<T extends { id: string }>({
   items: T[];
   render: (item: T) => React.ReactNode;
 }) {
-  if (items.length === 0) return <Empty text="没有匹配记录" />;
+  const { t } = useCcI18n();
+  if (items.length === 0) return <Empty text={t("没有匹配记录")} />;
   return (
     <div className="grid gap-2">
       {items.map((item) => (

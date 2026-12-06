@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
@@ -63,6 +64,7 @@ function AfdianLoginDialog({
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
 }) {
+  const { t } = useCcI18n();
   const [mode, setMode] = useState("password");
   const [account, setAccount] = useState("");
   const [password, setPassword] = useState("");
@@ -81,12 +83,12 @@ function AfdianLoginDialog({
     setCaptchaImage("");
     onSuccess();
     onOpenChange(false);
-    toast.success("爱发电登录成功");
+    toast.success(t("爱发电登录成功"));
   };
 
   const handlePasswordLogin = async () => {
     if (!account.trim() || !password) {
-      toast.error("请输入爱发电账号和密码");
+      toast.error(ccT("请输入爱发电账号和密码"));
       return;
     }
     setSubmitting(true);
@@ -102,7 +104,7 @@ function AfdianLoginDialog({
 
   const handleRefreshCaptcha = async () => {
     if (!phone.trim()) {
-      toast.error("请输入手机号");
+      toast.error(ccT("请输入手机号"));
       return;
     }
     try {
@@ -116,7 +118,7 @@ function AfdianLoginDialog({
 
   const handleSendCode = async () => {
     if (!phone.trim()) {
-      toast.error("请输入手机号");
+      toast.error(ccT("请输入手机号"));
       return;
     }
     setSendingCode(true);
@@ -125,12 +127,12 @@ function AfdianLoginDialog({
       if (result.status === "sent") {
         setCaptchaImage("");
         setCaptchaCode("");
-        toast.success(result.message || "短信验证码已发送");
+        toast.success(result.message || t("短信验证码已发送"));
       } else if (result.status === "captchaRequired") {
         setCaptchaImage(result.captchaImage || "");
-        toast.info("请输入图形验证码后重新发送");
+        toast.info(ccT("请输入图形验证码后重新发送"));
       } else {
-        toast.error(result.message || "图形验证码无效");
+        toast.error(result.message || ccT("图形验证码无效"));
         await handleRefreshCaptcha();
       }
     } catch (error) {
@@ -142,7 +144,7 @@ function AfdianLoginDialog({
 
   const handleQuickLogin = async () => {
     if (!phone.trim() || !smsCode.trim()) {
-      toast.error("请输入手机号和短信验证码");
+      toast.error(ccT("请输入手机号和短信验证码"));
       return;
     }
     setSubmitting(true);
@@ -159,22 +161,21 @@ function AfdianLoginDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Content maxWidth="460px">
-        <Dialog.Title>登录爱发电</Dialog.Title>
+        <Dialog.Title>{t("登录爱发电")}</Dialog.Title>
         <Dialog.Description size="2" className="mb-4 text-white/60">
-          登录会话保存在应用私有目录中，密码不会保存。
-        </Dialog.Description>
+          {t("登录会话保存在应用私有目录中，密码不会保存。")}</Dialog.Description>
 
         <Tabs.Root value={mode} onValueChange={setMode}>
           <Tabs.List>
-            <Tabs.Trigger value="password">账号密码</Tabs.Trigger>
-            <Tabs.Trigger value="sms">短信验证码</Tabs.Trigger>
+            <Tabs.Trigger value="password">{t("账号密码")}</Tabs.Trigger>
+            <Tabs.Trigger value="sms">{t("短信验证码")}</Tabs.Trigger>
           </Tabs.List>
 
           <div className="pt-4">
             {mode === "password" ? (
               <div className="flex flex-col gap-3">
                 <TextField.Root
-                  placeholder="邮箱或手机号"
+                  placeholder={t("邮箱或手机号")}
                   value={account}
                   autoComplete="username"
                   onChange={(event) => setAccount(event.target.value)}
@@ -184,7 +185,7 @@ function AfdianLoginDialog({
                   </TextField.Slot>
                 </TextField.Root>
                 <TextField.Root
-                  placeholder="密码"
+                  placeholder={t("密码")}
                   type={showPassword ? "text" : "password"}
                   value={password}
                   autoComplete="current-password"
@@ -200,7 +201,7 @@ function AfdianLoginDialog({
                     <button
                       type="button"
                       className="text-white/60 hover:text-white"
-                      aria-label="显示或隐藏密码"
+                      aria-label={t("显示或隐藏密码")}
                       onClick={() => setShowPassword((value) => !value)}
                     >
                       {showPassword ? (
@@ -212,13 +213,13 @@ function AfdianLoginDialog({
                   </TextField.Slot>
                 </TextField.Root>
                 <Button disabled={submitting} onClick={() => void handlePasswordLogin()}>
-                  {submitting ? <Spinner size="1" /> : "登录"}
+                  {submitting ? <Spinner size="1" /> : t("登录")}
                 </Button>
               </div>
             ) : (
               <div className="flex flex-col gap-3">
                 <TextField.Root
-                  placeholder="手机号"
+                  placeholder={t("手机号")}
                   value={phone}
                   inputMode="tel"
                   autoComplete="tel"
@@ -237,12 +238,12 @@ function AfdianLoginDialog({
                   <div className="flex items-center gap-2">
                     <img
                       src={normalizeCaptchaSource(captchaImage)}
-                      alt="爱发电图形验证码"
+                      alt={t("爱发电图形验证码")}
                       className="h-10 max-w-36 rounded-md object-contain"
                     />
                     <TextField.Root
                       className="flex-1"
-                      placeholder="图形验证码"
+                      placeholder={t("图形验证码")}
                       value={captchaCode}
                       onChange={(event) => setCaptchaCode(event.target.value)}
                     />
@@ -251,15 +252,14 @@ function AfdianLoginDialog({
                       type="button"
                       onClick={() => void handleRefreshCaptcha()}
                     >
-                      刷新
-                    </Button>
+                      {t("刷新")}</Button>
                   </div>
                 )}
 
                 <div className="flex gap-2">
                   <TextField.Root
                     className="flex-1"
-                    placeholder="短信验证码"
+                    placeholder={t("短信验证码")}
                     value={smsCode}
                     inputMode="numeric"
                     autoComplete="one-time-code"
@@ -273,11 +273,11 @@ function AfdianLoginDialog({
                     disabled={sendingCode}
                     onClick={() => void handleSendCode()}
                   >
-                    {sendingCode ? <Spinner size="1" /> : "发送验证码"}
+                    {sendingCode ? <Spinner size="1" /> : t("发送验证码")}
                   </Button>
                 </div>
                 <Button disabled={submitting} onClick={() => void handleQuickLogin()}>
-                  {submitting ? <Spinner size="1" /> : "登录"}
+                  {submitting ? <Spinner size="1" /> : t("登录")}
                 </Button>
               </div>
             )}
@@ -286,8 +286,7 @@ function AfdianLoginDialog({
 
         <div className="mt-4 flex justify-end">
           <Button variant="soft" color="gray" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
+            {t("取消")}</Button>
         </div>
       </Dialog.Content>
     </Dialog.Root>
@@ -299,6 +298,7 @@ export default function AfdianAccountSection({
 }: {
   showNotifications?: boolean;
 }) {
+  const { t } = useCcI18n();
   const queryClient = useQueryClient();
   const nativeAvailable = isAfdianNativeAvailable();
   const notificationSupported = isAfdianMessageNotificationSupported();
@@ -337,7 +337,7 @@ export default function AfdianAccountSection({
   const handleNotificationChange = async (next: boolean) => {
     if (!next) {
       setNotificationsEnabled(false);
-      toast.success("已关闭爱发电私信通知");
+      toast.success(t("已关闭爱发电私信通知"));
       return;
     }
     if (!connected || updatingNotification) return;
@@ -348,14 +348,14 @@ export default function AfdianAccountSection({
       if (!granted) granted = (await requestPermission()) === "granted";
       if (!granted) {
         setNotificationsEnabled(false);
-        toast.error("未获得系统通知权限");
+        toast.error(ccT("未获得系统通知权限"));
         return;
       }
       setNotificationsEnabled(true);
-      toast.success("已开启爱发电私信通知");
+      toast.success(t("已开启爱发电私信通知"));
     } catch {
       setNotificationsEnabled(false);
-      toast.error("无法开启系统通知");
+      toast.error(ccT("无法开启系统通知"));
     } finally {
       setUpdatingNotification(false);
     }
@@ -377,7 +377,7 @@ export default function AfdianAccountSection({
       queryClient.removeQueries({ queryKey: AFDIAN_INCOME_QUERY_KEY });
       setAfdianMessageNotificationsEnabled(false);
       setAfdianAiAutoReplyEnabled(false);
-      toast.success("已退出爱发电账户");
+      toast.success(t("已退出爱发电账户"));
     } catch (error) {
       toast.error(getAfdianErrorMessage(error, "退出爱发电账户失败"));
     } finally {
@@ -415,16 +415,15 @@ export default function AfdianAccountSection({
             <Avatar size="3" radius="full" color="gray" fallback={<CoinIcon size={20} />} />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 text-sm font-medium text-[var(--gray-12)]">
-                爱发电<Badge color="gray">可选</Badge>
+                {t("爱发电")}<Badge color="gray">{t("可选")}</Badge>
               </p>
-              <p className="text-xs text-[var(--gray-11)]">爱发电登录仅支持客户端。</p>
+              <p className="text-xs text-[var(--gray-11)]">{t("爱发电登录仅支持客户端。")}</p>
             </div>
           </div>
         ) : sessionQuery.isLoading ? (
           <div className="flex items-center gap-2 px-2 py-3 text-sm text-[var(--gray-11)]">
             <Spinner size="1" />
-            正在读取登录状态
-          </div>
+            {t("正在读取登录状态")}</div>
         ) : sessionQuery.isError ? (
           <Callout.Root color="red">
             <Callout.Icon>
@@ -435,13 +434,12 @@ export default function AfdianAccountSection({
                 <span>
                   {getAfdianErrorMessage(
                     sessionQuery.error,
-                    "无法读取爱发电登录状态",
+                    t("无法读取爱发电登录状态"),
                   )}
                 </span>
                 <Button variant="soft" onClick={() => void sessionQuery.refetch()}>
                   <ArrowClockwiseIcon size={14} />
-                  重试
-                </Button>
+                  {t("重试")}</Button>
               </div>
             </Callout.Text>
           </Callout.Root>
@@ -450,10 +448,10 @@ export default function AfdianAccountSection({
             <Avatar size="3" radius="full" color="green" fallback={<ShieldCheckIcon size={20} />} />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 text-sm font-medium text-[var(--gray-12)]">
-                爱发电<Badge color="gray">可选</Badge>
+                {t("爱发电")}<Badge color="gray">{t("可选")}</Badge>
               </p>
               <p className="truncate text-xs text-[var(--gray-11)]">
-                {sessionQuery.data.displayName || "已连接爱发电"}
+                {sessionQuery.data.displayName || t("已连接爱发电")}
               </p>
             </div>
             <Button
@@ -463,36 +461,34 @@ export default function AfdianAccountSection({
               onClick={() => void handleLogout()}
             >
               {loggingOut ? <Spinner size="1" /> : <SignOutIcon size={15} />}
-              退出登录
-            </Button>
+              {t("退出登录")}</Button>
           </div>
         ) : (
           <div className="flex items-center gap-3 px-2 py-3">
             <Avatar size="3" radius="full" color="gray" fallback={<CoinIcon size={20} />} />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 text-sm font-medium text-[var(--gray-12)]">
-                爱发电<Badge color="gray">可选</Badge>
+                {t("爱发电")}<Badge color="gray">{t("可选")}</Badge>
               </p>
               <p className="text-xs text-[var(--gray-11)]">
-                支持账号密码或短信验证码登录
-              </p>
+                {t("支持账号密码或短信验证码登录")}</p>
             </div>
-            <Button onClick={handleOpenLogin}>登录爱发电</Button>
+            <Button onClick={handleOpenLogin}>{t("登录爱发电")}</Button>
           </div>
         )}
 
         {showNotifications && notificationSupported && (
           <div className="flex items-center gap-3 border-t border-[var(--gray-a5)] px-2 py-3">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-[var(--gray-12)]">新私信系统通知</p>
+              <p className="text-sm font-medium text-[var(--gray-12)]">{t("新私信系统通知")}</p>
               <p className="text-xs text-[var(--gray-11)]">
                 {connected
-                  ? "应用运行时收到新私信后发送系统通知"
-                  : "登录爱发电后可开启"}
+                  ? t("应用运行时收到新私信后发送系统通知")
+                  : t("登录爱发电后可开启")}
               </p>
             </div>
             <Switch
-              aria-label="新私信系统通知"
+              aria-label={t("新私信系统通知")}
               checked={connected && notificationsEnabled}
               disabled={!connected || updatingNotification}
               onCheckedChange={(next) => void handleNotificationChange(next)}
@@ -503,22 +499,19 @@ export default function AfdianAccountSection({
 
       <Dialog.Root open={disclaimerOpen} onOpenChange={setDisclaimerOpen}>
         <Dialog.Content maxWidth="460px">
-          <Dialog.Title>免责声明</Dialog.Title>
+          <Dialog.Title>{t("免责声明")}</Dialog.Title>
           <Dialog.Description size="2" className="text-white/70">
-            本应用仅供学习和参考使用，与爱发电官方无隶属、授权或合作关系。请遵守平台规则和当地法律法规。
-          </Dialog.Description>
+            {t("本应用仅供学习和参考使用，与爱发电官方无隶属、授权或合作关系。请遵守平台规则和当地法律法规。")}</Dialog.Description>
           <div className="mt-5 flex flex-col gap-2">
             <Button className="w-full" onClick={handleAcceptDisclaimer}>
-              同意
-            </Button>
+              {t("同意")}</Button>
             <Button
               className="w-full"
               color="gray"
               variant="soft"
               onClick={() => setDisclaimerOpen(false)}
             >
-              不同意
-            </Button>
+              {t("不同意")}</Button>
           </div>
         </Dialog.Content>
       </Dialog.Root>

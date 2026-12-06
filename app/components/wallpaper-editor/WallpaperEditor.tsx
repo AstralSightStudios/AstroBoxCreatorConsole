@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import {
@@ -180,6 +181,7 @@ export function WallpaperEditor({
     onBack,
     onChange,
 }: WallpaperEditorProps) {
+  const { t } = useCcI18n();
     const [configHistory, dispatchConfigHistory] = useReducer(
         wallpaperEditorHistoryReducer,
         initialConfig,
@@ -263,7 +265,7 @@ export function WallpaperEditor({
             .catch(() => {
                 if (!cancelled) {
                     setDeviceOptions([]);
-                    setDeviceOptionsError("设备库加载失败");
+                    setDeviceOptionsError(t("设备库加载失败"));
                 }
             })
             .finally(() => {
@@ -408,7 +410,7 @@ export function WallpaperEditor({
             setBaseImage(image);
         } catch (error) {
             console.error("测试壁纸加载失败", error);
-            setApplyError("测试壁纸加载失败，请更换图片。");
+            setApplyError(t("测试壁纸加载失败，请更换图片。"));
         }
     }, []);
 
@@ -439,7 +441,7 @@ export function WallpaperEditor({
             const url = URL.createObjectURL(archive);
             const link = document.createElement("a");
             link.href = url;
-            link.download = `${title?.trim() || "wallpaper"}-全部设备.zip`;
+            link.download = t("{1}-全部设备.zip", [title?.trim() || "wallpaper"]);
             link.click();
             URL.revokeObjectURL(url);
         } catch (error) {
@@ -601,7 +603,7 @@ export function WallpaperEditor({
                           };
                           return {
                               id: genId("text"),
-                              name: "文字",
+                              name: t("文字"),
                               type: "text",
                               clip: "frame",
                               opacity: { default: 1, min: 0, max: 1, step: 0.01, adjustable: true },
@@ -612,7 +614,7 @@ export function WallpaperEditor({
                               font: {
                                   default: "sans-serif",
                                   adjustable: true,
-                                  options: [{ id: "sans-serif", name: "默认字体", family: "sans-serif" }],
+                                  options: [{ id: "sans-serif", name: t("默认字体"), family: "sans-serif" }],
                               },
                               fontSize: { default: fontSize, min: 8, max: 120, step: 1, adjustable: true },
                               fontWeight: { default: 400, min: 400, max: 400, step: 1, adjustable: false },
@@ -626,7 +628,7 @@ export function WallpaperEditor({
                     : kind === "wallpaper"
                       ? {
                             id: genId("photo"),
-                            name: "壁纸层",
+                            name: t("壁纸层"),
                             type: "wallpaper",
                             clip: "frame",
                             blur: { default: 0, min: 0, max: 30, step: 1, adjustable: true },
@@ -639,7 +641,7 @@ export function WallpaperEditor({
                               const canvasH = template.canvas?.height ?? 0;
                               return {
                                   id: genId("glass"),
-                                  name: "玻璃",
+                                  name: t("玻璃"),
                                   type: "glass",
                                   clip: "frame",
                                   opacity: { default: 1, min: 0, max: 1, step: 0.01, adjustable: true },
@@ -657,7 +659,7 @@ export function WallpaperEditor({
                           })()
                         : {
                             id: genId("tint"),
-                            name: "明暗层",
+                            name: t("明暗层"),
                             type: "tint",
                             clip: "frame",
                             amount: { default: 0, min: -1, max: 1, step: 0.01, adjustable: true },
@@ -710,7 +712,7 @@ export function WallpaperEditor({
 
             const sourceAsset = assetFiles[sourcePath];
             if (!sourceAsset) {
-                setApplyError("找不到原始图片素材，无法生成镜像。");
+                setApplyError(t("找不到原始图片素材，无法生成镜像。"));
                 return;
             }
 
@@ -725,7 +727,7 @@ export function WallpaperEditor({
                         nextFlipY,
                     );
                 } catch (error) {
-                    setApplyError(`镜像素材生成失败：${(error as Error).message ?? "未知错误"}`);
+                    setApplyError(`镜像素材生成失败：${(error as Error).message ?? t("未知错误")}`);
                     return;
                 }
                 setAssetFiles((prev) => ({ ...prev, [variantPath]: variantAsset! }));
@@ -795,7 +797,7 @@ export function WallpaperEditor({
                 setApplyError("");
             } catch (error) {
                 console.error("[wallpaper] 蒙版导入失败", error);
-                setApplyError(`蒙版导入失败：${(error as Error).message ?? "未知错误"}`);
+                setApplyError(`蒙版导入失败：${(error as Error).message ?? t("未知错误")}`);
             }
         },
         [activeIndex, config, selectedLayerId],
@@ -864,7 +866,7 @@ export function WallpaperEditor({
                         : {
                               default: "sans-serif",
                               adjustable: true,
-                              options: [{ id: "sans-serif", name: "默认字体", family: "sans-serif" }],
+                              options: [{ id: "sans-serif", name: t("默认字体"), family: "sans-serif" }],
                           };
                 const options = [...(fontControl.options ?? []).filter((entry) => entry.id !== option.id), option];
                 const patch = {
@@ -1102,7 +1104,7 @@ export function WallpaperEditor({
         const text = await file.text();
         const { config: parsed, issues } = parseAndValidate(text, baseUrl);
         if (!parsed) {
-            setApplyError(`导入失败：${issues[0] ?? "JSON 无效"}`);
+            setApplyError(`导入失败：${issues[0] ?? t("JSON 无效")}`);
             return;
         }
         setConfig(parsed);
@@ -1151,8 +1153,7 @@ export function WallpaperEditor({
                 style={{ background: "var(--color-editor-canvas)" }}
             >
                 <div className="wallpaper-editor-narrow-screen-notice" role="status">
-                    请切换至宽屏幕使用壁纸编辑器
-                </div>
+                    {t("请切换至宽屏幕使用壁纸编辑器")}</div>
                 {onBack && (
                     <button
                         type="button"
@@ -1160,11 +1161,10 @@ export function WallpaperEditor({
                         className="wallpaper-editor-empty-back absolute left-3 top-3 flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-white/60 transition hover:bg-white/10 hover:text-white"
                     >
                         <ArrowLeftIcon size={16} weight="regular" />
-                        返回
-                    </button>
+                        {t("返回")}</button>
                 )}
                 <div className="flex max-w-2xl flex-col gap-3">
-                    <p className="text-center text-base font-medium text-white">从设备模板开始，或导入已有配置</p>
+                    <p className="text-center text-base font-medium text-white">{t("从设备模板开始，或导入已有配置")}</p>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                         {WALLPAPER_DEVICE_PRESETS.map((preset) => (
                             <button
@@ -1186,8 +1186,7 @@ export function WallpaperEditor({
                         className="mt-2 flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-transparent px-4 py-2.5 text-sm text-white/70 transition hover:border-white/30"
                     >
                         <FileCodeIcon size={16} weight="regular" />
-                        导入壁纸配置 JSON
-                    </button>
+                        {t("导入壁纸配置 JSON")}</button>
                     <input
                         ref={importInputRef}
                         type="file"
@@ -1211,27 +1210,24 @@ export function WallpaperEditor({
             style={{ background: "var(--color-editor-bg)" }}
         >
             <div className="wallpaper-editor-narrow-screen-notice" role="status">
-                请切换至宽屏幕使用壁纸编辑器
-            </div>
+                {t("请切换至宽屏幕使用壁纸编辑器")}</div>
             {configIssues.length > 0 && viewMode === "visual" && (
                 <div className="shrink-0 border-t border-amber-400/30 bg-amber-400/10 px-3 py-2">
                     <div className="flex items-center justify-between gap-3">
                         <p className="text-xs font-medium text-amber-200">
-                            配置有 {configIssues.length} 处不合法，已暂停实时渲染。
-                        </p>
+                            {t("配置有")} {configIssues.length} {t("处不合法，已暂停实时渲染。")}</p>
                         <button
                             type="button"
                             onClick={openJsonView}
                             className="shrink-0 rounded-md border border-amber-400/40 px-2 py-0.5 text-xs text-amber-200 transition hover:bg-amber-400/10"
                         >
-                            前往 JSON 修复
-                        </button>
+                            {t("前往 JSON 修复")}</button>
                     </div>
                     <ul className="mt-1 list-disc pl-5 text-[11px] leading-4 text-amber-100/70">
                         {configIssues.slice(0, 4).map((issue, index) => (
                             <li key={index}>{issue}</li>
                         ))}
-                        {configIssues.length > 4 && <li>… 其余 {configIssues.length - 4} 条</li>}
+                        {configIssues.length > 4 && <li>{t("… 其余")} {configIssues.length - 4} {t("条")}</li>}
                     </ul>
                 </div>
             )}
@@ -1289,7 +1285,7 @@ export function WallpaperEditor({
                                 onDuplicateTemplate={handleDuplicateTemplate}
                                 onRemoveTemplate={handleRemoveTemplate}
                                 onRenderError={(message) =>
-                                    setApplyError(message ? `渲染失败：${message}` : "")
+                                    setApplyError(message ? t("渲染失败：{1}", [message]) : "")
                                 }
                             />
                         </main>
@@ -1341,17 +1337,16 @@ export function WallpaperEditor({
             >
                 <AlertDialog.Content maxWidth="420px">
                     <AlertDialog.Title>
-                        {pendingDelete?.kind === "template" ? "删除设备" : "删除图层"}
+                        {pendingDelete?.kind === "template" ? t("删除设备") : t("删除图层")}
                     </AlertDialog.Title>
                     <AlertDialog.Description size="2">
-                        确定删除“{pendingDelete?.name ?? "当前项目"}”吗？删除后可以撤销。
-                    </AlertDialog.Description>
+                        {t("确定删除“")}{pendingDelete?.name ?? t("当前项目")}{t("”吗？删除后可以撤销。")}</AlertDialog.Description>
                     <div className="mt-4 flex justify-end gap-2">
                         <AlertDialog.Cancel>
-                            <Button variant="soft" color="gray">取消</Button>
+                            <Button variant="soft" color="gray">{t("取消")}</Button>
                         </AlertDialog.Cancel>
                         <AlertDialog.Action>
-                            <Button color="red" onClick={handleConfirmDelete}>确认删除</Button>
+                            <Button color="red" onClick={handleConfirmDelete}>{t("确认删除")}</Button>
                         </AlertDialog.Action>
                     </div>
                 </AlertDialog.Content>

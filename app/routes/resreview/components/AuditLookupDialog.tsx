@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Button,
@@ -26,6 +27,7 @@ export function AuditLookupDialog({
   onOpenChange,
   onOpenPull,
 }: AuditLookupDialogProps) {
+  const { t } = useCcI18n();
   const [input, setInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -83,11 +85,9 @@ export function AuditLookupDialog({
   return (
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Content className="w-[calc(100vw-2rem)] max-w-[460px]">
-        <Dialog.Title>提交回查</Dialog.Title>
+        <Dialog.Title>{t("提交回查")}</Dialog.Title>
         <Dialog.Description size="2" className="text-white/60">
-          输入 PR 链接、以 # 开头的 PR 序号，或以 id: 开头的资源 ID，直接定位到
-          对应提交。
-        </Dialog.Description>
+          {t("输入 PR 链接、以 # 开头的 PR 序号，或以 id: 开头的资源 ID，直接定位到 对应提交。")}</Dialog.Description>
 
         <form className="mt-4 flex flex-col gap-3" onSubmit={handleSubmit}>
           <TextField.Root
@@ -98,23 +98,22 @@ export function AuditLookupDialog({
               setInput(event.target.value);
               if (error) setError("");
             }}
-            placeholder="#1654 或 id:979821130209"
-            aria-label="PR 链接、#序号或资源 ID"
+            placeholder={t("#1654 或 id:979821130209")}
+            aria-label={t("PR 链接、#序号或资源 ID")}
             enterKeyHint="go"
             disabled={submitting}
           />
 
           <p className="text-xs leading-relaxed text-white/45">
-            PR 序号请以{" "}
+            {t("PR 序号请以")}{" "}
             <code className="rounded bg-white/10 px-1 py-0.5 text-white/70">
               #
             </code>{" "}
-            开头；资源 ID 请以{" "}
+            {t("开头；资源 ID 请以")}{" "}
             <code className="rounded bg-white/10 px-1 py-0.5 text-white/70">
               id:
             </code>{" "}
-            开头。也可以直接粘贴 GitHub PR 链接。
-          </p>
+            {t("开头。也可以直接粘贴 GitHub PR 链接。")}</p>
 
           {error && (
             <div
@@ -134,8 +133,7 @@ export function AuditLookupDialog({
               color="gray"
               onClick={() => handleOpenChange(false)}
             >
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button
               type="submit"
               size="3"
@@ -144,13 +142,11 @@ export function AuditLookupDialog({
               {submitting ? (
                 <>
                   <Spinner size="1" />
-                  正在反查...
-                </>
+                  {t("正在反查...")}</>
               ) : (
                 <>
                   <MagnifyingGlass size={15} weight="bold" />
-                  直接进入
-                </>
+                  {t("直接进入")}</>
               )}
             </Button>
           </div>

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from "react";
 import { WallpaperStage } from "@claralight-design/wallpaper-engine/react";
@@ -188,6 +189,7 @@ function LayerEditOverlay({
     onBegin: () => void;
     onEnd: () => void;
 }) {
+  const { t } = useCcI18n();
     const frame = layerEditFrame(layer);
     const interactionRef = useRef<LayerEditInteraction | null>(null);
     if (!frame) return null;
@@ -341,10 +343,10 @@ function LayerEditOverlay({
     };
 
     const handles: Array<{ x: -1 | 1; y: -1 | 1; label: string }> = [
-        { x: -1, y: -1, label: "左上" },
-        { x: 1, y: -1, label: "右上" },
-        { x: -1, y: 1, label: "左下" },
-        { x: 1, y: 1, label: "右下" },
+        { x: -1, y: -1, label: t("左上") },
+        { x: 1, y: -1, label: t("右上") },
+        { x: -1, y: 1, label: t("左下") },
+        { x: 1, y: 1, label: t("右下") },
     ];
 
     return (
@@ -383,12 +385,12 @@ function LayerEditOverlay({
                                 borderRadius: 3,
                             }}
                         >
-                            {layer.name || (frame.kind === "glass" ? "玻璃" : frame.kind === "text" ? "文字" : "图片")}
+                            {layer.name || (frame.kind === "glass" ? t("玻璃") : frame.kind === "text" ? t("文字") : t("图片"))}
                         </span>
                         <div
                             role="button"
                             tabIndex={0}
-                            aria-label="拖拽旋转"
+                            aria-label={t("拖拽旋转")}
                             className="absolute -top-5 left-1/2 grid h-4 w-4 -translate-x-1/2 cursor-grab place-items-center rounded-full border border-[var(--color-editor-blue-fg)] bg-[var(--color-editor-blue-bg)] text-[9px] text-white"
                             onPointerDown={(event) => beginInteraction(event, "rotate")}
                             onKeyDown={(event) => {
@@ -415,7 +417,7 @@ function LayerEditOverlay({
                         key={`${handle.x}-${handle.y}`}
                         role="button"
                         tabIndex={0}
-                        aria-label={`缩放${handle.label}`}
+                        aria-label={t("缩放{1}", [handle.label])}
                         className="pointer-events-auto absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize rounded-sm border border-white bg-[var(--color-editor-blue-fg)]"
                         style={{
                             left: handle.x === -1 ? "0%" : "100%",
@@ -510,6 +512,7 @@ export function CanvasStage({
     onRenderError,
     deviceOptions,
 }: CanvasStageProps) {
+  const { t } = useCcI18n();
     const gestureCountRef = useRef(0);
     const [gestureActive, setGestureActive] = useState(false);
     const simplified = Boolean(simplify) || gestureActive;
@@ -531,8 +534,7 @@ export function CanvasStage({
         return (
             <div className="flex h-full w-full items-center justify-center px-6">
                 <p className="text-sm text-white/45">
-                    暂无可用模板，请先在左侧新建图层或检查配置。
-                </p>
+                    {t("暂无可用模板，请先在左侧新建图层或检查配置。")}</p>
             </div>
         );
     }
@@ -582,7 +584,7 @@ export function CanvasStage({
                                     <div className="flex items-center" style={{ gap: 2 }}>
                                         <button
                                             type="button"
-                                            title="复制设备"
+                                            title={t("复制设备")}
                                             onClick={() => onDuplicateTemplate(index)}
                                             className="grid place-items-center rounded text-white/60 transition hover:bg-white/10 hover:text-white"
                                             style={{ width: 24, height: 24 }}
@@ -591,7 +593,7 @@ export function CanvasStage({
                                         </button>
                                         <button
                                             type="button"
-                                            title="删除设备"
+                                            title={t("删除设备")}
                                             disabled={!canDelete}
                                             onClick={() => onRemoveTemplate(index)}
                                             className="grid place-items-center rounded text-white/60 transition hover:bg-red-400/20 hover:text-red-300 disabled:opacity-30"

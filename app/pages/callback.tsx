@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { SDK, persistAstroboxAccount } from "~/logic/account/astrobox";
@@ -11,6 +12,7 @@ type TokenResponse = {
 };
 
 export default function LoginCallback() {
+  const { t } = useCcI18n();
     const [message, setMessage] = useState("Redirecting...");
     const [hasError, setHasError] = useState(false);
     const handledRef = useRef(false);
@@ -30,7 +32,7 @@ export default function LoginCallback() {
                 )) as TokenResponse;
 
                 if (!tokenResponse?.token) {
-                    const errMsg = tokenResponse?.error || "拿不到token。";
+                    const errMsg = tokenResponse?.error || t("拿不到token。");
                     throw new Error(errMsg);
                 }
 
@@ -49,7 +51,7 @@ export default function LoginCallback() {
             } catch (error) {
                 console.error(error);
                 const errMessage =
-                    error instanceof Error ? error.message : "登录失败";
+                    error instanceof Error ? error.message : t("登录失败");
                 setMessage(errMessage);
                 setHasError(true);
             }
@@ -58,7 +60,7 @@ export default function LoginCallback() {
         if (window.location.href.includes("code=")) {
             void handleCallback();
         } else {
-            setMessage("你几把的为什么会缺少授权参数。");
+            setMessage(t("你几把的为什么会缺少授权参数。"));
             setHasError(true);
         }
     }, []);
@@ -69,7 +71,7 @@ export default function LoginCallback() {
             style={{ height: "100dvh", minHeight: "100dvh" }}
         >
             <p className="text-size-large font-bold text-center">
-                {hasError ? "登录失败" : "正在登录..."}
+                {hasError ? t("登录失败") : t("正在登录...")}
             </p>
             <p className="text-size-medium text-gray-500">{message}</p>
             {hasError && (
@@ -77,8 +79,7 @@ export default function LoginCallback() {
                     onClick={() => navigate("/")}
                     className="mt-2 px-4 py-2 rounded-xl corner-rounded border border-white/10 bg-nav-item text-sm font-medium text-white hover:bg-nav-item-hover transition"
                 >
-                    返回主页
-                </button>
+                    {t("返回主页")}</button>
             )}
         </div>
     );

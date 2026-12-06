@@ -82,11 +82,9 @@ import BetaUpdateAvailableDialog from "~/components/update/BetaUpdateAvailableDi
 import AccountsSection from "~/components/settings/AccountsSection";
 import AfdianAiAutoReplySection from "~/components/settings/AfdianAiAutoReplySection";
 import SupportContactsSection from "~/components/settings/SupportContactsSection";
-import {
-  CC_SUPPORTED_LANGS,
+import { CC_SUPPORTED_LANGS,
   useCcI18n,
-  type CcLangPreference,
-} from "~/i18n/core";
+  type CcLangPreference, ccT } from "~/i18n/core";
 import {
   checkForBetaUpdate,
   checkForUpdate,
@@ -170,6 +168,7 @@ function isShareCanceled(error: unknown): boolean {
 
 /** 日志与诊断：级别调节、打开日志目录、导出日志包。 */
 function LogsSection() {
+  const { t } = useCcI18n();
   const embedState = useAbEmbedState();
   const [level, setLevelState] = useState<LogLevel>(getLogLevel());
   const [exporting, setExporting] = useState(false);
@@ -203,25 +202,25 @@ function LogsSection() {
     if (next === level) return;
     setLogLevel(next);
     setLevelState(next);
-    toast.success(`日志级别已切换为 ${next.toUpperCase()}`);
+    toast.success(t("日志级别已切换为 {1}", [next.toUpperCase()]));
   };
 
   const handleOpenLogDir = async () => {
     if (embedState.embedded) {
       try {
         await openLogDirViaAbHost();
-        reportSuccess("settings/logs", "已打开日志文件夹");
+        reportSuccess("settings/logs", t("已打开日志文件夹"));
       } catch (error) {
-        reportFailure("settings/logs", "无法打开日志文件夹", error);
+        reportFailure("settings/logs", t("无法打开日志文件夹"), error);
       }
       return;
     }
     if (!isTauriRuntime()) return;
     try {
       await openPath(await appLogDir());
-      reportSuccess("settings/logs", "已打开日志文件夹");
+      reportSuccess("settings/logs", t("已打开日志文件夹"));
     } catch (error) {
-      reportFailure("settings/logs", "无法打开日志文件夹", error);
+      reportFailure("settings/logs", t("无法打开日志文件夹"), error);
     }
   };
 
@@ -242,12 +241,12 @@ function LogsSection() {
         });
         if (result.canceled) return;
         if (result.shared) {
-          reportSuccess("settings/logs", "已通过系统分享导出日志包");
+          reportSuccess("settings/logs", t("已通过系统分享导出日志包"));
         } else {
           const sizeBytes = result.fileSize ?? archive.fileSize;
           reportSuccess(
             "settings/logs",
-            `日志包已保存（${(sizeBytes / 1024).toFixed(1)} KB）`,
+            t("日志包已保存（{1} KB）", [(sizeBytes / 1024).toFixed(1)]),
             { data: result },
           );
         }
@@ -258,9 +257,9 @@ function LogsSection() {
         .replace(/[:T]/g, "-")
         .slice(0, 19);
       const targetPath = await save({
-        title: "导出日志包（含构建与设备信息）",
+        title: t("导出日志包（含构建与设备信息）"),
         defaultPath: `astroboxcc-logs-${stamp}.tar.gz`,
-        filters: [{ name: "日志包", extensions: ["gz"] }],
+        filters: [{ name: t("日志包"), extensions: ["gz"] }],
       });
       if (!targetPath) return;
       const result = await invoke<{
@@ -269,12 +268,12 @@ function LogsSection() {
       }>("export_logs_archive", { targetPath, clientDiagnostics });
       reportSuccess(
         "settings/logs",
-        `日志包已保存（${(result.fileSize / 1024).toFixed(1)} KB）`,
+        t("日志包已保存（{1} KB）", [(result.fileSize / 1024).toFixed(1)]),
         { data: result },
       );
     } catch (error) {
       if (isShareCanceled(error)) return;
-      reportFailure("settings/logs", "导出日志包失败", error);
+      reportFailure("settings/logs", t("导出日志包失败"), error);
     } finally {
       setExporting(false);
     }
@@ -282,7 +281,7 @@ function LogsSection() {
 
   const shareViaWebShareApi = async (archive: LogArchivePayload) => {
     if (typeof navigator.share !== "function") {
-      throw new Error("当前环境不支持系统分享");
+      throw new Error(t("当前环境不支持系统分享"));
     }
     const shareFile = new File(
       [decodeBase64ToUint8Array(archive.dataBase64)],
@@ -297,7 +296,7 @@ function LogsSection() {
       typeof navigator.canShare === "function" &&
       !navigator.canShare(shareData)
     ) {
-      throw new Error("当前环境不支持分享文件");
+      throw new Error(t("当前环境不支持分享文件"));
     }
     await navigator.share(shareData);
   };
@@ -317,21 +316,21 @@ function LogsSection() {
           mode: "share",
         });
         if (!result.canceled) {
-          reportSuccess("settings/logs", "已通过系统分享导出日志包");
+          reportSuccess("settings/logs", t("已通过系统分享导出日志包"));
         }
         return;
       }
       const archive = await invoke<LogArchivePayload>("prepare_logs_archive");
       if (platform === "android") {
         await invoke("share_logs_archive", { payload: archive });
-        reportSuccess("settings/logs", "已通过系统分享导出日志包");
+        reportSuccess("settings/logs", t("已通过系统分享导出日志包"));
       } else {
         await shareViaWebShareApi(archive);
-        reportSuccess("settings/logs", "已通过系统分享导出日志包");
+        reportSuccess("settings/logs", t("已通过系统分享导出日志包"));
       }
     } catch (error) {
       if (isShareCanceled(error)) return;
-      reportFailure("settings/logs", "分享日志包失败", error);
+      reportFailure("settings/logs", t("分享日志包失败"), error);
     } finally {
       setExporting(false);
     }
@@ -394,12 +393,12 @@ function LogsSection() {
 
   return (
     <SectionCard
-      title="日志"
-      description="运行日志与资源发布/编辑流程记录，用于问题排查；敏感密钥已自动脱敏"
+      title={t("日志")}
+      description={t("运行日志与资源发布/编辑流程记录，用于问题排查；敏感密钥已自动脱敏")}
     >
       <div className="flex flex-col gap-3 px-2 pb-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] text-white/50">全局日志级别</span>
+          <span className="text-[12px] text-white/50">{t("全局日志级别")}</span>
           <div className="flex overflow-hidden rounded-lg border border-white/[0.08]">
             {LOG_LEVEL_OPTIONS.map((option) => (
               <button
@@ -426,7 +425,7 @@ function LogsSection() {
               onClick={() => void handleShareArchive()}
             >
               <ShareNetworkIcon size={15} />
-              {exporting ? "正在打包..." : "分享日志包 (.tar.gz)"}
+              {exporting ? t("正在打包...") : t("分享日志包 (.tar.gz)")}
             </Button>
           ) : (
             <>
@@ -436,8 +435,7 @@ function LogsSection() {
                 onClick={() => void handleOpenLogDir()}
               >
                 <FolderOpenIcon size={15} />
-                打开日志文件夹
-              </Button>
+                {t("打开日志文件夹")}</Button>
               <Button
                 variant="soft"
                 size="2"
@@ -445,7 +443,7 @@ function LogsSection() {
                 onClick={() => void handleExportArchive()}
               >
                 <DownloadSimpleIcon size={15} />
-                {exporting ? "正在打包..." : "拉取日志包 (.tar.gz)"}
+                {exporting ? t("正在打包...") : t("拉取日志包 (.tar.gz)")}
               </Button>
             </>
           )}
@@ -453,15 +451,10 @@ function LogsSection() {
         <p className="text-[11.5px] leading-snug text-white/40">
           {isNativeMobile ? (
             <>
-              手机系统不允许直接打开应用日志目录，请通过系统分享导出日志包
-              （可选择「存储到文件」等保存位置）后再附上。日志包含最近运行日志与资源发布/编辑会话记录。
-              全局日志保留 7 天，资源会话日志保留 30 天。
-            </>
+              {t("手机系统不允许直接打开应用日志目录，请通过系统分享导出日志包 （可选择「存储到文件」等保存位置）后再附上。日志包含最近运行日志与资源发布/编辑会话记录。 全局日志保留 7 天，资源会话日志保留 30 天。")}</>
           ) : (
             <>
-              日志包内含最近运行日志、资源发布/编辑会话记录以及构建与设备诊断信息，
-              可在反馈问题时附上。全局日志保留 7 天，资源会话日志保留 30 天。
-            </>
+              {t("日志包内含最近运行日志、资源发布/编辑会话记录以及构建与设备诊断信息， 可在反馈问题时附上。全局日志保留 7 天，资源会话日志保留 30 天。")}</>
           )}
         </p>
       </div>
@@ -647,6 +640,7 @@ function NavItemSettingsRow({
   onKeyboardMove: (direction: -1 | 1) => void;
   last: boolean;
 }) {
+  const { t } = useCcI18n();
   const IconComponent = item.icon;
   const isAlwaysVisible = Boolean(item.alwaysVisible);
 
@@ -658,7 +652,7 @@ function NavItemSettingsRow({
       <button
         type="button"
         disabled={!draggable}
-        aria-label={`拖动排序${item.label}`}
+        aria-label={t("拖动排序{1}", [t(item.label)])}
         aria-pressed={dragging}
         className="flex size-8 shrink-0 touch-none items-center justify-center rounded-md text-white/35 outline-none transition-colors enabled:cursor-grab enabled:hover:bg-white/[0.06] enabled:hover:text-white/70 enabled:active:cursor-grabbing disabled:opacity-25"
         onPointerDown={onDragStart}
@@ -685,18 +679,18 @@ function NavItemSettingsRow({
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[13.5px] font-medium text-white">
-          {item.label}
+          {t(item.label)}
         </span>
         {isAlwaysVisible ? (
-          <span className="text-[11px] text-white/40">始终显示</span>
+          <span className="text-[11px] text-white/40">{t("始终显示")}</span>
         ) : item.fixedPosition ? (
-          <span className="text-[11px] text-white/40">固定在导航底部</span>
+          <span className="text-[11px] text-white/40">{t("固定在导航底部")}</span>
         ) : null}
       </div>
       <Switch
         checked={isAlwaysVisible || visible}
         disabled={isAlwaysVisible}
-        aria-label={`显示${item.label}`}
+        aria-label={t("显示{1}", [t(item.label)])}
         onCheckedChange={(checked) =>
           saveNavItemVisibility(item.id, checked)
         }
@@ -712,6 +706,7 @@ function NavigationItemsSettings({
   preferences: NavItemPreferences;
   roles: readonly string[];
 }) {
+  const { t } = useCcI18n();
   const embedState = useAbEmbedState();
   const hideAfdian = shouldHideAfdianInEmbed(embedState);
   const [dragState, setDragState] = useState<NavDragState | null>(null);
@@ -849,7 +844,7 @@ function NavigationItemsSettings({
             className="flex flex-col gap-1.5"
           >
             <p className="px-1 text-[12px] font-medium text-white/50">
-              {section.title ?? "常用"}
+              {section.title ? t(section.title) : t("常用")}
             </p>
             <div className="overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">
               {displayedItems.map((item, index) => (
@@ -969,11 +964,9 @@ export default function Settings({
     setMediaCacheLimitMbState(limitMb);
     toast.success(
       limitMb > 0
-        ? `图片缓存上限已设为 ${
-            MEDIA_CACHE_LIMIT_OPTIONS.find((option) => option.mb === limitMb)
-              ?.label ?? `${limitMb} MB`
-          }`
-        : "已关闭图片持久缓存",
+        ? t("图片缓存上限已设为 {1}", [MEDIA_CACHE_LIMIT_OPTIONS.find((option) => option.mb === limitMb)
+              ?.label ?? `${limitMb} MB`])
+        : t("已关闭图片持久缓存"),
     );
   };
 
@@ -982,7 +975,7 @@ export default function Settings({
     try {
       clearMediaProxyCache();
       await clearMediaCache();
-      toast.success("图片缓存已清空");
+      toast.success(t("图片缓存已清空"));
     } catch (error) {
       toast.error(
         `清空图片缓存失败：${error instanceof Error ? error.message : String(error)}`,
@@ -1010,8 +1003,8 @@ export default function Settings({
     (option) => option.path === currentStartupPage,
   );
   const startupPageHint = currentStartupOption
-    ? `打开软件后直接进入「${currentStartupOption.label}」`
-    : "打开软件后直接进入概览页";
+    ? t("打开软件后直接进入「{1}」", [currentStartupOption.label])
+    : t("打开软件后直接进入概览页");
 
   useEffect(() => {
     if (location.hash !== "#accounts" && location.hash !== "#afdian-account") return;
@@ -1039,7 +1032,7 @@ export default function Settings({
   const handleSelectLoginMethod = (id: AstroboxLoginMethod) => {
     if (id === currentLoginMethod) return;
     saveLoginMethod(id);
-    toast.success(`已切换到 ${LOGIN_METHODS[id].label}`);
+    toast.success(t("已切换到 {1}", [LOGIN_METHODS[id].label]));
   };
 
   const handleSelectUiScale = (factor: number) => {
@@ -1047,7 +1040,7 @@ export default function Settings({
     const option = UI_SCALE_OPTIONS.find((item) => item.factor === factor);
     saveUiScale(factor);
     toast.success(
-      option ? `界面显示比例已调整为 ${option.label}` : "界面显示比例已更新",
+      option ? t("界面显示比例已调整为 {1}", [option.label]) : t("界面显示比例已更新"),
     );
   };
 
@@ -1059,13 +1052,13 @@ export default function Settings({
   const handleSelectReviewMode = (id: PublishMode) => {
     if (id === currentReviewMode) return;
     saveReviewMode(id);
-    toast.success(`审核已切换到 ${PUBLISH_MODES[id].label}`);
+    toast.success(t("审核已切换到 {1}", [PUBLISH_MODES[id].label]));
   };
 
   const confirmSwitch = () => {
     if (!pending) return;
     saveRepoEnvId(pending);
-    toast.success(`已切换到 ${REPO_ENVS[pending].label}`);
+    toast.success(t("已切换到 {1}", [REPO_ENVS[pending].label]));
     setPending(null);
   };
 
@@ -1076,7 +1069,7 @@ export default function Settings({
   const handleCheckUpdate = async () => {
     if (checkingUpdate) return;
     if (!isTauriRuntime() && !appVersion) {
-      toast.info("更新检测仅支持桌面端应用。");
+      toast.info(ccT("更新检测仅支持桌面端应用。"));
       return;
     }
     setCheckingUpdate(true);
@@ -1084,14 +1077,14 @@ export default function Settings({
       const version =
         appVersion ??
         (await import("@tauri-apps/api/app").then((m) => m.getVersion()));
-      if (!version) throw new Error("无法读取当前应用版本号。");
+      if (!version) throw new Error(t("无法读取当前应用版本号。"));
       const update = await checkForUpdate(version);
       if (update) {
         // 手动检查无视「忽略此版本」，始终弹出
         setUpdateInfo(update);
         setUpdateDialogOpen(true);
       } else {
-        toast.success(`当前已是最新版本（v${version}）`);
+        toast.success(t("当前已是最新版本（v{1}）", [version]));
       }
     } catch (err) {
       toast.error(
@@ -1106,7 +1099,7 @@ export default function Settings({
     if (checkingBetaUpdate) return;
     // 浏览器端 `bun dev` 没有 Tauri 版本号，开发模式允许手动触发以便预览弹窗。
     if (!isTauriRuntime() && !appVersion && !import.meta.env.DEV) {
-      toast.info("Beta 更新检测仅支持桌面端应用。");
+      toast.info(ccT("Beta 更新检测仅支持桌面端应用。"));
       return;
     }
     setCheckingBetaUpdate(true);
@@ -1114,12 +1107,12 @@ export default function Settings({
       // 手动检查绕过缓存，并与当前安装的构建做比较
       const result = await checkForBetaUpdate({ force: true });
       if (result.status === "none") {
-        toast.info("未找到可用的 GitHub Actions 构建产物。");
+        toast.info(ccT("未找到可用的 GitHub Actions 构建产物。"));
         return;
       }
       if (result.status === "up-to-date") {
         toast.success(
-          `当前已是最新 Beta 构建（${result.info.buildLabel}）`,
+          t("当前已是最新 Beta 构建（{1}）", [result.info.buildLabel]),
         );
         return;
       }
@@ -1191,12 +1184,12 @@ export default function Settings({
         {/* 界面显示比例 */}
         {!hiddenSections.has("uiScale") && (
         <SectionCard
-          title="界面显示比例"
-          description="调整手机、平板和桌面窗口中的整体界面比例，修改立即生效。放大 UI 比例可能导致不可预见的 UI 细节问题"
+          title={t("界面显示比例")}
+          description={t("调整手机、平板和桌面窗口中的整体界面比例，修改立即生效。放大 UI 比例可能导致不可预见的 UI 细节问题")}
         >
           <div className="flex flex-col gap-2 px-2 pb-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[12px] text-white/50">显示比例</span>
+              <span className="text-[12px] text-white/50">{t("显示比例")}</span>
               <div className="flex flex-wrap overflow-hidden rounded-lg border border-white/[0.08]">
                 {UI_SCALE_OPTIONS.map((option) => {
                   const selected = option.factor === currentUiScale;
@@ -1212,17 +1205,15 @@ export default function Settings({
                           : "text-white/55 hover:bg-white/[0.05] hover:text-white"
                       }`}
                     >
-                      {option.label}
+                      {t(option.label)}
                     </button>
                   );
                 })}
               </div>
             </div>
             <p className="text-[11.5px] leading-snug text-white/40">
-              {selectedUiScaleOption.description}
-              导航、提示和浮层会同步缩放；系统安全区与 macOS 原生标题栏区域保持原始尺寸。壁纸编辑器不随比例缩放。
-              此设置仅保存在本设备。
-            </p>
+              {t(selectedUiScaleOption.description)}
+              {t("导航、提示和浮层会同步缩放；系统安全区与 macOS 原生标题栏区域保持原始尺寸。壁纸编辑器不随比例缩放。 此设置仅保存在本设备。")}</p>
           </div>
         </SectionCard>
         )}
@@ -1230,8 +1221,8 @@ export default function Settings({
         {/* 导航 */}
         {!hiddenSections.has("navigation") && (
         <SectionCard
-          title="导航"
-          description="选择导航栏中显示的项目，拖动左侧手柄调整组内顺序"
+          title={t("导航")}
+          description={t("选择导航栏中显示的项目，拖动左侧手柄调整组内顺序")}
           headerExtra={
             <Button
               type="button"
@@ -1241,16 +1232,15 @@ export default function Settings({
               disabled={!hasCustomNavItems}
               onClick={() => {
                 resetNavItemPreferences();
-                toast.success("已恢复默认导航设置");
+                toast.success(t("已恢复默认导航设置"));
               }}
             >
               <ArrowCounterClockwiseIcon size={14} />
-              恢复默认
-            </Button>
+              {t("恢复默认")}</Button>
           }
         >
           <SelectRow
-            title="默认打开页面"
+            title={t("默认打开页面")}
             subtitle={startupPageHint}
           >
             <Select.Root
@@ -1260,17 +1250,17 @@ export default function Settings({
                 const target = STARTUP_PAGE_OPTIONS.find(
                   (option) => option.path === path,
                 );
-                toast.success(`启动页面已设为${target?.label ?? "概览"}`);
+                toast.success(t("启动页面已设为 {1}", [t(target?.label ?? "概览")]));
               }}
             >
-              <Select.Trigger aria-label="默认打开页面" />
+              <Select.Trigger aria-label={t("默认打开页面")} />
               <Select.Content>
                 {startupPageGroups.map(([group, groupOptions]) => (
                   <Select.Group key={group}>
-                    <Select.Label>{group}</Select.Label>
+                    <Select.Label>{t(group)}</Select.Label>
                     {groupOptions.map((option) => (
                       <Select.Item key={option.id} value={option.path}>
-                        {option.label}
+                        {t(option.label)}
                       </Select.Item>
                     ))}
                   </Select.Group>
@@ -1279,8 +1269,8 @@ export default function Settings({
             </Select.Root>
           </SelectRow>
           <ToggleRow
-            title="账号区域随滚动收缩"
-            subtitle="滚动导航内容时收起顶部账号信息，方便浏览更多功能"
+            title={t("账号区域随滚动收缩")}
+            subtitle={t("滚动导航内容时收起顶部账号信息，方便浏览更多功能")}
             checked={collapseAccountOnScroll}
             onChange={saveNavAccountCollapse}
           />
@@ -1293,14 +1283,13 @@ export default function Settings({
 
         {/* 资源仓库环境 */}
         <SectionCard
-          title="资源仓库环境"
-          description={`当前：${REPO_ENVS[currentEnv].owner}/${REPO_ENVS[currentEnv].repoName}`}
+          title={t("资源仓库环境")}
+          description={t("当前：{1}/{2}", [REPO_ENVS[currentEnv].owner, REPO_ENVS[currentEnv].repoName])}
         >
           <div className="flex justify-end px-2">
             <Button variant="ghost" color="gray" onClick={reload}>
               <ArrowClockwiseIcon size={15} />
-              刷新页面
-            </Button>
+              {t("刷新页面")}</Button>
           </div>
 
           <div className="grid gap-2.5 md:grid-cols-2">
@@ -1311,8 +1300,8 @@ export default function Settings({
                   selected={env.id === currentEnv}
                   pending={env.id === pending}
                   onClick={() => handleSelect(env.id)}
-                  title={env.label}
-                  description={env.description}
+                  title={t(env.label)}
+                  description={t(env.description)}
                   meta={`${env.owner}/${env.repoName}@${env.defaultBranch}`}
                 />
               ),
@@ -1326,15 +1315,13 @@ export default function Settings({
                   <WarningIcon size={16} />
                 </Callout.Icon>
                 <Callout.Text>
-                  即将切换到 <strong>{REPO_ENVS[pending].label}</strong>
-                  。已加载的本地草稿、缓存的设备目录仍会保留，建议切换后刷新页面再继续编辑。
-                </Callout.Text>
+                  {t("即将切换到")} <strong>{t(REPO_ENVS[pending].label)}</strong>
+                  {t("。已加载的本地草稿、缓存的设备目录仍会保留，建议切换后刷新页面再继续编辑。")}</Callout.Text>
               </Callout.Root>
               <div className="flex gap-2">
-                <Button onClick={confirmSwitch}>确认切换</Button>
+                <Button onClick={confirmSwitch}>{t("确认切换")}</Button>
                 <Button variant="soft" onClick={() => setPending(null)}>
-                  取消
-                </Button>
+                  {t("取消")}</Button>
               </div>
             </div>
           )}
@@ -1342,8 +1329,8 @@ export default function Settings({
 
         {/* 审核模式 */}
         <SectionCard
-          title="审核模式"
-          description={`当前：${PUBLISH_MODES[currentReviewMode].label}`}
+          title={t("审核模式")}
+          description={t("当前：{1}", [t(PUBLISH_MODES[currentReviewMode].label)])}
         >
           <div className="grid gap-2.5 md:grid-cols-2">
             {(
@@ -1355,8 +1342,8 @@ export default function Settings({
                 key={mode.id}
                 selected={mode.id === currentReviewMode}
                 onClick={() => handleSelectReviewMode(mode.id)}
-                title={mode.label}
-                description={mode.description}
+                title={t(mode.label)}
+                description={t(mode.description)}
               />
             ))}
           </div>
@@ -1364,22 +1351,22 @@ export default function Settings({
 
         {/* 图片缓存 */}
         <SectionCard
-          title="图片缓存"
-          description={`当前已用 ${formatMediaCacheSize(mediaCacheStats.usedBytes)} · ${mediaCacheStats.entries} 张`}
+          title={t("图片缓存")}
+          description={t("当前已用 {1} · {2} 张", [formatMediaCacheSize(mediaCacheStats.usedBytes), mediaCacheStats.entries])}
         >
           <SelectRow
-            title="缓存容量上限"
-            subtitle="只缓存以提交 SHA 定位的图片；分支引用的图片不落盘，手动重新检查也会强制刷新"
+            title={t("缓存容量上限")}
+            subtitle={t("只缓存以提交 SHA 定位的图片；分支引用的图片不落盘，手动重新检查也会强制刷新")}
           >
             <Select.Root
               value={String(mediaCacheLimitMb)}
               onValueChange={handleSelectMediaCacheLimit}
             >
-              <Select.Trigger aria-label="图片缓存容量上限" />
+              <Select.Trigger aria-label={t("图片缓存容量上限")} />
               <Select.Content>
                 {MEDIA_CACHE_LIMIT_OPTIONS.map((option) => (
                   <Select.Item key={option.mb} value={String(option.mb)}>
-                    {option.label}
+                    {t(option.label)}
                   </Select.Item>
                 ))}
               </Select.Content>
@@ -1393,11 +1380,9 @@ export default function Settings({
           >
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="text-[13.5px] font-medium text-white">
-                清空图片缓存
-              </span>
+                {t("清空图片缓存")}</span>
               <span className="truncate text-[12px] text-white/45">
-                删除本地已缓存的审核页图片，下次进入会重新下载
-              </span>
+                {t("删除本地已缓存的审核页图片，下次进入会重新下载")}</span>
             </div>
             {clearingMediaCache ? (
               <Spinner size="1" />
@@ -1412,8 +1397,8 @@ export default function Settings({
 
         {/* AstroBox 登录方式 */}
         <SectionCard
-          title="AstroBox 登录方式"
-          description="桌面客户端打开登录页面的方式"
+          title={t("AstroBox 登录方式")}
+          description={t("桌面客户端打开登录页面的方式")}
         >
           <div className="grid gap-2.5 md:grid-cols-2">
             {(
@@ -1425,8 +1410,8 @@ export default function Settings({
                 key={method.id}
                 selected={method.id === currentLoginMethod}
                 onClick={() => handleSelectLoginMethod(method.id)}
-                title={method.label}
-                description={method.description}
+                title={t(method.label)}
+                description={t(method.description)}
               />
             ))}
           </div>
@@ -1437,11 +1422,11 @@ export default function Settings({
 
         {/* 关于与法律（嵌入 AstroBox 内使用时隐藏更新检测、用户协议与隐私政策） */}
         <SectionCard
-          title={embedState.embedded ? "关于" : "关于与法律"}
+          title={embedState.embedded ? t("关于") : t("关于与法律")}
           description={
             embedState.embedded
-              ? "官方网站与版本信息"
-              : "协议、隐私、更新与版本信息"
+              ? t("官方网站与版本信息")
+              : t("协议、隐私、更新与版本信息")
           }
         >
             {!embedState.embedded && (
@@ -1454,13 +1439,12 @@ export default function Settings({
                 >
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="text-[13.5px] font-medium text-white">
-                      检查更新
-                      {checkingUpdate ? "…" : ""}
+                      {t("检查更新")}{checkingUpdate ? "…" : ""}
                     </span>
                     <span className="truncate text-[12px] text-white/45">
                       {appVersion
-                        ? `当前版本 v${appVersion}，前往 GitHub 查看最新版本`
-                        : "前往 GitHub 查看最新版本"}
+                        ? t("当前版本 v{1}，前往 GitHub 查看最新版本", [appVersion])
+                        : t("前往 GitHub 查看最新版本")}
                     </span>
                   </div>
                   {checkingUpdate ? (
@@ -1473,8 +1457,8 @@ export default function Settings({
                   )}
                 </button>
                 <ToggleRow
-                  title="自动检查更新"
-                  subtitle="启动时自动检测新版本并弹窗提示"
+                  title={t("自动检查更新")}
+                  subtitle={t("启动时自动检测新版本并弹窗提示")}
                   checked={!autoCheckDisabled}
                   onChange={(next) => setAutoCheckDisabled(!next)}
                 />
@@ -1486,12 +1470,10 @@ export default function Settings({
                 >
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="text-[13.5px] font-medium text-white">
-                      检查 Beta 更新 (Actions Artifacts)
-                      {checkingBetaUpdate ? "…" : ""}
+                      {t("检查 Beta 更新 (Actions Artifacts)")}{checkingBetaUpdate ? "…" : ""}
                     </span>
                     <span className="truncate text-[12px] text-white/45">
-                      检测 GitHub Actions 最新构建产物
-                    </span>
+                      {t("检测 GitHub Actions 最新构建产物")}</span>
                   </div>
                   {checkingBetaUpdate ? (
                     <Spinner size="1" />
@@ -1503,25 +1485,25 @@ export default function Settings({
                   )}
                 </button>
                 <ToggleRow
-                  title="启用 Beta 更新检测"
-                  subtitle="检测 GitHub Actions 构建产物而非正式 Release（默认关闭）"
+                  title={t("启用 Beta 更新检测")}
+                  subtitle={t("检测 GitHub Actions 构建产物而非正式 Release（默认关闭）")}
                   checked={betaUpdateEnabled}
                   onChange={setBetaUpdateEnabled}
                 />
                 <LinkRow
-                  title="用户协议"
-                  subtitle="AstroBox 最终用户许可协议（EULA）"
+                  title={t("用户协议")}
+                  subtitle={t("AstroBox 最终用户许可协议（EULA）")}
                   onClick={() => openExternal(EULA_URL)}
                 />
                 <LinkRow
-                  title="隐私政策"
-                  subtitle="了解我们如何收集与处理你的数据"
+                  title={t("隐私政策")}
+                  subtitle={t("了解我们如何收集与处理你的数据")}
                   onClick={() => openExternal(PRIVACY_URL)}
                 />
               </>
             )}
             <LinkRow
-              title="官方网站"
+              title={t("官方网站")}
               subtitle="astrobox.online"
               onClick={() => openExternal(WEBSITE_URL)}
               last

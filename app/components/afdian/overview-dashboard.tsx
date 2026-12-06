@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { ArrowCounterClockwiseIcon, SlidersHorizontalIcon } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import {
@@ -151,11 +152,12 @@ function MetricCard({
   currency?: boolean;
   suffix?: string;
 }) {
+  const { t } = useCcI18n();
   const rendered = currency
     ? renderCurrency(value)
     : renderInteger(typeof value === "number" ? value : null);
   return (
-    <DataCard label={CARD_LABELS.get(id) ?? "--"}>
+    <DataCard label={t(CARD_LABELS.get(id) ?? "--")}>
       <p className="card-num">
         {rendered}
         {suffix && rendered !== "--" ? suffix : null}
@@ -173,6 +175,7 @@ function TrendCard({
   data: AfdianTrendPoint[];
   type: "income" | "visits";
 }) {
+  const { t } = useCcI18n();
   const chart =
     type === "visits" ? (
       <LineChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: -16 }}>
@@ -228,8 +231,7 @@ function TrendCard({
         </div>
       ) : (
         <div className="grid h-56 place-items-center text-sm text-white/45">
-          暂无统计数据
-        </div>
+          {t("暂无统计数据")}</div>
       )}
     </DataCard>
   );
@@ -246,6 +248,7 @@ function ChartTooltip({
   label?: string;
   type: "income" | "visits";
 }) {
+  const { t } = useCcI18n();
   if (!active || !payload?.length) return null;
   const value = payload[0]?.value;
   return (
@@ -254,7 +257,7 @@ function ChartTooltip({
       <p className="mt-1 text-white">
         {type === "income"
           ? new Intl.NumberFormat("zh-CN", CURRENCY_FORMAT).format(value ?? 0)
-          : `${(value ?? 0).toLocaleString("zh-CN")} 人`}
+          : t("{1} 人", [(value ?? 0).toLocaleString("zh-CN")])}
       </p>
     </div>
   );
@@ -267,6 +270,7 @@ function CardPicker({
   selected: readonly AfdianCardId[];
   onChange: (selection: AfdianCardId[]) => void;
 }) {
+  const { t } = useCcI18n();
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const toggle = (id: AfdianCardId, checked: boolean) => {
     const next = new Set(selectedSet);
@@ -284,18 +288,16 @@ function CardPicker({
       <Dialog.Trigger>
         <Button variant="soft">
           <SlidersHorizontalIcon size={15} />
-          管理卡片
-        </Button>
+          {t("管理卡片")}</Button>
       </Dialog.Trigger>
       <Dialog.Content maxWidth="620px">
-        <Dialog.Title>管理卡片</Dialog.Title>
+        <Dialog.Title>{t("管理卡片")}</Dialog.Title>
         <Dialog.Description size="2">
-          选择要在整体概况中显示的数据，卡片会按固定顺序排列。
-        </Dialog.Description>
+          {t("选择要在整体概况中显示的数据，卡片会按固定顺序排列。")}</Dialog.Description>
         <div className="mt-4 max-h-[60vh] space-y-5 overflow-y-auto pr-1">
           {AFDIAN_CARD_GROUPS.map((group) => (
             <section key={group.id}>
-              <p className="mb-2 text-sm font-medium text-white/60">{group.label}</p>
+              <p className="mb-2 text-sm font-medium text-white/60">{t(group.label)}</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {group.cards.map((card) => (
                   <label
@@ -306,7 +308,7 @@ function CardPicker({
                       checked={selectedSet.has(card.id)}
                       onCheckedChange={(checked) => toggle(card.id, checked === true)}
                     />
-                    {card.label}
+                    {t(card.label)}
                   </label>
                 ))}
               </div>
@@ -320,10 +322,9 @@ function CardPicker({
             onClick={() => onChange([...DEFAULT_AFDIAN_CARD_IDS])}
           >
             <ArrowCounterClockwiseIcon size={15} />
-            恢复默认
-          </Button>
+            {t("恢复默认")}</Button>
           <Dialog.Close>
-            <Button>完成</Button>
+            <Button>{t("完成")}</Button>
           </Dialog.Close>
         </div>
       </Dialog.Content>
@@ -412,14 +413,14 @@ function renderCard(
       return <MetricCard id={id} value={data.balanceAfterTax} currency />;
     case "withdrawal-countdown":
       return (
-        <MetricCard id={id} value={values.daysUntilWithdrawal} suffix="天" />
+        <MetricCard id={id} value={values.daysUntilWithdrawal} suffix={ccT("天")} />
       );
     case "recent-income-chart":
-      return <TrendCard title="近 30 天收入" data={values.incomeTrend} type="income" />;
+      return <TrendCard title={ccT("近 30 天收入")} data={values.incomeTrend} type="income" />;
     case "monthly-income-chart":
-      return <TrendCard title="月度收入" data={values.monthlyIncomeTrend} type="income" />;
+      return <TrendCard title={ccT("月度收入")} data={values.monthlyIncomeTrend} type="income" />;
     case "visit-trend-chart":
-      return <TrendCard title="访问人数趋势" data={values.visitTrend} type="visits" />;
+      return <TrendCard title={ccT("访问人数趋势")} data={values.visitTrend} type="visits" />;
   }
 }
 
@@ -430,6 +431,7 @@ export default function AfdianOverviewDashboard({
   data: AfdianManagementOverview;
   incomeOverview: AfdianIncomeOverview;
 }) {
+  const { t } = useCcI18n();
   const [selectedCards, setSelectedCards] = useState<AfdianCardId[]>(
     loadAfdianCardSelection,
   );
@@ -466,7 +468,7 @@ export default function AfdianOverviewDashboard({
         return (
           <section key={group.id}>
             <p className="mb-2 px-1 text-sm font-medium text-white/50">
-              {group.label}
+              {t(group.label)}
             </p>
             <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-4">
               {visibleCards.map((id) => {
@@ -487,8 +489,7 @@ export default function AfdianOverviewDashboard({
       })}
       {selectedCards.length === 0 && (
         <div className="rounded-xl bg-nav-item px-5 py-12 text-center text-sm text-white/55">
-          尚未选择要显示的卡片。
-        </div>
+          {t("尚未选择要显示的卡片。")}</div>
       )}
     </div>
   );

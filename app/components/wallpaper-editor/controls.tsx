@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import {
   Button,
   ContextMenu,
@@ -85,6 +86,7 @@ export function NumericControlEditor({
   onDragStateChange?: (dragging: boolean) => void;
   headerRight?: ReactNode;
 }) {
+  const { t } = useCcI18n();
   const def = controlDefault(control, 0);
   const min = controlMin(control, 0);
   const max = controlMax(control, 100);
@@ -106,8 +108,8 @@ export function NumericControlEditor({
             <Popover.Trigger>
               <button
                 type="button"
-                title="查看数值输入说明"
-                aria-label="查看数值输入说明"
+                title={t("查看数值输入说明")}
+                aria-label={t("查看数值输入说明")}
                 className="grid place-items-center text-white/40 transition hover:text-white/75"
                 style={{ width: 18, height: 18 }}
               >
@@ -116,7 +118,7 @@ export function NumericControlEditor({
             </Popover.Trigger>
             <Popover.Content size="1" style={{ width: 360 }}>
               <div className="flex flex-col" style={{ gap: 8 }}>
-                <strong className="text-[12px] font-medium">数值输入说明</strong>
+                <strong className="text-[12px] font-medium">{t("数值输入说明")}</strong>
                 <div
                   className="grid w-full"
                   style={{
@@ -134,28 +136,27 @@ export function NumericControlEditor({
                     <input
                       readOnly
                       tabIndex={-1}
-                      value="最小值"
+                      value={t("最小值")}
                       className="h-[var(--editor-control-height)] min-w-0 bg-transparent px-1 text-center text-[11px] text-white/75 outline-none"
                     />
                     <span className="select-none text-xs text-white/35">~</span>
                     <input
                       readOnly
                       tabIndex={-1}
-                      value="最大值"
+                      value={t("最大值")}
                       className="h-[var(--editor-control-height)] min-w-0 bg-transparent px-1 text-center text-[11px] text-white/75 outline-none"
                     />
                   </div>
                   <input
                     readOnly
                     tabIndex={-1}
-                    value="步长"
+                    value={t("步长")}
                     className="h-[var(--editor-control-height)] min-w-0 bg-[var(--color-editor-control)] px-2 text-center text-[11px] text-white/75 outline-none"
                     style={{ borderRadius: "0 var(--editor-control-radius) var(--editor-control-radius) 0" }}
                   />
                 </div>
                 <p className="text-[11px] leading-4 text-gray-11">
-                  最小值和最大值决定用户可调范围；步长决定每次调整的增量。
-                </p>
+                  {t("最小值和最大值决定用户可调范围；步长决定每次调整的增量。")}</p>
               </div>
             </Popover.Content>
           </Popover.Root>
@@ -186,7 +187,7 @@ export function NumericControlEditor({
         <button
           type="button"
           aria-expanded={advancedOpen}
-          aria-label={advancedOpen ? "收起范围设置" : "展开范围设置"}
+          aria-label={advancedOpen ? t("收起范围设置") : t("展开范围设置")}
           onClick={() => setAdvancedOpen((open) => !open)}
           className="col-start-3 flex h-[var(--editor-control-height)] w-full shrink-0 items-center justify-center text-white/55 transition hover:text-white/80"
           style={{
@@ -405,6 +406,7 @@ function EditorRangeField({
     onMaxChange: (value: number) => void;
     onScrubStateChange?: (scrubbing: boolean) => void;
 }) {
+  const { t } = useCcI18n();
     return (
         <div
             className="grid min-w-0 items-center overflow-hidden"
@@ -419,7 +421,7 @@ function EditorRangeField({
                 max={max}
                 step={step}
                 radius={0}
-                ariaLabel="区间最小值"
+                ariaLabel={t("区间最小值")}
                 showStepper={false}
                 onChange={onMinChange}
                 onScrubStateChange={onScrubStateChange}
@@ -430,7 +432,7 @@ function EditorRangeField({
                 min={min}
                 step={step}
                 radius={0}
-                ariaLabel="区间最大值"
+                ariaLabel={t("区间最大值")}
                 showStepper={false}
                 onChange={onMaxChange}
                 onScrubStateChange={onScrubStateChange}
@@ -473,6 +475,7 @@ export function EditorColorOpacityField({
     onOpacityChange: (opacity: number) => void;
     onChange?: (value: { color: string; opacity: number }) => void;
 }) {
+  const { t } = useCcI18n();
     const normalizedColor = normalizeEditorHexColor(color);
     const normalizedOpacity = Number.isFinite(opacity)
         ? Math.min(Math.max(opacity, 0), 1)
@@ -521,8 +524,8 @@ export function EditorColorOpacityField({
                     <Popover.Trigger>
                         <button
                             type="button"
-                            aria-label="选择颜色"
-                            title="选择颜色"
+                            aria-label={t("选择颜色")}
+                            title={t("选择颜色")}
                             className="block h-4 w-4 shrink-0 overflow-hidden border border-white/20"
                             style={{
                                 borderRadius: 3,
@@ -554,7 +557,7 @@ export function EditorColorOpacityField({
                     type="text"
                     value={colorDraft}
                     maxLength={6}
-                    aria-label="十六进制颜色"
+                    aria-label={t("十六进制颜色")}
                     autoCapitalize="characters"
                     autoComplete="off"
                     spellCheck={false}
@@ -581,7 +584,7 @@ export function EditorColorOpacityField({
                     type="text"
                     inputMode="numeric"
                     value={opacityDraft}
-                    aria-label="颜色透明度百分比"
+                    aria-label={t("颜色透明度百分比")}
                     autoComplete="off"
                     spellCheck={false}
                     onChange={(event) => {
@@ -730,6 +733,7 @@ export function EditorColorDots({
     onAdd?: (rect: DOMRect) => void;
     allowCustom?: boolean;
 }) {
+  const { t } = useCcI18n();
     const safeColors = colors.filter((color) => typeof color === "string").map(String);
     const selectedKey = String(selected ?? "").toLowerCase();
     const canRemove = safeColors.length > 1;
@@ -754,7 +758,7 @@ export function EditorColorDots({
                     <button
                         type="button"
                         aria-pressed={isSelected}
-                        title={isSelected ? "单击修改颜色，右键删除" : "单击选中，双击修改颜色，右键删除"}
+                        title={isSelected ? t("单击修改颜色，右键删除") : t("单击选中，双击修改颜色，右键删除")}
                         onClick={(event) => {
                             if (event.detail >= 2) {
                                 onEdit(color, event.currentTarget.getBoundingClientRect());
@@ -786,8 +790,7 @@ export function EditorColorDots({
                         disabled={!canRemove}
                         onSelect={() => onRemove(color)}
                     >
-                        删除颜色
-                    </ContextMenu.Item>
+                        {t("删除颜色")}</ContextMenu.Item>
                 </ContextMenu.Content>
             </ContextMenu.Root>
         );
@@ -796,7 +799,7 @@ export function EditorColorDots({
     return (
         <div className="flex flex-col" style={{ gap: 8, minHeight: 30 }}>
             {safeColors.length === 0 && (
-                <span className="text-xs text-white/40">未配置颜色</span>
+                <span className="text-xs text-white/40">{t("未配置颜色")}</span>
             )}
             {colorRows.map((row, rowIndex) => (
                 <div
@@ -809,7 +812,7 @@ export function EditorColorDots({
                         <button
                             type="button"
                             onClick={(event) => onAdd?.(event.currentTarget.getBoundingClientRect())}
-                            title="添加颜色"
+                            title={t("添加颜色")}
                             className="flex items-center justify-center text-white/60 transition hover:text-white"
                             style={{ width: 26, height: 26 }}
                         >

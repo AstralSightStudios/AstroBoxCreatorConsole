@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import {
   Badge,
   Button,
@@ -56,13 +57,14 @@ interface ExtSectionProps {
 }
 
 function ProxiedIcon({ url }: { url: string }) {
+  const { t } = useCcI18n();
   const resolved = useProxiedMediaUrl(url || undefined);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
   }, [url]);
   if (!url || failed) {
-    return <span className="text-[10px] text-white/30">无图标</span>;
+    return <span className="text-[10px] text-white/30">{t("无图标")}</span>;
   }
   return (
     <img
@@ -144,6 +146,7 @@ export function ExtSection({
   onChange,
   onToggleCreatorFeatures,
 }: ExtSectionProps) {
+  const { t } = useCcI18n();
   const [helpOpen, setHelpOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [catalog, setCatalog] = useState<CatalogContext | null>(null);
@@ -334,8 +337,8 @@ export function ExtSection({
             resource: item,
             displayName: plugin ? ngPluginDisplayName(plugin) : key,
             typeLabel: plugin?.manifest?.version
-              ? `插件 v${plugin.manifest.version}`
-              : "插件",
+              ? t("插件 v{1}", [plugin.manifest.version])
+              : t("插件"),
             iconUrl: plugin ? ngPluginIconUrl(plugin) : "",
             missing: plugins != null && !plugin,
           };
@@ -344,7 +347,7 @@ export function ExtSection({
         return {
           resource: item,
           displayName: entry?.name || item.name || item.id,
-          typeLabel: entry ? formatResourceType(entry.restype) : "资源",
+          typeLabel: entry ? formatResourceType(entry.restype) : t("资源"),
           iconUrl: entry ? iconUrlFor(entry) : "",
           missing: catalog != null && !entry,
         };
@@ -393,12 +396,12 @@ export function ExtSection({
 
   return (
     <SectionCard
-      title="扩展字段 (ext)"
-      description="结构化扩展字段会自动写入 ext；这里的 JSON 仅用于补充其他自定义字段。"
+      title={t("扩展字段 (ext)")}
+      description={t("结构化扩展字段会自动写入 ext；这里的 JSON 仅用于补充其他自定义字段。")}
       headerExtra={
         <FieldHelpButton
           onClick={() => setHelpOpen(true)}
-          title="扩展字段说明"
+          title={t("扩展字段说明")}
         />
       }
     >
@@ -410,11 +413,9 @@ export function ExtSection({
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
               <p className="text-sm font-medium text-white">
-                启用购买与资源加密相关功能
-              </p>
+                {t("启用购买与资源加密相关功能")}</p>
               <p className="text-xs text-white/60">
-                使用加密上传，或通过 AstroBox 配置付费相关功能时必须开启本开关，否则客户端不解密包体。
-              </p>
+                {t("使用加密上传，或通过 AstroBox 配置付费相关功能时必须开启本开关，否则客户端不解密包体。")}</p>
             </div>
             <Switch
               checked={enableAstroBoxCreatorFeatures}
@@ -426,10 +427,9 @@ export function ExtSection({
         <div className="min-w-0 rounded-lg border border-white/10 bg-black/20 px-3 py-3">
           <div className="flex items-start justify-between gap-3 pb-1">
             <div className="flex min-w-0 flex-col gap-1">
-              <p className="text-sm font-medium text-white">捆绑资源配置</p>
+              <p className="text-sm font-medium text-white">{t("捆绑资源配置")}</p>
               <p className="text-xs text-white/60">
-                必需：安装本资源时必须同时安装；推荐：用户安装时可自行勾选。支持捆绑资源与插件。
-              </p>
+                {t("必需：安装本资源时必须同时安装；推荐：用户安装时可自行勾选。支持捆绑资源与插件。")}</p>
             </div>
             <Button
               type="button"
@@ -439,20 +439,17 @@ export function ExtSection({
               onClick={() => setPickerOpen(true)}
             >
               <PlusIcon size={14} weight="bold" />
-              添加捆绑项
-            </Button>
+              {t("添加捆绑项")}</Button>
           </div>
           {missingBundledCount > 0 && (
             <p className="mt-1 text-xs text-red-400">
-              有 {missingBundledCount} 个捆绑项已不在
-              {bundledResources.some((item) => item.type === "plugin")
-                ? "资源目录 / 插件索引"
-                : "资源目录"}
-              中，提交后 PR 审核会判定失败，请移除。
-            </p>
+              {t("有")} {missingBundledCount} {t("个捆绑项已不在")}{bundledResources.some((item) => item.type === "plugin")
+                ? t("资源目录 / 插件索引")
+                : t("资源目录")}
+              {t("中，提交后 PR 审核会判定失败，请移除。")}</p>
           )}
           {bundledResources.length === 0 ? (
-            <p className="px-1 py-2 text-sm text-white/40">暂未配置捆绑项</p>
+            <p className="px-1 py-2 text-sm text-white/40">{t("暂未配置捆绑项")}</p>
           ) : (
             <div className="mt-2 flex flex-col gap-2">
               {bundledDetails.map((detail) => {
@@ -491,12 +488,11 @@ export function ExtSection({
                             )
                           }
                         >
-                          {resource.mode === "required" ? "必需" : "推荐"}
+                          {resource.mode === "required" ? t("必需") : t("推荐")}
                         </Badge>
                         {detail.missing && (
                           <Badge color="red" variant="soft" className="shrink-0">
-                            目录中已不存在
-                          </Badge>
+                            {t("目录中已不存在")}</Badge>
                         )}
                       </div>
                       <p className="min-w-0 max-w-full truncate text-xs text-white/40">
@@ -507,7 +503,7 @@ export function ExtSection({
                       type="button"
                       className="grid size-6 shrink-0 place-items-center rounded-full text-white/50 transition hover:bg-white/15 hover:text-white"
                       onClick={() => onRemoveBundledResource(resource.id)}
-                      aria-label={`移除捆绑项 ${resource.id}`}
+                      aria-label={t("移除捆绑项 {1}", [resource.id])}
                     >
                       <XIcon size={14} />
                     </button>
@@ -535,36 +531,33 @@ export function ExtSection({
           className="flex w-[min(calc(var(--ui-viewport-width)-2rem),680px)]! max-w-none! flex-col gap-4 overflow-hidden p-4 sm:p-5"
         >
           <Dialog.Title className="m-0 min-w-0 text-base">
-            添加捆绑项
-          </Dialog.Title>
+            {t("添加捆绑项")}</Dialog.Title>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <label className="flex items-center gap-2 text-sm text-white/70">
-              捆绑对象
-              <SegmentedControl.Root
+              {t("捆绑对象")}<SegmentedControl.Root
                 value={pickerType}
                 onValueChange={(val) => setPickerType(val as BundledResourceType)}
                 size="1"
               >
-                <SegmentedControl.Item value="resource">资源</SegmentedControl.Item>
-                <SegmentedControl.Item value="plugin">插件</SegmentedControl.Item>
+                <SegmentedControl.Item value="resource">{t("资源")}</SegmentedControl.Item>
+                <SegmentedControl.Item value="plugin">{t("插件")}</SegmentedControl.Item>
               </SegmentedControl.Root>
             </label>
             <label className="flex items-center gap-2 text-sm text-white/70">
-              安装方式
-              <SegmentedControl.Root
+              {t("安装方式")}<SegmentedControl.Root
                 value={pickerMode}
                 onValueChange={(val) => setPickerMode(val as BundledResourceMode)}
                 size="1"
               >
-                <SegmentedControl.Item value="recommend">推荐</SegmentedControl.Item>
-                <SegmentedControl.Item value="required">必需</SegmentedControl.Item>
+                <SegmentedControl.Item value="recommend">{t("推荐")}</SegmentedControl.Item>
+                <SegmentedControl.Item value="required">{t("必需")}</SegmentedControl.Item>
               </SegmentedControl.Root>
             </label>
           </div>
           {pickerType === "plugin" ? (
             <>
               <TextField.Root
-                placeholder="搜索插件名称 / 描述 / 作者"
+                placeholder={t("搜索插件名称 / 描述 / 作者")}
                 value={pluginQuery}
                 radius="large"
                 onChange={(e) => setPluginQuery(e.target.value)}
@@ -577,25 +570,23 @@ export function ExtSection({
                 {pluginsLoading && (
                   <div className="flex h-[220px] flex-col items-center justify-center gap-2 text-sm text-white/50">
                     <Spinner size="3" />
-                    正在加载插件索引…
-                  </div>
+                    {t("正在加载插件索引…")}</div>
                 )}
                 {!pluginsLoading && pluginsError && (
                   <div className="flex h-[220px] flex-col items-center justify-center gap-3 text-sm text-white/50">
-                    插件索引加载失败：{pluginsError}
+                    {t("插件索引加载失败：")}{pluginsError}
                     <Button
                       type="button"
                       size="1"
                       variant="soft"
                       onClick={() => void loadPlugins()}
                     >
-                      重试
-                    </Button>
+                      {t("重试")}</Button>
                   </div>
                 )}
                 {!pluginsLoading && !pluginsError && filteredPlugins.length === 0 && (
                   <p className="py-16 text-center text-sm text-white/40">
-                    {plugins ? "没有匹配的插件" : ""}
+                    {plugins ? t("没有匹配的插件") : ""}
                   </p>
                 )}
                 {!pluginsLoading && !pluginsError && filteredPlugins.length > 0 && (
@@ -645,7 +636,7 @@ export function ExtSection({
           ) : (
             <>
               <TextField.Root
-                placeholder="搜索名称 / ID / 标签 / 仓库名等"
+                placeholder={t("搜索名称 / ID / 标签 / 仓库名等")}
                 value={query}
                 radius="large"
                 onChange={(e) => setQuery(e.target.value)}
@@ -658,25 +649,23 @@ export function ExtSection({
                 {catalogLoading && (
                   <div className="flex h-[220px] flex-col items-center justify-center gap-2 text-sm text-white/50">
                     <Spinner size="3" />
-                    正在加载资源目录…
-                  </div>
+                    {t("正在加载资源目录…")}</div>
                 )}
                 {!catalogLoading && catalogError && (
                   <div className="flex h-[220px] flex-col items-center justify-center gap-3 text-sm text-white/50">
-                    资源目录加载失败：{catalogError}
+                    {t("资源目录加载失败：")}{catalogError}
                     <Button
                       type="button"
                       size="1"
                       variant="soft"
                       onClick={() => void loadCatalog()}
                     >
-                      重试
-                    </Button>
+                      {t("重试")}</Button>
                   </div>
                 )}
                 {!catalogLoading && !catalogError && filteredEntries.length === 0 && (
                   <p className="py-16 text-center text-sm text-white/40">
-                    {catalog ? "没有匹配的资源" : ""}
+                    {catalog ? t("没有匹配的资源") : ""}
                   </p>
                 )}
                 {!catalogLoading && !catalogError && filteredEntries.length > 0 && (
@@ -714,8 +703,7 @@ export function ExtSection({
                     })}
                     {filteredEntries.length > 200 && (
                       <p className="py-2 text-center text-xs text-white/40">
-                        仅显示前 200 个，输入关键词可缩小范围。
-                      </p>
+                        {t("仅显示前 200 个，输入关键词可缩小范围。")}</p>
                     )}
                   </div>
                 )}
@@ -732,15 +720,14 @@ export function ExtSection({
                 resetPickerTransient();
               }}
             >
-              关闭
-            </Button>
+              {t("关闭")}</Button>
             <Button
               type="button"
               variant="solid"
               disabled={pendingCount === 0}
               onClick={commitSelection}
             >
-              添加{pendingCount > 0 ? `（已选 ${pendingCount} 个，${pickerMode === "required" ? "必需" : "推荐"}）` : ""}
+              {t("添加")}{pendingCount > 0 ? `（已选 ${pendingCount} 个，${pickerMode === "required" ? t("必需") : t("推荐")}）` : ""}
             </Button>
           </div>
         </Dialog.Content>
@@ -749,7 +736,7 @@ export function ExtSection({
       <FieldHelpDialog
         open={helpOpen}
         onOpenChange={setHelpOpen}
-        title="扩展字段说明"
+        title={t("扩展字段说明")}
         items={EXT_FIELD_HELP}
       />
     </SectionCard>

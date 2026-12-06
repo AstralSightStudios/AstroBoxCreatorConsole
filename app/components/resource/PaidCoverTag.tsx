@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import styles from "./PaidCoverTag.module.css";
 
 /**
@@ -26,6 +27,7 @@ export default function PaidCoverTag({
 }: {
   paidType?: string | null;
 }) {
+  const { t } = useCcI18n();
   const normalized = normalizeResourcePaidType(paidType);
   if (!normalized) return null;
   const label = PAID_TYPE_LABELS[normalized];
@@ -35,7 +37,7 @@ export default function PaidCoverTag({
       <span
         className={styles.tag}
         title={label}
-        aria-label={`付费类型：${label}`}
+        aria-label={t("付费类型：{1}", [label])}
       >
         <span className={styles.text}>{label}</span>
       </span>

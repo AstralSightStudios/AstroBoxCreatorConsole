@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { Tabs } from "@radix-ui/themes";
 import { useState, useCallback, useMemo } from "react";
 import {
@@ -74,6 +75,7 @@ export interface PullRequestReviewViewProps {
 }
 
 export function PullRequestReviewView(props: PullRequestReviewViewProps) {
+  const { t } = useCcI18n();
   const {
     auditMode,
     auditBaselineError,
@@ -157,7 +159,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
   );
 
   const handleFileComment = useCallback((filePath: string) => {
-    onGeneralCommentChange(`> 文件: \`${filePath}\`\n\n`);
+    onGeneralCommentChange(t("> 文件: `{1}`\n\n", [filePath]));
     handleTabChange("comments");
   }, [onGeneralCommentChange, handleTabChange]);
 
@@ -178,17 +180,15 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
           />
           <div className="min-w-0 flex-1">
             <div>
-              <span className="font-medium">提交回查模式</span>
+              <span className="font-medium">{t("提交回查模式")}</span>
               <span className="text-blue-100/70">
                 {" "}
-                · 仅展示历史提交，可把资源行回退到合入前状态。
-              </span>
+                {t("· 仅展示历史提交，可把资源行回退到合入前状态。")}</span>
             </div>
             {auditBaselineError && (
               <div className="mt-1 break-words text-xs text-amber-200/90">
-                合入前目录读取失败：{auditBaselineError}
-                。回退时会重新读取基线。
-              </div>
+                {t("合入前目录读取失败：")}{auditBaselineError}
+                {t("。回退时会重新读取基线。")}</div>
             )}
           </div>
         </div>
@@ -225,34 +225,30 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                 className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
               >
                 <Info size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
-                资源信息
-              </Tabs.Trigger>
+                {t("资源信息")}</Tabs.Trigger>
               <Tabs.Trigger
                 value="checks"
                 className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
               >
                 <SealCheck size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
-                自动检查
-              </Tabs.Trigger>
+                {t("自动检查")}</Tabs.Trigger>
               <Tabs.Trigger
                 value="files"
                 className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
               >
                 <GitDiff size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
-                改动文件
-              </Tabs.Trigger>
+                {t("改动文件")}</Tabs.Trigger>
               <Tabs.Trigger
                 value="comments"
                 className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
               >
                 <Chats size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
-                评论
-              </Tabs.Trigger>
+                {t("评论")}</Tabs.Trigger>
             </Tabs.List>
 
             <Tabs.Content value="resources" forceMount={visitedTabs.has("resources") ? true : undefined} className="pt-3! outline-none! data-[state=inactive]:hidden">
               {loadingDetail && resourcePreviews.length === 0 ? (
-                <LoadingIndicator text="正在解析资源信息" />
+                <LoadingIndicator text={t("正在解析资源信息")} />
               ) : (
                 <ResourceDetailTab
                   resources={resourcePreviews}
@@ -266,7 +262,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
 
             <Tabs.Content value="checks" forceMount={visitedTabs.has("checks") ? true : undefined} className="pt-3! outline-none! data-[state=inactive]:hidden">
               {loadingDetail && resourcePreviews.length === 0 ? (
-                <LoadingIndicator text="正在解析资源信息" />
+                <LoadingIndicator text={t("正在解析资源信息")} />
               ) : (
                 <RuleCheckPanel
                   resources={resourcePreviews}
@@ -285,7 +281,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                     <FileEntry key={file.filename} file={file} onComment={handleFileComment} />
                   ))}
                   {files.length === 0 && (
-                    <p className="text-sm text-white/45">暂无文件信息</p>
+                    <p className="text-sm text-white/45">{t("暂无文件信息")}</p>
                   )}
                 </div>
               )}
@@ -296,7 +292,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
               )}
               {repoFileChanges.length > 0 && (
                 <div className="mt-6 flex flex-col gap-3">
-                  <h3 className="text-sm font-semibold text-white">创作者资源发布仓库文件修改</h3>
+                  <h3 className="text-sm font-semibold text-white">{t("创作者资源发布仓库文件修改")}</h3>
                   <RepoFileChangesTab repoFileChanges={repoFileChanges} onFileComment={handleFileComment} />
                 </div>
               )}
@@ -345,6 +341,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
 }
 
 function RepoFileChangesTab({ repoFileChanges, onFileComment }: { repoFileChanges: RepoFileChangeInfo[]; onFileComment?: (path: string) => void }) {
+  const { t } = useCcI18n();
   const [activeIdx, setActiveIdx] = useState(0);
   const safeActiveIdx = Math.min(activeIdx, Math.max(0, repoFileChanges.length - 1));
   const change = repoFileChanges[safeActiveIdx];
@@ -380,7 +377,7 @@ function RepoFileChangesTab({ repoFileChanges, onFileComment }: { repoFileChange
           >
             {r.resourceName}
             <span className={`ml-1.5 text-xs ${r.isNew ? "text-emerald-300" : "text-amber-300"}`}>
-              {r.isNew ? "（初次提交）" : "（更新）"}
+              {r.isNew ? t("（初次提交）") : t("（更新）")}
             </span>
           </button>
         ))}

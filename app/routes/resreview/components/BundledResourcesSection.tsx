@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { useAccountState } from "~/logic/account/store";
@@ -81,13 +82,14 @@ function pluginRepoLabel(plugin: NgPluginIndexEntry): string {
 }
 
 function BundledIcon({ url }: { url: string }) {
+  const { t } = useCcI18n();
   const resolved = useProxiedMediaUrl(url || undefined);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
   }, [url]);
   if (!url || failed) {
-    return <span className="text-[10px] text-white/30">无图标</span>;
+    return <span className="text-[10px] text-white/30">{t("无图标")}</span>;
   }
   return (
     <img
@@ -102,6 +104,7 @@ function BundledIcon({ url }: { url: string }) {
 
 /** manifest ext.bundledResources 的可视化：图标 + 名称 + 安装方式 + 存在性。 */
 export function BundledResourcesSection({ resource }: { resource: PrResourcePreview }) {
+  const { t } = useCcI18n();
   const accountState = useAccountState();
   const githubToken = useMemo(
     () => getGithubReadToken() || undefined,
@@ -170,7 +173,7 @@ export function BundledResourcesSection({ resource }: { resource: PrResourcePrev
 
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-white/10 bg-black/20 p-3">
-      <span className="text-xs font-semibold text-white/55">捆绑资源</span>
+      <span className="text-xs font-semibold text-white/55">{t("捆绑资源")}</span>
       <div className="flex flex-col gap-1.5">
         {bundled.map((item) => {
           const key =
@@ -195,10 +198,10 @@ export function BundledResourcesSection({ resource }: { resource: PrResourcePrev
             item.type === "resource"
               ? entry
                 ? formatResourceType(entry.restype)
-                : "资源"
+                : t("资源")
               : plugin?.manifest?.version
-                ? `插件 v${plugin.manifest.version}`
-                : "插件";
+                ? t("插件 v{1}", [plugin.manifest.version])
+                : t("插件");
           const lookupDone =
             item.type === "resource" ? catalog != null : plugins != null;
           const missing = lookupDone && !entry && !plugin;
@@ -239,14 +242,13 @@ export function BundledResourcesSection({ resource }: { resource: PrResourcePrev
                         : "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
                     }`}
                   >
-                    {item.mode === "required" ? "必需" : "推荐"}
+                    {item.mode === "required" ? t("必需") : t("推荐")}
                   </span>
                   {missing && (
                     <span
                       className={`${badgeClass} border-red-400/30 bg-red-500/10 text-red-300`}
                     >
-                      目录中不存在
-                    </span>
+                      {t("目录中不存在")}</span>
                   )}
                 </span>
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-white/40">
@@ -279,7 +281,7 @@ export function BundledResourcesSection({ resource }: { resource: PrResourcePrev
               href={repoUrl}
               target="_blank"
               rel="noopener noreferrer"
-              title={`打开 GitHub 仓库：${repoLabel}`}
+              title={t("打开 GitHub 仓库：{1}", [repoLabel])}
               className={`${shellClass} transition hover:border-white/30 hover:bg-white/10`}
             >
               {body}
@@ -293,8 +295,7 @@ export function BundledResourcesSection({ resource }: { resource: PrResourcePrev
       </div>
       {(catalogError || pluginError) && (
         <p className="text-xs text-amber-100/80">
-          捆绑项校验数据加载失败：
-          {[catalogError, pluginError].filter(Boolean).join(" / ")}
+          {t("捆绑项校验数据加载失败：")}{[catalogError, pluginError].filter(Boolean).join(" / ")}
         </p>
       )}
     </div>

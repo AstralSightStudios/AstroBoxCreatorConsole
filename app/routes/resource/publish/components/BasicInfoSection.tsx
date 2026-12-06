@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
   AlertDialog,
   Button,
@@ -42,16 +43,16 @@ import type { IdMigrationNote } from "~/logic/publish/id-migration";
 function describeItemId(resourceType: ResourceType): FieldHelpItem {
   if (resourceType === "quick_app") {
     return {
-      label: "资源 ID（快应用）",
+      label: ccT("资源 ID（快应用）"),
       description:
-        "即快应用的包名，需与包体内的包名一致，否则资源无法自动检查更新。填法就是把你产品的域名反过来：官网是 www.yourname.com，就填 com.yourname.appname。未合入目录前可修改，修改后需用新包名重新打包再上传；合入目录后默认锁定，确需更换请点输入框下方的「修改资源 ID」。",
+        ccT("即快应用的包名，需与包体内的包名一致，否则资源无法自动检查更新。填法就是把你产品的域名反过来：官网是 www.yourname.com，就填 com.yourname.appname。未合入目录前可修改，修改后需用新包名重新打包再上传；合入目录后默认锁定，确需更换请点输入框下方的「修改资源 ID」。"),
       links: [
         {
-          label: "Oracle Java 语言规范 · 包命名",
+          label: ccT("Oracle Java 语言规范 · 包命名"),
           href: "https://docs.oracle.com/javase/specs/jls/se24/html/jls-6.html#jls-6.1",
         },
         {
-          label: "Google Java Style Guide · 包命名",
+          label: ccT("Google Java Style Guide · 包命名"),
           href: "https://google.github.io/styleguide/javaguide.html#s5.2.1-package-and-module-names",
         },
       ],
@@ -59,79 +60,79 @@ function describeItemId(resourceType: ResourceType): FieldHelpItem {
   }
   if (resourceType === "watchface") {
     return {
-      label: "资源 ID（表盘）",
+      label: ccT("资源 ID（表盘）"),
       description:
-        "表盘的唯一标识，12 位纯数字且以 9798 开头，可点「生成ID」自动生成。该 ID 会写入表盘文件；未合入前可修改，修改后重新上传包体会自动改写。合入目录后默认锁定，确需更换请点输入框下方的「修改资源 ID」。",
+        ccT("表盘的唯一标识，12 位纯数字且以 9798 开头，可点「生成ID」自动生成。该 ID 会写入表盘文件；未合入前可修改，修改后重新上传包体会自动改写。合入目录后默认锁定，确需更换请点输入框下方的「修改资源 ID」。"),
     };
   }
   if (resourceType === "res_pack") {
     return {
-      label: "资源 ID（资源包）",
-      description: `必须是小写字母、数字、下划线或连字符，长度 1–${RES_PACK_THEME_ID_MAX_LENGTH}。发布时会写入包内 corona.json 的 themeId，并提示改写结果。合入目录后尽量不要改动，否则设备上会出现两个主题目录；未合入前可修改，修改后重新上传包体会自动改写。确需更换请点输入框下方的「修改资源 ID」。`,
+      label: ccT("资源 ID（资源包）"),
+      description: ccT("必须是小写字母、数字、下划线或连字符，长度 1–{1}。发布时会写入包内 corona.json 的 themeId，并提示改写结果。合入目录后尽量不要改动，否则设备上会出现两个主题目录；未合入前可修改，修改后重新上传包体会自动改写。确需更换请点输入框下方的「修改资源 ID」。", [RES_PACK_THEME_ID_MAX_LENGTH]),
     };
   }
   return {
-    label: "资源 ID（模块）",
+    label: ccT("资源 ID（模块）"),
     description:
-      "模块的唯一标识，直接填写模块名称即可。须以小写字母开头，只含小写字母、数字和下划线，最长 16 个字符。未合入前可修改，修改后重新上传 manifest 即可。合入目录后默认锁定，确需更换请点输入框下方的「修改资源 ID」。",
+      ccT("模块的唯一标识，直接填写模块名称即可。须以小写字母开头，只含小写字母、数字和下划线，最长 16 个字符。未合入前可修改，修改后重新上传 manifest 即可。合入目录后默认锁定，确需更换请点输入框下方的「修改资源 ID」。"),
   };
 }
 
 function buildFieldHelp(resourceType: ResourceType): FieldHelpItem[] {
   return [
     {
-      group: "基本信息",
-      label: "资源类型",
+      group: ccT("基本信息"),
+      label: ccT("资源类型"),
       icon: <SquaresFourIcon size={16} weight="duotone" />,
       description:
-        "决定校验规则和资源 ID 格式：快应用校验包名、表盘校验 12 位数字 ID、模块仅支持字母数字下划线中划线、资源包要求小写标识并写入 themeId。资源包与模块目前仅支持小米设备。尚未合入目录的首次提交（含审核中的 PR），资源 ID 与类型都允许修改。已合入目录（发布上线）的资源也可以改类型，例如表盘改成模块；类型的 ID 格式不同时要连 ID 一起换。换 ID 的 PR 合入后，下载量、评分、评论、付费配置与购买记录会迁移到新 ID，AstroBox 会提示已安装旧 ID 的用户卸载旧资源并安装新资源。修改后需重新上传包体与 manifest 才能提交。",
+        ccT("决定校验规则和资源 ID 格式：快应用校验包名、表盘校验 12 位数字 ID、模块仅支持字母数字下划线中划线、资源包要求小写标识并写入 themeId。资源包与模块目前仅支持小米设备。尚未合入目录的首次提交（含审核中的 PR），资源 ID 与类型都允许修改。已合入目录（发布上线）的资源也可以改类型，例如表盘改成模块；类型的 ID 格式不同时要连 ID 一起换。换 ID 的 PR 合入后，下载量、评分、评论、付费配置与购买记录会迁移到新 ID，AstroBox 会提示已安装旧 ID 的用户卸载旧资源并安装新资源。修改后需重新上传包体与 manifest 才能提交。"),
     },
     {
-      group: "基本信息",
-      label: "资源名称",
+      group: ccT("基本信息"),
+      label: ccT("资源名称"),
       icon: <TextTIcon size={16} weight="duotone" />,
-      description: "展示在资源列表和详情页的名称，建议简短直观。",
+      description: ccT("展示在资源列表和详情页的名称，建议简短直观。"),
     },
     {
-      group: "基本信息",
+      group: ccT("基本信息"),
       icon: <FingerprintIcon size={16} weight="duotone" />,
       ...describeItemId(resourceType),
     },
     {
-      group: "展示与分类",
-      label: "资源简介",
+      group: ccT("展示与分类"),
+      label: ccT("资源简介"),
       icon: <TextAlignLeftIcon size={16} weight="duotone" />,
       description:
-        "必填。参与算法与推流，描述不准或内容单薄会让资源难以被目标用户看到，同时也是审核参考。请准确说明实际功能与适用场景。",
+        ccT("必填。参与算法与推流，描述不准或内容单薄会让资源难以被目标用户看到，同时也是审核参考。请准确说明实际功能与适用场景。"),
     },
     {
-      group: "展示与分类",
-      label: "标签",
+      group: ccT("展示与分类"),
+      label: ccT("标签"),
       icon: <TagIcon size={16} weight="duotone" />,
-      description: `必填，至少 ${PUBLISH_TAGS_MIN} 个。参与搜索与推流，是资源被用户找到的重要途径。请填写与资源功能贴合的标签，建议不超过 ${PUBLISH_TAGS_SUGGESTED_MAX} 个。`,
+      description: ccT("必填，至少 {1} 个。参与搜索与推流，是资源被用户找到的重要途径。请填写与资源功能贴合的标签，建议不超过 {2} 个。", [PUBLISH_TAGS_MIN, PUBLISH_TAGS_SUGGESTED_MAX]),
     },
     {
-      group: "展示与分类",
-      label: "敏感内容（NSFW）",
+      group: ccT("展示与分类"),
+      label: ccT("敏感内容（NSFW）"),
       icon: <EyeSlashIcon size={16} weight="duotone" />,
       description:
-        "资源含血腥、恐怖等可能令人不适的内容时请打开，并写明原因。AstroBox 会默认模糊这类资源的封面（用户可在设置里选择直接显示），并在用户进入详情页前展示你填写的原因，确认后才继续。该声明不能让违规内容过审：色情、低俗等越过内容准则 1.1 的内容仍然不能上架；资源的名称、图标也仍须适合所有用户。",
+        ccT("资源含血腥、恐怖等可能令人不适的内容时请打开，并写明原因。AstroBox 会默认模糊这类资源的封面（用户可在设置里选择直接显示），并在用户进入详情页前展示你填写的原因，确认后才继续。该声明不能让违规内容过审：色情、低俗等越过内容准则 1.1 的内容仍然不能上架；资源的名称、图标也仍须适合所有用户。"),
       links: [
         {
-          label: "资源内容规范 · 令人反感的内容",
-          href: "https://abox.run/docs/creator-tools/resource-std/content#11-令人反感的内容",
+          label: ccT("资源内容规范 · 令人反感的内容"),
+          href: ccT("https://abox.run/docs/creator-tools/resource-std/content#11-令人反感的内容"),
         },
       ],
     },
     {
-      group: "付费",
-      label: "付费类型",
+      group: ccT("付费"),
+      label: ccT("付费类型"),
       icon: <CurrencyCircleDollarIcon size={16} weight="duotone" />,
       description:
-        "免费：可直接使用。付费：可先体验部分功能，购买后解锁完整功能。强制付费：不购买则无法使用。",
+        ccT("免费：可直接使用。付费：可先体验部分功能，购买后解锁完整功能。强制付费：不购买则无法使用。"),
       links: [
         {
-          label: "资源标准 · 资源比例要求",
+          label: ccT("资源标准 · 资源比例要求"),
           href: "https://abox.run/docs/creator-tools/resource-std/rate",
         },
       ],
@@ -223,6 +224,7 @@ export function BasicInfoSection({
   onResourceTypeChange,
   onGenerateId,
 }: BasicInfoSectionProps) {
+  const { t } = useCcI18n();
   const [helpOpen, setHelpOpen] = useState(false);
   const [idChangeConfirmOpen, setIdChangeConfirmOpen] = useState(false);
   const fieldHelp = useMemo(() => buildFieldHelp(resourceType), [resourceType]);
@@ -239,18 +241,18 @@ export function BasicInfoSection({
   }, [description]);
   return (
     <SectionCard
-      title="基本信息"
-      description="用于标识与展示的核心信息，务必认真填写。"
+      title={t("基本信息")}
+      description={t("用于标识与展示的核心信息，务必认真填写。")}
       headerExtra={
         <FieldHelpButton
           onClick={() => setHelpOpen(true)}
-          title="基本信息字段说明"
+          title={t("基本信息字段说明")}
         />
       }
     >
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2 px-1.5 pt-1.5">
-          <p className="text-sm font-medium text-white">资源类型</p>
+          <p className="text-sm font-medium text-white">{t("资源类型")}</p>
         </div>
         <SegmentedControl.Root
           value={resourceType}
@@ -267,8 +269,7 @@ export function BasicInfoSection({
               ${resourceType === "quick_app" ? "bg-white/20 font-medium" : ""}
             `}
           >
-            快应用
-          </SegmentedControl.Item>
+            {t("快应用")}</SegmentedControl.Item>
 
           <SegmentedControl.Item
             value="watchface"
@@ -277,8 +278,7 @@ export function BasicInfoSection({
               ${resourceType === "watchface" ? "bg-white/20 font-medium" : ""}
             `}
           >
-            表盘
-          </SegmentedControl.Item>
+            {t("表盘")}</SegmentedControl.Item>
 
           <SegmentedControl.Item
             value="canopus"
@@ -287,8 +287,7 @@ export function BasicInfoSection({
               ${resourceType === "canopus" ? "bg-white/20 font-medium" : ""}
             `}
           >
-            模块
-          </SegmentedControl.Item>
+            {t("模块")}</SegmentedControl.Item>
 
           <SegmentedControl.Item
             value="res_pack"
@@ -297,8 +296,7 @@ export function BasicInfoSection({
               ${resourceType === "res_pack" ? "bg-white/20 font-medium" : ""}
             `}
           >
-            资源包
-          </SegmentedControl.Item>
+            {t("资源包")}</SegmentedControl.Item>
         </SegmentedControl.Root>
         {/*<div className="flex flex-wrap gap-3">
           <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-white/5 px-3 py-2 transition hover:bg-white/10">
@@ -322,27 +320,27 @@ export function BasicInfoSection({
         </div>*/}
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
-        <Field label="资源名称" fieldKey="itemName">
+        <Field label={t("资源名称")} fieldKey="itemName">
           <TextField.Root
-            placeholder="请输入资源名称"
+            placeholder={t("请输入资源名称")}
             value={itemName}
             onChange={(e) => onItemNameChange(e.target.value)}
             radius="large"
           />
         </Field>
-        <Field label="资源 ID" fieldKey="itemId">
+        <Field label={t("资源 ID")} fieldKey="itemId">
           <div className="flex w-full gap-2 items-start">
             <div className="flex-1 min-w-0 w-full">
               <div className="flex w-full items-stretch">
                 <TextField.Root
                   placeholder={
                     resourceType === "quick_app"
-                      ? "快应用包名，如 com.example.quickapp"
+                      ? t("快应用包名，如 com.example.quickapp")
                       : resourceType === "watchface"
-                        ? "12 位纯数字，以 9798 开头，如 9798XXXXXXXX"
+                        ? t("12 位纯数字，以 9798 开头，如 9798XXXXXXXX")
                         : resourceType === "res_pack"
-                          ? "小写字母、数字、下划线或连字符，如 my-theme"
-                          : "小写字母开头，只含小写字母、数字和下划线，最长 16 字符"
+                          ? t("小写字母、数字、下划线或连字符，如 my-theme")
+                          : t("小写字母开头，只含小写字母、数字和下划线，最长 16 字符")
                   }
                   value={itemId}
                   onChange={(e) => {
@@ -367,28 +365,26 @@ export function BasicInfoSection({
               )}
               {listedIdLocked && (
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-white/45">
-                  <span>已上架资源的 ID 默认锁定。</span>
+                  <span>{t("已上架资源的 ID 默认锁定。")}</span>
                   {onRequestIdChange && (
                     <button
                       type="button"
                       className="text-sky-300 underline-offset-2 hover:text-sky-200 hover:underline"
                       onClick={() => setIdChangeConfirmOpen(true)}
                     >
-                      修改资源 ID
-                    </button>
+                      {t("修改资源 ID")}</button>
                   )}
                 </p>
               )}
               {idChangeUnlocked && onCancelIdChange && (
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-amber-200/90">
-                  <span>正在修改已上架资源的 ID。</span>
+                  <span>{t("正在修改已上架资源的 ID。")}</span>
                   <button
                     type="button"
                     className="text-sky-300 underline-offset-2 hover:text-sky-200 hover:underline"
                     onClick={onCancelIdChange}
                   >
-                    放弃修改，恢复原 ID
-                  </button>
+                    {t("放弃修改，恢复原 ID")}</button>
                 </p>
               )}
             </div>
@@ -403,7 +399,7 @@ export function BasicInfoSection({
                 className="mt-0.5 shrink-0"
               >
                 <DiceFiveIcon size={14} weight="duotone" />
-                {idGenerating ? "生成中" : "生成ID"}
+                {idGenerating ? t("生成中") : t("生成ID")}
               </Button>
             )}
           </div>
@@ -415,16 +411,12 @@ export function BasicInfoSection({
             <WarningDiamondIcon size={16} weight="fill" />
           </Callout.Icon>
           <Callout.Text>
-            资源 ID 将从「{idMigration.fromId}」换成「{idMigration.toId}」。PR
-            合入后，旧 ID 上的下载量、评分、评论、合集、付费配置与购买记录会自动迁移到新
-            ID；AstroBox 会提示已安装旧 ID 的用户卸载旧资源并安装新资源（需要用户确认，
-            不会自动完成）。包体需要按新 ID 重新上传。提交前请勿修改第一作者，否则迁移会被拒绝。
-          </Callout.Text>
+            {t("资源 ID 将从「")}{idMigration.fromId}{t("」换成「")}{idMigration.toId}{t("」。PR 合入后，旧 ID 上的下载量、评分、评论、合集、付费配置与购买记录会自动迁移到新 ID；AstroBox 会提示已安装旧 ID 的用户卸载旧资源并安装新资源（需要用户确认， 不会自动完成）。包体需要按新 ID 重新上传。提交前请勿修改第一作者，否则迁移会被拒绝。")}</Callout.Text>
         </Callout.Root>
       )}
       {idMigrationNotes && idMigrationNotes.length > 0 && (
         <div className="flex flex-col gap-1 px-1.5">
-          <p className="text-xs font-medium text-white/60">资源 ID 变更记录</p>
+          <p className="text-xs font-medium text-white/60">{t("资源 ID 变更记录")}</p>
           {idMigrationNotes.map((note) => (
             <p
               key={note.text}
@@ -441,25 +433,24 @@ export function BasicInfoSection({
           ))}
         </div>
       )}
-      <Field label="资源简介" fieldKey="description" hint="参与算法与推流，必填">
+      <Field label={t("资源简介")} fieldKey="description" hint={t("参与算法与推流，必填")}>
         <TextArea
           ref={descriptionRef}
           rows={3}
-          placeholder="用几句话介绍你的资源，方便审核与展示。支持 Markdown。"
+          placeholder={t("用几句话介绍你的资源，方便审核与展示。支持 Markdown。")}
           value={description}
           onChange={(e) => onDescriptionChange(e.target.value)}
           radius="large"
         />
         {hasDescriptionLink && (
           <span className="text-xs text-amber-200/80">
-            简介中检测到疑似链接。审核自动检查会给出警告，请确认链接是否确有必要。
-          </span>
+            {t("简介中检测到疑似链接。审核自动检查会给出警告，请确认链接是否确有必要。")}</span>
         )}
       </Field>
       <Field
-        label="标签"
+        label={t("标签")}
         fieldKey="tags"
-        hint={`参与搜索与推流，至少 ${PUBLISH_TAGS_MIN} 个（当前 ${tags.length} 个）`}
+        hint={t("参与搜索与推流，至少 {1} 个（当前 {2} 个）", [PUBLISH_TAGS_MIN, tags.length])}
       >
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2">
@@ -473,19 +464,19 @@ export function BasicInfoSection({
                   type="button"
                   className="grid size-5 place-items-center rounded-full text-white/60 transition hover:bg-white/15 hover:text-white"
                   onClick={() => onRemoveTag(index)}
-                  aria-label={`移除标签 ${tag}`}
+                  aria-label={t("移除标签 {1}", [tag])}
                 >
                   ×
                 </button>
               </span>
             ))}
             {tags.length === 0 && (
-              <span className="text-sm text-white/40">暂无标签</span>
+              <span className="text-sm text-white/40">{t("暂无标签")}</span>
             )}
           </div>
           <div className="flex gap-2 max-w-md">
             <TextField.Root
-              placeholder="输入标签后回车或点击添加"
+              placeholder={t("输入标签后回车或点击添加")}
               value={tagInput}
               onChange={(e) => onTagInputChange(e.target.value)}
               onKeyDown={(e) => {
@@ -503,32 +494,28 @@ export function BasicInfoSection({
               onClick={onAddTag}
               className="shrink-0"
             >
-              添加标签
-            </Button>
+              {t("添加标签")}</Button>
           </div>
         </div>
       </Field>
       <div data-publish-field="nsfw" className="rounded-lg border border-white/10 bg-black/20 px-3 py-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-sm font-medium text-white">敏感内容（NSFW）</p>
+            <p className="text-sm font-medium text-white">{t("敏感内容（NSFW）")}</p>
             <p className="text-xs text-white/60">
-              资源含血腥、恐怖等可能令人不适的内容时请打开。AstroBox
-              会默认模糊它的封面，并在用户进入详情页前提示原因，确认后才继续。
-            </p>
+              {t("资源含血腥、恐怖等可能令人不适的内容时请打开。AstroBox 会默认模糊它的封面，并在用户进入详情页前提示原因，确认后才继续。")}</p>
           </div>
           <Switch checked={nsfwEnabled} onCheckedChange={onNsfwChange} />
         </div>
         {nsfwEnabled && (
           <div className="mt-3 flex flex-col gap-1.5 border-t border-white/10 pt-3">
             <p className="text-xs text-white/60">
-              原因（必填，会原样展示给用户）
-              <span className="ml-2 text-white/40">
+              {t("原因（必填，会原样展示给用户）")}<span className="ml-2 text-white/40">
                 {Array.from(nsfwReason).length}/{NSFW_REASON_MAX}
               </span>
             </p>
             <TextField.Root
-              placeholder="例如：含血腥画面 / 恐怖元素 / 突然惊吓"
+              placeholder={t("例如：含血腥画面 / 恐怖元素 / 突然惊吓")}
               value={nsfwReason}
               onChange={(e) =>
                 onNsfwReasonChange(
@@ -539,9 +526,7 @@ export function BasicInfoSection({
               className={!nsfwReason.trim() ? "!border-red-400/60" : ""}
             />
             <p className="text-xs text-amber-200/90">
-              这项声明不能让违规内容过审：色情、低俗等越过内容准则 1.1
-              的内容仍然不能上架，资源名称与图标也仍须适合所有用户。
-            </p>
+              {t("这项声明不能让违规内容过审：色情、低俗等越过内容准则 1.1 的内容仍然不能上架，资源名称与图标也仍须适合所有用户。")}</p>
           </div>
         )}
       </div>
@@ -553,10 +538,9 @@ export function BasicInfoSection({
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 flex-col gap-1">
-                <p className="text-sm font-medium text-white">推送流与搜索可见性</p>
+                <p className="text-sm font-medium text-white">{t("推送流与搜索可见性")}</p>
                 <p className="text-xs text-white/60">
-                  控制该资源是否出现在首页推荐流、全部资源与搜索中。隐藏的资源依然可正常安装，可通过已购项目、作者主页或直链进入。
-                </p>
+                  {t("控制该资源是否出现在首页推荐流、全部资源与搜索中。隐藏的资源依然可正常安装，可通过已购项目、作者主页或直链进入。")}</p>
               </div>
               <SegmentedControl.Root
                 value={visibility}
@@ -567,16 +551,16 @@ export function BasicInfoSection({
                 radius="large"
                 variant="surface"
               >
-                <SegmentedControl.Item value="public">正常公开</SegmentedControl.Item>
-                <SegmentedControl.Item value="searchable">仅可搜索</SegmentedControl.Item>
-                <SegmentedControl.Item value="hidden">完全隐藏</SegmentedControl.Item>
+                <SegmentedControl.Item value="public">{t("正常公开")}</SegmentedControl.Item>
+                <SegmentedControl.Item value="searchable">{t("仅可搜索")}</SegmentedControl.Item>
+                <SegmentedControl.Item value="hidden">{t("完全隐藏")}</SegmentedControl.Item>
               </SegmentedControl.Root>
             </div>
             {visibility !== "public" && (
               <p className="text-xs text-sky-200/85">
                 {visibility === "searchable"
-                  ? "已设为「仅可搜索」：不在首页推荐、全部资源列表与排行榜显示，但在搜索框输入关键词或资源 ID 可找到；审核员将看到此标记。"
-                  : "已设为「完全隐藏」：不在首页推荐、全部资源、排行榜与搜索中显示，仅可通过已购项目、作者主页或直链进入；审核员将看到此标记。"}
+                  ? t("已设为「仅可搜索」：不在首页推荐、全部资源列表与排行榜显示，但在搜索框输入关键词或资源 ID 可找到；审核员将看到此标记。")
+                  : t("已设为「完全隐藏」：不在首页推荐、全部资源、排行榜与搜索中显示，仅可通过已购项目、作者主页或直链进入；审核员将看到此标记。")}
               </p>
             )}
           </div>
@@ -584,32 +568,25 @@ export function BasicInfoSection({
       )}
       <AlertDialog.Root open={idChangeConfirmOpen} onOpenChange={setIdChangeConfirmOpen}>
         <AlertDialog.Content className="max-w-[520px]">
-          <AlertDialog.Title>修改已上架资源的 ID</AlertDialog.Title>
+          <AlertDialog.Title>{t("修改已上架资源的 ID")}</AlertDialog.Title>
           <AlertDialog.Description size="2">
-            资源 ID 是检查更新、覆盖安装和统计数据共用的标识，换 ID 之前请确认：
-          </AlertDialog.Description>
+            {t("资源 ID 是检查更新、覆盖安装和统计数据共用的标识，换 ID 之前请确认：")}</AlertDialog.Description>
           <div className="mt-2 text-sm text-white/75">
               <ul className="list-disc space-y-1.5 pl-5">
                 <li>
-                  PR 合入后，旧 ID 上的下载量、评分、评论、合集、付费配置与购买记录会自动迁移到新
-                  ID，通常在十分钟内完成。
-                </li>
+                  {t("PR 合入后，旧 ID 上的下载量、评分、评论、合集、付费配置与购买记录会自动迁移到新 ID，通常在十分钟内完成。")}</li>
                 <li>
-                  已经安装旧 ID 的用户不会无感升级：AstroBox
-                  会提示「资源 ID 已变更」，由用户确认后卸载旧资源、安装新资源。
-                </li>
+                  {t("已经安装旧 ID 的用户不会无感升级：AstroBox 会提示「资源 ID 已变更」，由用户确认后卸载旧资源、安装新资源。")}</li>
                 <li>
-                  包体要按新 ID 重新上传：快应用需要用新包名重新打包，表盘与资源包重新上传后会自动改写。
-                </li>
-                <li>提交前不要更换第一作者，否则迁移会被拒绝，数据留在旧 ID 上。</li>
-                <li>旧 ID 让出后可能被别的资源使用，想改回去需要再走一次同样的流程。</li>
+                  {t("包体要按新 ID 重新上传：快应用需要用新包名重新打包，表盘与资源包重新上传后会自动改写。")}</li>
+                <li>{t("提交前不要更换第一作者，否则迁移会被拒绝，数据留在旧 ID 上。")}</li>
+                <li>{t("旧 ID 让出后可能被别的资源使用，想改回去需要再走一次同样的流程。")}</li>
               </ul>
           </div>
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Cancel>
               <Button variant="soft" color="gray">
-                取消
-              </Button>
+                {t("取消")}</Button>
             </AlertDialog.Cancel>
             <Button
               color="amber"
@@ -618,24 +595,23 @@ export function BasicInfoSection({
                 onRequestIdChange?.();
               }}
             >
-              我已了解，修改 ID
-            </Button>
+              {t("我已了解，修改 ID")}</Button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Root>
       <div className="grid gap-3 lg:grid-cols-1">
-        <Field label="付费类型">
+        <Field label={t("付费类型")}>
           <Select.Root
             value={paidType || undefined}
             onValueChange={onPaidTypeChange}
             disabled={paidTypeDisabled}
           >
-            <Select.Trigger placeholder="免费" radius="large" />
+            <Select.Trigger placeholder={t("免费")} radius="large" />
 
             <Select.Content position="popper">
-              <Select.Item value="free">免费</Select.Item>
-              <Select.Item value="paid">付费</Select.Item>
-              <Select.Item value="force_paid">强制付费</Select.Item>
+              <Select.Item value="free">{t("免费")}</Select.Item>
+              <Select.Item value="paid">{t("付费")}</Select.Item>
+              <Select.Item value="force_paid">{t("强制付费")}</Select.Item>
             </Select.Content>
           </Select.Root>
         </Field>
@@ -643,7 +619,7 @@ export function BasicInfoSection({
       <FieldHelpDialog
         open={helpOpen}
         onOpenChange={setHelpOpen}
-        title="基本信息字段说明"
+        title={t("基本信息字段说明")}
         items={fieldHelp}
       />
     </SectionCard>

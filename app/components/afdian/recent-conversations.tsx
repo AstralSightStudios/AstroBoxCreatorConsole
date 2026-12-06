@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useAfdianSessionDropPrompt } from "~/logic/afdian/login-prompt";
 import { Avatar, Badge, Spinner } from "@radix-ui/themes";
@@ -19,6 +20,7 @@ function formatUnreadCount(value: number) {
 }
 
 function ConversationItem({ item }: { item: AfdianDialog }) {
+  const { t } = useCcI18n();
   const navigate = useNavigate();
   const unread = item.unreadCount > 0;
 
@@ -36,7 +38,7 @@ function ConversationItem({ item }: { item: AfdianDialog }) {
           size="3"
           radius="full"
           src={item.user.avatar ?? undefined}
-          fallback={item.user.name.slice(0, 1) || "爱"}
+          fallback={item.user.name.slice(0, 1) || t("爱")}
         />
         {unread && (
           <Badge
@@ -57,6 +59,7 @@ export default function AfdianRecentConversations({
   enabled,
   limit,
 }: AfdianRecentConversationsProps) {
+  const { t } = useCcI18n();
   const query = useInfiniteQuery({
     queryKey: AFDIAN_DIALOGS_QUERY_KEY,
     queryFn: ({ pageParam }) => getAfdianDialogs(pageParam),
@@ -106,22 +109,19 @@ export default function AfdianRecentConversations({
   return (
     <section className="flex flex-col gap-2.5">
       <div className="flex items-center px-1.5 pt-3">
-        <p className="font-[520] text-size-large">最近私信</p>
+        <p className="font-[520] text-size-large">{t("最近私信")}</p>
       </div>
 
       {query.isLoading ? (
         <div className="flex items-center gap-2 px-1.5 py-3 text-size-small text-white/50">
           <Spinner size="1" />
-          正在加载私信
-        </div>
+          {t("正在加载私信")}</div>
       ) : query.isError ? (
         <div className="px-1.5 py-3 text-size-small text-white/50">
-          私信暂时无法加载
-        </div>
+          {t("私信暂时无法加载")}</div>
       ) : visibleConversations.length === 0 ? (
         <div className="px-1.5 py-3 text-size-small text-white/50">
-          暂无私信对话
-        </div>
+          {t("暂无私信对话")}</div>
       ) : (
         <div className="overflow-x-auto">
           <div className="flex min-w-max gap-1 pb-1">

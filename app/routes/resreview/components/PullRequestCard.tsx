@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import type { GithubIssueComment, GithubPullRequest } from "~/api/github/pr-review";
 import {
   type NeedFixAuthorStat,
@@ -59,6 +60,7 @@ export function PullRequestCard({
   onToggleSelect,
   onOpenReviewers,
 }: PullRequestCardProps) {
+  const { t } = useCcI18n();
   const prBadgeState: "open" | "closed" | "merged" =
     pull.state === "closed"
       ? pull.merged_at
@@ -68,7 +70,7 @@ export function PullRequestCard({
 
   const reviewerContent = (
     <>
-      <span className="shrink-0 text-xs font-medium text-white/45">负责审核</span>
+      <span className="shrink-0 text-xs font-medium text-white/45">{t("负责审核")}</span>
       {reviewers.length > 0 ? (
         <span className="flex min-w-0 items-center">
           <span className="flex items-center -space-x-2">
@@ -83,7 +85,7 @@ export function PullRequestCard({
           )}
         </span>
       ) : (
-        <span className="truncate text-xs text-white/35">暂无负责审核者</span>
+        <span className="truncate text-xs text-white/35">{t("暂无负责审核者")}</span>
       )}
     </>
   );
@@ -139,8 +141,7 @@ export function PullRequestCard({
           {source === "plugin" && (
             <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2.5 py-1 text-xs font-medium text-violet-100">
               <PuzzlePiece size={12} weight="fill" />
-              插件
-            </span>
+              {t("插件")}</span>
           )}
           <ReviewStatusBadge state={status} />
           {(comments.length ?? 0) > 0 && (
@@ -154,7 +155,7 @@ export function PullRequestCard({
 
       {priority && (
         <details className="border-t border-white/10 px-4 py-2 text-xs text-white/60">
-          <summary className="cursor-pointer py-1">排序依据{priority.stale ? " · 当前版本待分析" : ""}</summary>
+          <summary className="cursor-pointer py-1">{t("排序依据")}{priority.stale ? t(" · 当前版本待分析") : ""}</summary>
           <ul className="mt-2 space-y-1 pl-4 list-disc">
             {priority.reasons.map((reason, index) => <li key={index}>{reason}</li>)}
           </ul>
@@ -168,7 +169,7 @@ export function PullRequestCard({
               {" · "}{evidence.reason}：「{evidence.quote}」
             </p>
           ))}
-          {priority.stale && <p className="mt-2 text-white/40">后台按变化与预算分批分析；48 小时答复时限持续计算。</p>}
+          {priority.stale && <p className="mt-2 text-white/40">{t("后台按变化与预算分批分析；48 小时答复时限持续计算。")}</p>}
         </details>
       )}
 
@@ -180,7 +181,7 @@ export function PullRequestCard({
         <div className="flex h-11 shrink-0 items-stretch border-t border-white/10">
           <button
             type="button"
-            aria-label={selected ? "取消选择该 PR" : "选择该 PR"}
+            aria-label={selected ? t("取消选择该 PR") : t("选择该 PR")}
             aria-pressed={selected}
             onClick={onToggleSelect}
             className="flex w-12 shrink-0 items-center justify-center border-r border-white/10 transition-colors hover:bg-nav-item-hover"

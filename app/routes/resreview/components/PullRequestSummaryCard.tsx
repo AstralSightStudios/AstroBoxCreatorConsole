@@ -1,3 +1,4 @@
+import { ccT, useCcI18n } from "~/i18n/core";
 import { useState } from "react";
 import { Button, Dialog, TextArea } from "~/components/ScaleAwareThemes";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -47,7 +48,7 @@ export function PullRequestSummaryCard({
   rollingBack = false,
   canRollback = false,
   rollbackDisabledReason,
-  rollbackTargetLabel = "回退",
+  rollbackTargetLabel = ccT("回退"),
   rollbackScopeLabel,
   canMerge,
   requestingChanges = false,
@@ -57,6 +58,7 @@ export function PullRequestSummaryCard({
   onRefuse,
   onRollback,
 }: PullRequestSummaryCardProps) {
+  const { t } = useCcI18n();
   const isPlugin = source === "plugin";
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
   const [closeReason, setCloseReason] = useState("");
@@ -77,8 +79,7 @@ export function PullRequestSummaryCard({
         onClick={() => setPresetTarget(target)}
       >
         <ChatCenteredText size={13} weight="duotone" />
-        预制回复
-      </button>
+        {t("预制回复")}</button>
     );
   const badgeState: "open" | "closed" | "merged" =
     openPull.state === "closed"
@@ -99,8 +100,7 @@ export function PullRequestSummaryCard({
             {isPlugin && (
               <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2.5 py-1 text-xs font-medium text-violet-100">
                 <PuzzlePiece size={12} weight="fill" />
-                插件
-              </span>
+                {t("插件")}</span>
             )}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-white/55">
@@ -118,15 +118,15 @@ export function PullRequestSummaryCard({
                 <UserCircle size={14} weight="duotone" className="shrink-0" />
               )}
               <span className="truncate font-medium text-white">{openPull.user?.login}</span>
-              <span className="shrink-0">· 更新于 {formatTime(openPull.updated_at)}</span>
+              <span className="shrink-0">{t("· 更新于")} {formatTime(openPull.updated_at)}</span>
             </span>
           </div>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <Button
             variant="soft"
-            aria-label="在 GitHub 打开"
-            title="在 GitHub 打开"
+            aria-label={t("在 GitHub 打开")}
+            title={t("在 GitHub 打开")}
             className="px-2!"
             onClick={async () => {
               try {
@@ -142,22 +142,22 @@ export function PullRequestSummaryCard({
             <Button
               color="purple"
               disabled={rollingBack || !canRollback}
-              title={rollbackDisabledReason || "回退到 PR 合入前的目录行"}
+              title={rollbackDisabledReason || t("回退到 PR 合入前的目录行")}
               onClick={() => setRollbackDialogOpen(true)}
             >
-              {rollingBack ? "回退中..." : rollbackTargetLabel}
+              {rollingBack ? t("回退中...") : rollbackTargetLabel}
             </Button>
           ) : isPlugin ? (
             <>
               <Button color="green" onClick={onApprove} disabled={approving}>
-                {approving ? "通过中..." : "通过"}
+                {approving ? t("通过中...") : t("通过")}
               </Button>
               <Button
                 color="blue"
                 onClick={() => setMergeDialogOpen(true)}
                 disabled={approving || merging}
               >
-                {merging ? "合入中..." : "合并 PR"}
+                {merging ? t("合入中...") : t("合并 PR")}
               </Button>
               {openPull.state === "open" && onRequestChanges && (
                 <Button
@@ -166,7 +166,7 @@ export function PullRequestSummaryCard({
                   disabled={requestingChanges || approving || merging}
                   onClick={() => setRequestDialogOpen(true)}
                 >
-                  {requestingChanges ? "提交中..." : "要求修改"}
+                  {requestingChanges ? t("提交中...") : t("要求修改")}
                 </Button>
               )}
               {openPull.state === "open" && (
@@ -176,7 +176,7 @@ export function PullRequestSummaryCard({
                   disabled={closing}
                   onClick={() => setCloseDialogOpen(true)}
                 >
-                  {closing ? "关闭中..." : "关闭"}
+                  {closing ? t("关闭中...") : t("关闭")}
                 </Button>
               )}
             </>
@@ -188,11 +188,11 @@ export function PullRequestSummaryCard({
                   onClick={() => setMergeDialogOpen(true)}
                   disabled={approving || merging}
                 >
-                  {approving ? "批准中..." : merging ? "合入中..." : "批准并合入"}
+                  {approving ? t("批准中...") : merging ? t("合入中...") : t("批准并合入")}
                 </Button>
               ) : (
                 <Button color="green" onClick={onApprove} disabled={approving}>
-                  {approving ? "通过中..." : "通过"}
+                  {approving ? t("通过中...") : t("通过")}
                 </Button>
               )}
               {openPull.state === "open" && (
@@ -202,7 +202,7 @@ export function PullRequestSummaryCard({
                   disabled={closing}
                   onClick={() => setCloseDialogOpen(true)}
                 >
-                  {closing ? "关闭中..." : "关闭"}
+                  {closing ? t("关闭中...") : t("关闭")}
                 </Button>
               )}
               {openPull.state === "open" && (
@@ -211,7 +211,7 @@ export function PullRequestSummaryCard({
                   disabled={refusing}
                   onClick={() => setRefuseDialogOpen(true)}
                 >
-                  {refusing ? "拒绝中..." : "拒绝"}
+                  {refusing ? t("拒绝中...") : t("拒绝")}
                 </Button>
               )}
             </>
@@ -226,11 +226,11 @@ export function PullRequestSummaryCard({
         }}
       >
         <Dialog.Content className="max-w-[420px]">
-          <Dialog.Title>合入 PR #{openPull.number}</Dialog.Title>
+          <Dialog.Title>{t("合入 PR #")}{openPull.number}</Dialog.Title>
           <Dialog.Description size="2" className="text-white/60">
             {isPlugin
-              ? "确认后会先提交 GitHub Approve（自己的 PR 自动跳过），合入时如遇 index.txt 冲突会自动解决。"
-              : "确认后将先提交 GitHub Approve，再合入 PR。合入后会触发仓库 Action 自动应用该资源更新/提交请求。"}
+              ? t("确认后会先提交 GitHub Approve（自己的 PR 自动跳过），合入时如遇 index.txt 冲突会自动解决。")
+              : t("确认后将先提交 GitHub Approve，再合入 PR。合入后会触发仓库 Action 自动应用该资源更新/提交请求。")}
           </Dialog.Description>
           <div className="mt-4 flex justify-end gap-2">
             <Button
@@ -238,8 +238,7 @@ export function PullRequestSummaryCard({
               color="gray"
               onClick={() => setMergeDialogOpen(false)}
             >
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button
               color="blue"
               disabled={approving || merging}
@@ -248,7 +247,7 @@ export function PullRequestSummaryCard({
                 onApproveAndMerge();
               }}
             >
-              {approving ? "批准中..." : merging ? "合入中..." : "确认合入"}
+              {approving ? t("批准中...") : merging ? t("合入中...") : t("确认合入")}
             </Button>
           </div>
         </Dialog.Content>
@@ -262,19 +261,19 @@ export function PullRequestSummaryCard({
         }}
       >
         <Dialog.Content className="max-w-[420px]">
-          <Dialog.Title>关闭 PR #{openPull.number}</Dialog.Title>
+          <Dialog.Title>{t("关闭 PR #")}{openPull.number}</Dialog.Title>
           <Dialog.Description size="2" className="text-white/60">
             {isPlugin
-              ? "关闭后会以普通评论记录关闭原因，不会生成 ABCC 标签。"
-              : "关闭后将以 CLOSE 标签评论记录关闭原因，创作者可在资源审核列表重新打开。"}
+              ? t("关闭后会以普通评论记录关闭原因，不会生成 ABCC 标签。")
+              : t("关闭后将以 CLOSE 标签评论记录关闭原因，创作者可在资源审核列表重新打开。")}
           </Dialog.Description>
           <div className="mt-3 flex items-center justify-between gap-2">
-            <label className="block text-sm text-white/70">关闭原因（可选）</label>
+            <label className="block text-sm text-white/70">{t("关闭原因（可选）")}</label>
             {presetButton("close")}
           </div>
           <TextArea
             className="mt-1.5 min-h-[100px] resize-y border border-white/10 bg-black/20 text-sm text-white/80 outline-none placeholder:text-white/30"
-            placeholder="例如：该提交不符合资源规范，请按审核意见修改后重新打开。"
+            placeholder={t("例如：该提交不符合资源规范，请按审核意见修改后重新打开。")}
             value={closeReason}
             onChange={(e) => setCloseReason(e.target.value)}
             radius="large"
@@ -285,8 +284,7 @@ export function PullRequestSummaryCard({
               color="gray"
               onClick={() => setCloseDialogOpen(false)}
             >
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button
               color="red"
               disabled={closing}
@@ -295,7 +293,7 @@ export function PullRequestSummaryCard({
                 setCloseDialogOpen(false);
               }}
             >
-              {closing ? "关闭中..." : "确认关闭"}
+              {closing ? t("关闭中...") : t("确认关闭")}
             </Button>
           </div>
         </Dialog.Content>
@@ -309,16 +307,14 @@ export function PullRequestSummaryCard({
         }}
       >
         <Dialog.Content className="max-w-[440px]">
-          <Dialog.Title>要求修改 PR #{openPull.number}</Dialog.Title>
+          <Dialog.Title>{t("要求修改 PR #")}{openPull.number}</Dialog.Title>
           <Dialog.Description size="2" className="text-white/60">
-            将以 GitHub Review 的 REQUEST_CHANGES 提交，不会生成 ABCC 标签。
-          </Dialog.Description>
+            {t("将以 GitHub Review 的 REQUEST_CHANGES 提交，不会生成 ABCC 标签。")}</Dialog.Description>
           <label className="mt-3 block text-sm text-white/70">
-            修改意见
-          </label>
+            {t("修改意见")}</label>
           <TextArea
             className="mt-1.5 min-h-[110px] resize-y border border-white/10 bg-black/20 text-sm text-white/80 outline-none placeholder:text-white/30"
-            placeholder="例如：manifest 的 icon 不存在，请补上 icon.png 后重新提交。"
+            placeholder={t("例如：manifest 的 icon 不存在，请补上 icon.png 后重新提交。")}
             value={requestReason}
             onChange={(e) => setRequestReason(e.target.value)}
             radius="large"
@@ -330,8 +326,7 @@ export function PullRequestSummaryCard({
               disabled={requestingChanges}
               onClick={() => setRequestDialogOpen(false)}
             >
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button
               color="amber"
               disabled={requestingChanges || !requestReason.trim()}
@@ -340,7 +335,7 @@ export function PullRequestSummaryCard({
                 setRequestDialogOpen(false);
               }}
             >
-              {requestingChanges ? "提交中..." : "提交要求修改"}
+              {requestingChanges ? t("提交中...") : t("提交要求修改")}
             </Button>
           </div>
         </Dialog.Content>
@@ -354,17 +349,16 @@ export function PullRequestSummaryCard({
         }}
       >
         <Dialog.Content className="max-w-[420px]">
-          <Dialog.Title>拒绝 PR #{openPull.number}</Dialog.Title>
+          <Dialog.Title>{t("拒绝 PR #")}{openPull.number}</Dialog.Title>
           <Dialog.Description size="2" className="text-white/60">
-            拒绝后将关闭 PR 并记录 REFUSE 标签，该 PR 不再显示在审核列表中，创作者也无法从工具内重新打开。
-          </Dialog.Description>
+            {t("拒绝后将关闭 PR 并记录 REFUSE 标签，该 PR 不再显示在审核列表中，创作者也无法从工具内重新打开。")}</Dialog.Description>
           <div className="mt-3 flex items-center justify-between gap-2">
-            <label className="block text-sm text-white/70">拒绝原因（可选）</label>
+            <label className="block text-sm text-white/70">{t("拒绝原因（可选）")}</label>
             {presetButton("refuse")}
           </div>
           <TextArea
             className="mt-1.5 min-h-[100px] resize-y border border-white/10 bg-black/20 text-sm text-white/80 outline-none placeholder:text-white/30"
-            placeholder="例如：该资源不符合社区收录规范，本次申请不予通过。"
+            placeholder={t("例如：该资源不符合社区收录规范，本次申请不予通过。")}
             value={refuseReason}
             onChange={(e) => setRefuseReason(e.target.value)}
             radius="large"
@@ -375,8 +369,7 @@ export function PullRequestSummaryCard({
               color="gray"
               onClick={() => setRefuseDialogOpen(false)}
             >
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button
               color="red"
               disabled={refusing}
@@ -385,7 +378,7 @@ export function PullRequestSummaryCard({
                 setRefuseDialogOpen(false);
               }}
             >
-              {refusing ? "拒绝中..." : "确认拒绝"}
+              {refusing ? t("拒绝中...") : t("确认拒绝")}
             </Button>
           </div>
         </Dialog.Content>
@@ -410,11 +403,9 @@ export function PullRequestSummaryCard({
         }}
       >
         <Dialog.Content className="max-w-[460px]">
-          <Dialog.Title>回退 PR #{openPull.number}</Dialog.Title>
+          <Dialog.Title>{t("回退 PR #")}{openPull.number}</Dialog.Title>
           <Dialog.Description size="2" className="text-white/60">
-            将把 {rollbackScopeLabel} 在 index_v2.csv 中恢复到 PR
-            合入前的状态。回退会直接写入默认分支，不会修改 PR 本身。
-          </Dialog.Description>
+            {t("将把")} {rollbackScopeLabel} {t("在 index_v2.csv 中恢复到 PR 合入前的状态。回退会直接写入默认分支，不会修改 PR 本身。")}</Dialog.Description>
           {rollbackDisabledReason && (
             <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
               {rollbackDisabledReason}
@@ -427,8 +418,7 @@ export function PullRequestSummaryCard({
               disabled={rollingBack}
               onClick={() => setRollbackDialogOpen(false)}
             >
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button
               color="purple"
               disabled={rollingBack || !canRollback}
@@ -437,7 +427,7 @@ export function PullRequestSummaryCard({
                 onRollback?.();
               }}
             >
-              {rollingBack ? "回退中..." : "确认回退"}
+              {rollingBack ? t("回退中...") : t("确认回退")}
             </Button>
           </div>
         </Dialog.Content>

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { ArrowsClockwise, WarningCircle, XIcon } from "@phosphor-icons/react";
 import FloatingDrawer from "~/components/drawer/FloatingDrawer";
 import { Button } from "~/components/ScaleAwareThemes";
@@ -28,32 +29,30 @@ export default function BatchNoticeFailuresDrawer({
   onIgnore,
   onIgnoreAll,
 }: BatchNoticeFailuresDrawerProps) {
+  const { t } = useCcI18n();
   return (
     <FloatingDrawer
       open={open}
       onClose={onClose}
-      title="未发送的关闭通知"
-      description="批量关闭时 AstroBox 信箱通知发送失败的 PR"
-      handleLabel="收起未发送通知"
+      title={t("未发送的关闭通知")}
+      description={t("批量关闭时 AstroBox 信箱通知发送失败的 PR")}
+      handleLabel={t("收起未发送通知")}
       maxWidth={600}
     >
       <header className="flex items-center justify-between gap-3 px-5.5 pt-1.5">
         <div className="min-w-0 flex-1">
           <h1 className="text-[17px] font-[700] leading-none text-[color:var(--text-color)]">
-            未发送的关闭通知
-          </h1>
+            {t("未发送的关闭通知")}</h1>
           <p className="mt-1 truncate text-[12px] text-white/50">
-            共 {failures.length} 条发送失败
-          </p>
+            {t("共")} {failures.length} {t("条发送失败")}</p>
         </div>
         {failures.length > 1 && (
           <Button size="1" variant="soft" color="gray" onClick={onIgnoreAll}>
-            全部忽略
-          </Button>
+            {t("全部忽略")}</Button>
         )}
         <button
           type="button"
-          aria-label="关闭未发送通知"
+          aria-label={t("关闭未发送通知")}
           onClick={onClose}
           className="flex size-8 shrink-0 items-center justify-center rounded-full text-[color:var(--text-color)] opacity-60 transition hover:bg-[var(--nav-btn-bg)] hover:opacity-100"
         >
@@ -67,8 +66,7 @@ export default function BatchNoticeFailuresDrawer({
       >
         {failures.length === 0 ? (
           <div className="py-16 text-center text-sm text-white/45">
-            没有未发送的通知
-          </div>
+            {t("没有未发送的通知")}</div>
         ) : (
           <div className="flex flex-col gap-2">
             {failures.map((item) => {
@@ -89,7 +87,7 @@ export default function BatchNoticeFailuresDrawer({
                         #{item.prNumber} {item.title}
                       </p>
                       <p className="mt-1 text-xs text-white/50">
-                        {item.error || "AstroBox 信箱通知发送失败，可重试补发。"}
+                        {item.error || t("AstroBox 信箱通知发送失败，可重试补发。")}
                       </p>
                     </div>
                   </div>
@@ -101,15 +99,14 @@ export default function BatchNoticeFailuresDrawer({
                       disabled={retrying}
                       onClick={() => onIgnore(item)}
                     >
-                      忽略
-                    </Button>
+                      {t("忽略")}</Button>
                     <Button
                       size="1"
                       color="blue"
                       disabled={retrying}
                       onClick={() => onRetry(item)}
                     >
-                      {retrying ? "重试中..." : "重试"}
+                      {retrying ? t("重试中...") : t("重试")}
                     </Button>
                   </div>
                 </div>

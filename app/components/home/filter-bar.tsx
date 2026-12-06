@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import {
     CaretDownIcon,
     ClockCountdownIcon,
@@ -44,9 +45,11 @@ export default function FilterBar({
     resourceLoading,
     resourceDisabled,
 }: FilterBarProps) {
+  const { t } = useCcI18n();
     const selectedResource = resources.find((item) => item.id === resourceId);
-    const periodLabel =
-        PERIOD_OPTIONS.find((option) => option.value === period)?.label || "全部时间";
+    const periodLabel = t(
+        PERIOD_OPTIONS.find((option) => option.value === period)?.label || "全部时间",
+    );
 
     return (
         <div className="flex flex-row flex-wrap pt-1.5 pb-3 gap-2.5">
@@ -58,7 +61,7 @@ export default function FilterBar({
                         disabled={resourceDisabled}
                     >
                         <FunnelIcon size={16} weight="fill" />
-                        <span>筛选</span>
+                        <span>{t("筛选")}</span>
                         {selectedResource && (
                             <span
                                 className="max-w-[140px] truncate text-white/70"
@@ -71,7 +74,7 @@ export default function FilterBar({
                     </Button>
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Content>
-                    <DropdownMenu.Label>资源筛选</DropdownMenu.Label>
+                    <DropdownMenu.Label>{t("资源筛选")}</DropdownMenu.Label>
                     <DropdownMenu.Separator />
                     <DropdownMenu.RadioGroup
                         value={resourceId || ALL_RESOURCES_VALUE}
@@ -80,13 +83,12 @@ export default function FilterBar({
                         }
                     >
                         <DropdownMenu.RadioItem value={ALL_RESOURCES_VALUE}>
-                            全部资源
-                        </DropdownMenu.RadioItem>
+                            {t("全部资源")}</DropdownMenu.RadioItem>
                         {resourceLoading && (
-                            <DropdownMenu.Item disabled>加载资源中...</DropdownMenu.Item>
+                            <DropdownMenu.Item disabled>{t("加载资源中...")}</DropdownMenu.Item>
                         )}
                         {!resourceLoading && resources.length === 0 && (
-                            <DropdownMenu.Item disabled>暂无可筛选资源</DropdownMenu.Item>
+                            <DropdownMenu.Item disabled>{t("暂无可筛选资源")}</DropdownMenu.Item>
                         )}
                         {resources.map((resource) => (
                             <DropdownMenu.RadioItem
@@ -111,7 +113,7 @@ export default function FilterBar({
                     </Button>
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Content>
-                    <DropdownMenu.Label>时间范围</DropdownMenu.Label>
+                    <DropdownMenu.Label>{t("时间范围")}</DropdownMenu.Label>
                     <DropdownMenu.Separator />
                     <DropdownMenu.RadioGroup
                         value={period}
@@ -122,7 +124,7 @@ export default function FilterBar({
                                 key={option.value}
                                 value={option.value}
                             >
-                                {option.label}
+                                {t(option.label)}
                             </DropdownMenu.RadioItem>
                         ))}
                     </DropdownMenu.RadioGroup>
@@ -136,8 +138,7 @@ export default function FilterBar({
                 disabled={exportDisabled}
             >
                 <TrayArrowDownIcon size={16} weight="fill" />
-                导出
-            </Button>
+                {t("导出")}</Button>
         </div>
     );
 }

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useRef, useState } from "react";
 import { Button, TextArea, Switch } from "@radix-ui/themes";
 import { SegmentedControl } from "@radix-ui/themes";
@@ -92,6 +93,7 @@ export function CommentComposer({
   plain = false,
   assist = null,
 }: CommentComposerProps) {
+  const { t } = useCcI18n();
   const { logicalHeight } = useUiScaleViewport();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [tagEnabled, setTagEnabled] = useState(false);
@@ -151,7 +153,7 @@ export function CommentComposer({
 
   const prefixLines = (linePrefixBuilder: (index: number) => string) => {
     replaceSelection((source, start, end) => {
-      const selected = source.slice(start, end) || "内容";
+      const selected = source.slice(start, end) || t("内容");
       const lines = selected.split("\n");
       const prefixed = lines.map((line, index) => `${linePrefixBuilder(index)}${line}`).join("\n");
       const nextValue = `${source.slice(0, start)}${prefixed}${source.slice(end)}`;
@@ -159,15 +161,15 @@ export function CommentComposer({
     });
   };
 
-  const insertBold = () => wrapSelection("**", "**", "加粗文本");
-  const insertItalic = () => wrapSelection("*", "*", "斜体文本");
+  const insertBold = () => wrapSelection("**", "**", t("加粗文本"));
+  const insertItalic = () => wrapSelection("*", "*", t("斜体文本"));
   const insertInlineCode = () => wrapSelection("`", "`", "code");
   const insertQuote = () => prefixLines(() => "> ");
   const insertUnorderedList = () => prefixLines(() => "- ");
   const insertOrderedList = () => prefixLines((index) => `${index + 1}. `);
   const insertLink = () => {
     replaceSelection((source, start, end) => {
-      const selected = source.slice(start, end) || "链接文字";
+      const selected = source.slice(start, end) || t("链接文字");
       const inserted = `[${selected}](https://)`;
       const nextValue = `${source.slice(0, start)}${inserted}${source.slice(end)}`;
       const urlStart = start + inserted.length - "https://".length - 1;
@@ -241,15 +243,14 @@ export function CommentComposer({
         {isEditing ? (
           <div className="flex items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-white/60">
             <span className="inline-flex items-center justify-center gap-2">
-              正在编辑评论 #{editingTarget!.comment.id}
+              {t("正在编辑评论 #")}{editingTarget!.comment.id}
               <button
                 type="button"
                 className="inline-flex items-center justify-center gap-0.5 text-white/50 hover:text-white/80"
                 onClick={() => scrollToComment(editingTarget!.comment.id)}
               >
                 <ArrowSquareOut size={12} />
-                定位
-              </button>
+                {t("定位")}</button>
             </span>
             <Button variant="ghost" size="1" onClick={onCancelEdit} className="cursor-pointer">
               <X size={14} />
@@ -260,15 +261,14 @@ export function CommentComposer({
         {isReplying ? (
           <div className="flex items-center justify-between gap-2 border-b border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs text-white/60">
             <span className="inline-flex items-center justify-center gap-2">
-              正在回复 #{replyTarget!.comment.id} · @{replyTarget!.comment.user?.login ?? "unknown"}
+              {t("正在回复 #")}{replyTarget!.comment.id} · @{replyTarget!.comment.user?.login ?? "unknown"}
               <button
                 type="button"
                 className="inline-flex items-center justify-center gap-0.5 text-white/50 hover:text-white/80"
                 onClick={() => scrollToComment(replyTarget!.comment.id)}
               >
                 <ArrowSquareOut size={12} />
-                定位
-              </button>
+                {t("定位")}</button>
             </span>
             <Button variant="ghost" size="1" onClick={onCancelReply} className="cursor-pointer">
               <X size={14} />
@@ -292,8 +292,7 @@ export function CommentComposer({
                 ${tab === "write" ? "bg-white/20 font-medium" : ""}
               `}
             >
-              编辑
-            </SegmentedControl.Item>
+              {t("编辑")}</SegmentedControl.Item>
             <SegmentedControl.Item
               value="preview"
               className={`
@@ -301,8 +300,7 @@ export function CommentComposer({
                 ${tab === "preview" ? "bg-white/20 font-medium" : ""}
               `}
             >
-              预览
-            </SegmentedControl.Item>
+              {t("预览")}</SegmentedControl.Item>
           </SegmentedControl.Root>
         </div>
 
@@ -313,40 +311,40 @@ export function CommentComposer({
         {tab === "write" ? (
           <>
             <div className="flex flex-wrap items-center gap-3 border-b border-white/10 bg-white/[0.02] px-3 py-2">
-              <Button variant="ghost" color="gray" size="2" onClick={insertBold} title="粗体" className="h-9 px-2">
+              <Button variant="ghost" color="gray" size="2" onClick={insertBold} title={t("粗体")} className="h-9 px-2">
                 <TextB size={18} />
-                <span className="hidden sm:inline text-sm">粗体</span>
+                <span className="hidden sm:inline text-sm">{t("粗体")}</span>
               </Button>
-              <Button variant="ghost" color="gray" size="2" onClick={insertItalic} title="斜体" className="h-9 px-2">
+              <Button variant="ghost" color="gray" size="2" onClick={insertItalic} title={t("斜体")} className="h-9 px-2">
                 <TextItalic size={18} />
-                <span className="hidden sm:inline text-sm">斜体</span>
+                <span className="hidden sm:inline text-sm">{t("斜体")}</span>
               </Button>
-              <Button variant="ghost" color="gray" size="2" onClick={insertInlineCode} title="代码" className="h-9 px-2">
+              <Button variant="ghost" color="gray" size="2" onClick={insertInlineCode} title={t("代码")} className="h-9 px-2">
                 <Code size={18} />
-                <span className="hidden sm:inline text-sm">代码</span>
+                <span className="hidden sm:inline text-sm">{t("代码")}</span>
               </Button>
-              <Button variant="ghost" color="gray" size="2" onClick={insertQuote} title="引用" className="h-9 px-2">
+              <Button variant="ghost" color="gray" size="2" onClick={insertQuote} title={t("引用")} className="h-9 px-2">
                 <Quotes size={18} />
-                <span className="hidden sm:inline text-sm">引用</span>
+                <span className="hidden sm:inline text-sm">{t("引用")}</span>
               </Button>
-              <Button variant="ghost" color="gray" size="2" onClick={insertUnorderedList} title="列表" className="h-9 px-2">
+              <Button variant="ghost" color="gray" size="2" onClick={insertUnorderedList} title={t("列表")} className="h-9 px-2">
                 <ListBullets size={18} />
-                <span className="hidden sm:inline text-sm">列表</span>
+                <span className="hidden sm:inline text-sm">{t("列表")}</span>
               </Button>
-              <Button variant="ghost" color="gray" size="2" onClick={insertOrderedList} title="编号" className="h-9 px-2">
+              <Button variant="ghost" color="gray" size="2" onClick={insertOrderedList} title={t("编号")} className="h-9 px-2">
                 <ListNumbers size={18} />
-                <span className="hidden sm:inline text-sm">编号</span>
+                <span className="hidden sm:inline text-sm">{t("编号")}</span>
               </Button>
-              <Button variant="ghost" color="gray" size="2" onClick={insertLink} title="链接" className="h-9 px-2">
+              <Button variant="ghost" color="gray" size="2" onClick={insertLink} title={t("链接")} className="h-9 px-2">
                 <LinkSimple size={18} />
-                <span className="hidden sm:inline text-sm">链接</span>
+                <span className="hidden sm:inline text-sm">{t("链接")}</span>
               </Button>
             </div>
             <div className="px-3 py-3">
               <TextArea
                 ref={textareaRef}
                 value={value}
-                placeholder="写下你的评论..."
+                placeholder={t("写下你的评论...")}
                 className="min-h-[64px] resize-none overflow-y-auto border border-white/10 bg-black/20 text-sm text-white/80 outline-none placeholder:text-white/30"
                 style={{ borderRadius: "10px" }}
                 onChange={(e) => onChange(e.target.value)}
@@ -361,7 +359,7 @@ export function CommentComposer({
                 dangerouslySetInnerHTML={{ __html: renderCommentMarkdownHtml(value) }}
               />
             ) : (
-              <p className="text-sm text-white/30">没有可预览的内容</p>
+              <p className="text-sm text-white/30">{t("没有可预览的内容")}</p>
             )}
           </div>
         )}
@@ -375,8 +373,7 @@ export function CommentComposer({
                   onNoticeDraftChange({ ...noticeDraft, enabled: checked })
                 }
               />
-              同步更新审核通知（撤回后重发）
-            </label>
+              {t("同步更新审核通知（撤回后重发）")}</label>
             {noticeDraft.enabled ? (
               <div className="mt-2 flex flex-col gap-2">
                 <input
@@ -384,7 +381,7 @@ export function CommentComposer({
                   onChange={(e) =>
                     onNoticeDraftChange({ ...noticeDraft, title: e.target.value })
                   }
-                  placeholder="通知标题"
+                  placeholder={t("通知标题")}
                   className="w-full rounded-[10px] border border-white/10 bg-black/20 px-3 py-2 text-sm text-white/80 outline-none placeholder:text-white/30"
                 />
                 <textarea
@@ -392,7 +389,7 @@ export function CommentComposer({
                   onChange={(e) =>
                     onNoticeDraftChange({ ...noticeDraft, body: e.target.value })
                   }
-                  placeholder="通知正文"
+                  placeholder={t("通知正文")}
                   className="min-h-[72px] w-full resize-y rounded-[10px] border border-white/10 bg-black/20 px-3 py-2 text-sm text-white/80 outline-none placeholder:text-white/30"
                 />
               </div>
@@ -404,13 +401,12 @@ export function CommentComposer({
           {!plain && (
             <label className="inline-flex items-center gap-2 text-xs text-white/50">
               <Switch checked={tagEnabled} onCheckedChange={handleTagToggle} />
-              NEEDFIX 标签
-            </label>
+              {t("NEEDFIX 标签")}</label>
           )}
           <div className="ml-auto">
             <Button size="2" disabled={!canSubmit} onClick={handleSubmit} className="gap-1.5">
               {!submitting ? <PaperPlaneRight size={14} /> : null}
-              {submitting ? "发送中..." : isReplying ? "回复评论" : isEditing ? "更新评论" : "发送评论"}
+              {submitting ? t("发送中...") : isReplying ? t("回复评论") : isEditing ? t("更新评论") : t("发送评论")}
             </Button>
           </div>
         </div>

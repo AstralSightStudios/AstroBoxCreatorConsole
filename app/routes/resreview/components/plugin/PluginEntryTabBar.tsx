@@ -1,3 +1,4 @@
+import { ccT } from "~/i18n/core";
 import { pluginRepoLabel } from "~/logic/publish/plugin-index";
 import type { PluginIndexEntryGroup } from "~/logic/publish/plugin-review";
 
@@ -12,7 +13,7 @@ export function pluginGroupLabel(
     return names.length > 1 ? `${names[0]} +${names.length - 1}` : names[0];
   }
   if (group.parsed) return pluginRepoLabel(group.parsed);
-  return `条目 ${index + 1}`;
+  return ccT("条目 {1}", [index + 1]);
 }
 
 interface PluginEntryTabBarProps {

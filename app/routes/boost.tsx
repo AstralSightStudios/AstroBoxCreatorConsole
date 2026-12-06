@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -53,17 +54,18 @@ function refreshInterval(data?: ResourceBoostListResponse) {
 }
 
 export default function ResourceBoostPage() {
+  const { t } = useCcI18n();
   const { astrobox } = useAccountState();
   if (!astrobox?.token) {
     return (
       <Page>
         <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
           <PageHeader
-            title="内容推流"
-            description="为已上架作品或社区专题文章开启限时推荐加权，提升探索页曝光"
+            title={t("内容推流")}
+            description={t("为已上架作品或社区专题文章开启限时推荐加权，提升探索页曝光")}
             icon={<RocketLaunchIcon size={25} className="text-purple-300" />}
           />
-          <Text size="2" color="gray">请登录 AstroBox 账号</Text>
+          <Text size="2" color="gray">{t("请登录 AstroBox 账号")}</Text>
         </div>
       </Page>
     );
@@ -73,6 +75,7 @@ export default function ResourceBoostPage() {
 }
 
 function BoostContent({ account }: { account: string }) {
+  const { t } = useCcI18n();
   const queryClient = useQueryClient();
   const boostsKey = ["creator-boosts", account];
   const [targetType, setTargetType] = useState<"resource" | "article">("resource");
@@ -102,24 +105,24 @@ function BoostContent({ account }: { account: string }) {
   const createMutation = useMutation({
     mutationFn: createResourceBoost,
     onSuccess: async () => {
-      toast.success("已开启推流");
+      toast.success(t("已开启推流"));
       setNote("");
       await refreshBoosts();
     },
     onError: (err) => {
-      toast.error(err.message || "开启推流失败");
+      toast.error(err.message || ccT("开启推流失败"));
       void refreshBoosts();
     },
   });
   const endMutation = useMutation({
     mutationFn: endResourceBoost,
     onSuccess: async () => {
-      toast.success("推流已取消，次数与额度已退回");
+      toast.success(t("推流已取消，次数与额度已退回"));
       setCancelling(null);
       await refreshBoosts();
     },
     onError: (err) => {
-      toast.error(err.message || "取消推流失败");
+      toast.error(err.message || ccT("取消推流失败"));
       setCancelling(null);
       void refreshBoosts();
     },
@@ -127,7 +130,7 @@ function BoostContent({ account }: { account: string }) {
 
   const targets = targetsQuery.data?.items ?? [];
   const items = data?.items ?? [];
-  const targetLabel = targetType === "article" ? "专题文章" : "作品";
+  const targetLabel = targetType === "article" ? t("专题文章") : t("作品");
   const selectedDuration = quota?.durationOptions.find((option) => String(option.days) === durationDays);
   const cost = Number(durationDays) * Number(weight);
   const blockedAt = (id: string) => data?.blockedTargets?.[`${targetType}:${id}`];
@@ -140,8 +143,8 @@ function BoostContent({ account }: { account: string }) {
     <Page>
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
-          title="内容推流"
-          description="为已上架作品或社区专题文章开启限时推荐加权，提升探索页曝光"
+          title={t("内容推流")}
+          description={t("为已上架作品或社区专题文章开启限时推荐加权，提升探索页曝光")}
           icon={<RocketLaunchIcon size={25} className="text-purple-300" />}
         />
 
@@ -149,25 +152,25 @@ function BoostContent({ account }: { account: string }) {
       {boostsQuery.isError && (
         <Flex gap="3" align="center">
           <Text size="2" color="red">{boostsQuery.error.message}</Text>
-          <Button variant="soft" onClick={() => void boostsQuery.refetch()}>重试</Button>
+          <Button variant="soft" onClick={() => void boostsQuery.refetch()}>{t("重试")}</Button>
         </Flex>
       )}
       {data && !eligible && (
-        <Text size="2" color="gray">{quota ? "推流需要 CreatorPlus 或 CreatorPro 会员" : "暂时无法获取推流额度"}</Text>
+        <Text size="2" color="gray">{quota ? t("推流需要 CreatorPlus 或 CreatorPro 会员") : t("暂时无法获取推流额度")}</Text>
       )}
 
       {quota?.tier && (
         <Card size="3">
           <Flex direction="column" gap="4">
             <Flex justify="between" align="center" wrap="wrap" gap="2">
-              <Heading size="4">开启推流</Heading>
+              <Heading size="4">{t("开启推流")}</Heading>
               <Badge color="indigo" variant="soft">{quota.tier}</Badge>
             </Flex>
             <Flex gap="3" wrap="wrap">
-              <Text size="2">近 {quota.windowDays} 天剩余次数 <strong>{quota.starts.remaining} / {quota.starts.limit}</strong></Text>
-              <Text size="2">剩余额度 <strong>{credits(quota.credits.remaining)} / {credits(quota.credits.limit)}</strong></Text>
-              <Text size="2" title={`${dateTime(quota.cancellations.resetsAt)}（本地时间）重置`}>
-                本月剩余取消次数 <strong>{quota.cancellations.remaining} / {quota.cancellations.limit}</strong>
+              <Text size="2">{t("近")} {quota.windowDays} {t("天剩余次数")} <strong>{quota.starts.remaining} / {quota.starts.limit}</strong></Text>
+              <Text size="2">{t("剩余额度")} <strong>{credits(quota.credits.remaining)} / {credits(quota.credits.limit)}</strong></Text>
+              <Text size="2" title={t("{1}（本地时间）重置", [dateTime(quota.cancellations.resetsAt)])}>
+                {t("本月剩余取消次数")} <strong>{quota.cancellations.remaining} / {quota.cancellations.limit}</strong>
               </Text>
             </Flex>
             <SegmentedControl.Root
@@ -178,10 +181,10 @@ function BoostContent({ account }: { account: string }) {
                 setSearch("");
                 setTargetQuery("");
               }}
-              aria-label="推流内容类型"
+              aria-label={t("推流内容类型")}
             >
-              <SegmentedControl.Item value="resource">作品</SegmentedControl.Item>
-              <SegmentedControl.Item value="article">专题文章</SegmentedControl.Item>
+              <SegmentedControl.Item value="resource">{t("作品")}</SegmentedControl.Item>
+              <SegmentedControl.Item value="article">{t("专题文章")}</SegmentedControl.Item>
             </SegmentedControl.Root>
 
             <Flex asChild gap="2">
@@ -192,9 +195,9 @@ function BoostContent({ account }: { account: string }) {
                 if (query === targetQuery) void targetsQuery.refetch();
                 else setTargetQuery(query);
               }}>
-                <TextField.Root className="min-w-0 flex-1" aria-label={`${targetLabel}名称或 ID`} placeholder={`${targetLabel}名称或 ID`} maxLength={128}
+                <TextField.Root className="min-w-0 flex-1" aria-label={t("{1}名称或 ID", [targetLabel])} placeholder={t("{1}名称或 ID", [targetLabel])} maxLength={128}
                   value={search} onChange={(event) => setSearch(event.target.value)} />
-                <Button type="submit" variant="soft" loading={targetsQuery.isFetching}>搜索</Button>
+                <Button type="submit" variant="soft" loading={targetsQuery.isFetching}>{t("搜索")}</Button>
               </form>
             </Flex>
 
@@ -205,11 +208,11 @@ function BoostContent({ account }: { account: string }) {
                   <Text size="2" color="red">{targetsQuery.error.message}</Text>
                 ) : (
                   <Select.Root value={targetId} onValueChange={setTargetId} disabled={!targets.length}>
-                    <Select.Trigger placeholder={targetsQuery.isPending ? "正在加载" : targets.length ? `选择${targetLabel}` : `未找到可推流的${targetLabel}`} />
+                    <Select.Trigger placeholder={targetsQuery.isPending ? t("正在加载") : targets.length ? t("选择{1}", [targetLabel]) : t("未找到可推流的{1}", [targetLabel])} />
                     <Select.Content>
                       {targets.map((target) => (
                         <Select.Item key={target.id} value={target.id}>
-                          {target.title}{blockedAt(target.id) ? "（已推流）" : ""}
+                          {target.title}{blockedAt(target.id) ? t("（已推流）") : ""}
                         </Select.Item>
                       ))}
                     </Select.Content>
@@ -217,23 +220,23 @@ function BoostContent({ account }: { account: string }) {
                 )}
               </label>
               <label className="flex w-28 flex-col gap-1">
-                <Text size="2" weight="medium">推流时长</Text>
+                <Text size="2" weight="medium">{t("推流时长")}</Text>
                 <Select.Root value={durationDays} onValueChange={setDurationDays}>
                   <Select.Trigger />
                   <Select.Content>
                     {quota.durationOptions.map((option) => (
-                      <Select.Item key={option.days} value={String(option.days)}>{option.days} 天</Select.Item>
+                      <Select.Item key={option.days} value={String(option.days)}>{option.days} {t("天")}</Select.Item>
                     ))}
                   </Select.Content>
                 </Select.Root>
               </label>
               <label className="flex w-36 flex-col gap-1">
-                <Text size="2" weight="medium">算法加权</Text>
+                <Text size="2" weight="medium">{t("算法加权")}</Text>
                 <Select.Root value={weight} onValueChange={setWeight}>
                   <Select.Trigger />
                   <Select.Content>
                     {WEIGHTS.map((option) => (
-                      <Select.Item key={option.percent} value={String(option.percent)}>{option.label} (+{option.percent}%)</Select.Item>
+                      <Select.Item key={option.percent} value={String(option.percent)}>{t(option.label)} (+{option.percent}%)</Select.Item>
                     ))}
                   </Select.Content>
                 </Select.Root>
@@ -242,7 +245,7 @@ function BoostContent({ account }: { account: string }) {
 
             <Flex gap="3" wrap="wrap" align="end">
               <label className="flex min-w-[200px] flex-1 flex-col gap-1">
-                <Text size="2" weight="medium">备注（仅自己可见）</Text>
+                <Text size="2" weight="medium">{t("备注（仅自己可见）")}</Text>
                 <TextField.Root value={note} maxLength={140} onChange={(event) => setNote(event.target.value)} />
               </label>
               <Button disabled={!canCreate} loading={createMutation.isPending} onClick={() => {
@@ -251,15 +254,14 @@ function BoostContent({ account }: { account: string }) {
                 createMutation.mutate({ ...target, durationDays: Number(durationDays), weight: Number(weight) / 100, note: note.trim() || undefined });
               }}>
                 <RocketLaunchIcon size={15} />
-                开启推流
-              </Button>
+                {t("开启推流")}</Button>
             </Flex>
             <Flex gap="3" wrap="wrap" aria-live="polite">
-              <Text size="2" color={cost > quota.credits.remaining ? "red" : "gray"}>本次消耗 {credits(cost)} 额度</Text>
-              {selectedDuration && <Text size="2" color="gray">发起后 {selectedDuration.cancelWithinDays} 天内可取消</Text>}
-              {duplicateUntil && <Text size="2" color="amber">该内容可于 {dateTime(duplicateUntil)} 再次推流</Text>}
+              <Text size="2" color={cost > quota.credits.remaining ? "red" : "gray"}>{t("本次消耗")} {credits(cost)} {t("额度")}</Text>
+              {selectedDuration && <Text size="2" color="gray">{t("发起后")} {selectedDuration.cancelWithinDays} {t("天内可取消")}</Text>}
+              {duplicateUntil && <Text size="2" color="amber">{t("该内容可于")} {dateTime(duplicateUntil)} {t("再次推流")}</Text>}
               {!quota.starts.remaining && quota.nextReleaseAt && (
-                <Text size="2" color="amber">下一次配额释放于 {dateTime(quota.nextReleaseAt)}</Text>
+                <Text size="2" color="amber">{t("下一次配额释放于")} {dateTime(quota.nextReleaseAt)}</Text>
               )}
             </Flex>
           </Flex>
@@ -268,8 +270,8 @@ function BoostContent({ account }: { account: string }) {
 
       {data && (
         <Flex direction="column" gap="3">
-          <Heading size="4">推流记录</Heading>
-          {items.length === 0 && <Text size="2" color="gray">暂无推流记录</Text>}
+          <Heading size="4">{t("推流记录")}</Heading>
+          {items.length === 0 && <Text size="2" color="gray">{t("暂无推流记录")}</Text>}
           {items.map((item) => (
             <Card key={item.id} size="2">
               <Flex justify="between" align="center" gap="3" wrap="wrap">
@@ -284,14 +286,14 @@ function BoostContent({ account }: { account: string }) {
                   <Flex direction="column" gap="1" minWidth="0">
                     <Flex align="center" gap="2" wrap="wrap">
                       <Text weight="medium" className="break-all">{item.resourceName}</Text>
-                      <Badge color="gray" variant="outline">{item.targetType === "article" ? "专题" : "作品"}</Badge>
+                      <Badge color="gray" variant="outline">{item.targetType === "article" ? t("专题") : t("作品")}</Badge>
                       <Badge color={item.effectiveActive ? "green" : "gray"} variant="soft">
-                        {item.cancelledAt ? "已取消" : item.effectiveActive ? "生效中" : "已结束"}
+                        {item.cancelledAt ? t("已取消") : item.effectiveActive ? t("生效中") : t("已结束")}
                       </Badge>
                     </Flex>
                     <Text size="1" color="gray">
                       {dateTime(item.startsAt)} ~ {dateTime(item.endsAt)} · +{Math.round(item.weight * 100)}%
-                      {item.creditUnits != null ? ` · ${item.cancelledAt ? "已退回" : "消耗"} ${credits(item.creditUnits)} 额度` : ""}
+                      {item.creditUnits != null ? ` · ${item.cancelledAt ? t("已退回") : t("消耗")} ${credits(item.creditUnits)} 额度` : ""}
                     </Text>
                     {item.note && <Text size="1" color="gray" className="break-all">{item.note}</Text>}
                   </Flex>
@@ -299,8 +301,7 @@ function BoostContent({ account }: { account: string }) {
                 {item.canCancel && (
                   <Button size="2" variant="soft" color="amber" disabled={mutationPending} onClick={() => setCancelling(item)}>
                     <StopCircleIcon size={14} />
-                    取消推流
-                  </Button>
+                    {t("取消推流")}</Button>
                 )}
               </Flex>
             </Card>
@@ -310,13 +311,12 @@ function BoostContent({ account }: { account: string }) {
 
       <AlertDialog.Root open={cancelling !== null} onOpenChange={(open) => { if (!open && !endMutation.isPending) setCancelling(null); }}>
         <AlertDialog.Content maxWidth="420px">
-          <AlertDialog.Title>取消推流</AlertDialog.Title>
+          <AlertDialog.Title>{t("取消推流")}</AlertDialog.Title>
           <AlertDialog.Description size="2">
-            取消「{cancelling?.resourceName}」将退回发起次数和额度，并使用 1 次本月取消机会。
-          </AlertDialog.Description>
+            {t("取消「")}{cancelling?.resourceName}{t("」将退回发起次数和额度，并使用 1 次本月取消机会。")}</AlertDialog.Description>
           <Flex gap="3" mt="4" justify="end">
-            <AlertDialog.Cancel><Button variant="soft" color="gray" disabled={endMutation.isPending}>继续推流</Button></AlertDialog.Cancel>
-            <Button color="amber" loading={endMutation.isPending} onClick={() => { if (cancelling) endMutation.mutate(cancelling.id); }}>确认取消</Button>
+            <AlertDialog.Cancel><Button variant="soft" color="gray" disabled={endMutation.isPending}>{t("继续推流")}</Button></AlertDialog.Cancel>
+            <Button color="amber" loading={endMutation.isPending} onClick={() => { if (cancelling) endMutation.mutate(cancelling.id); }}>{t("确认取消")}</Button>
           </Flex>
         </AlertDialog.Content>
       </AlertDialog.Root>

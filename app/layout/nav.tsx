@@ -42,7 +42,7 @@ import AfdianMessagesSidebar from "~/components/afdian/messages-sidebar";
 import { toast } from "sonner";
 import BlurEffect from "react-progressive-blur";
 import { canAccessAnalysisByPlan } from "~/logic/account/permissions";
-import { useCcI18n } from "~/i18n/core";
+import { useCcI18n, ccT } from "~/i18n/core";
 const NAV_HEADER_COLLAPSE_THRESHOLD = 56;
 const NAV_HEADER_EXPANDED_HEIGHT = "clamp(218px, var(--ui-viewport-height-30pct), 342px)";
 const NAV_HEADER_MOBILE_EXPANDED_HEIGHT = "clamp(162px, var(--ui-viewport-height-30pct), 286px)";
@@ -350,6 +350,7 @@ function DesktopNav({
   onShowNav,
   ...contentProps
 }: DesktopNavProps) {
+  const { t } = useCcI18n();
   return (
     <aside
       className={`relative shrink-0 overflow-hidden transition-[width] duration-300 ease-out ${isCollapsed ? "w-0" : "w-64"}`}
@@ -369,7 +370,7 @@ function DesktopNav({
               onNavigate={contentProps.onNavigate}
               desktopFunctionButtonInteractive={showAfdianMessagesSidebar}
               title={
-                showAfdianMessagesSidebar ? "爱发电私信" : undefined
+                showAfdianMessagesSidebar ? t("爱发电私信") : undefined
               }
             />
           </div>
@@ -424,6 +425,7 @@ interface MobileNavProps extends NavContentProps {
 }
 
 function MobileNav({ open, onDismiss, ...contentProps }: MobileNavProps) {
+  const { t } = useCcI18n();
   const { portalContainer } = useUiScaleViewport();
 
   return (
@@ -451,8 +453,8 @@ function MobileNav({ open, onDismiss, ...contentProps }: MobileNavProps) {
               ),
             }}
           >
-            <Drawer.Title className="sr-only">功能导航</Drawer.Title>
-            <Drawer.Description className="sr-only">滑动或点击遮罩可关闭导航</Drawer.Description>
+            <Drawer.Title className="sr-only">{t("功能导航")}</Drawer.Title>
+            <Drawer.Description className="sr-only">{t("滑动或点击遮罩可关闭导航")}</Drawer.Description>
             <NavContent hideFunctionButton={true} {...contentProps} />
           </nav>
         </Drawer.Content>
@@ -481,6 +483,7 @@ function NavHeader({
   desktopFunctionButtonInteractive,
   title,
 }: NavHeaderProps) {
+  const { t } = useCcI18n();
   const navigate = useNavigate();
   const { openInbox } = useInboxDrawer();
   const hasAccount = account.hasAstrobox || account.hasGithub;
@@ -493,8 +496,8 @@ function NavHeader({
         {!hideFunctionButton && (
           <FunctionButton
             desktopInteractive={desktopFunctionButtonInteractive}
-            aria-label={desktopFunctionButtonInteractive ? "返回一级导航" : undefined}
-            title={desktopFunctionButtonInteractive ? "返回一级导航" : undefined}
+            aria-label={desktopFunctionButtonInteractive ? t("返回一级导航") : undefined}
+            title={desktopFunctionButtonInteractive ? t("返回一级导航") : undefined}
             onClick={onToggleNav}
           >
             {desktopFunctionButtonInteractive ? (
@@ -517,7 +520,7 @@ function NavHeader({
         <InboxBell
           onClick={() => {
             if (!accountState.astrobox?.token) {
-              toast.error("请先登录 AstroBox 账号");
+              toast.error(ccT("请先登录 AstroBox 账号"));
               return;
             }
             openInbox();
@@ -525,8 +528,8 @@ function NavHeader({
         />
         <button
           type="button"
-          aria-label="账号设置"
-          title="账号设置"
+          aria-label={t("账号设置")}
+          title={t("账号设置")}
           className="inline-flex items-center justify-center rounded-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-white/30"
           onClick={() => {
             if (onNavigate) {
@@ -591,7 +594,8 @@ interface AccountInfoProps {
 }
 
 function AccountInfo({ account }: AccountInfoProps) {
-  const name = account.name || "未登录";
+  const { t } = useCcI18n();
+  const name = account.name || t("未登录");
   const plan = account.plan?.trim() || "";
   const email = account.email?.trim() || "";
 

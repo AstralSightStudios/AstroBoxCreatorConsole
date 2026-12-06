@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { Button } from "@radix-ui/themes";
 import { useEffect, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
@@ -143,6 +144,7 @@ function getErrorMessage(error: unknown) {
 }
 
 export default function AdminInboxPage() {
+  const { t } = useCcI18n();
   const [targetType, setTargetType] = useState<TargetType>("userIds");
   const [recipients, setRecipients] = useState<AdminUserSummary[]>([]);
   const [role, setRole] = useState<string>(ADMIN_ROLES[1]);
@@ -236,13 +238,13 @@ export default function AdminInboxPage() {
     if (targetType === "all") return { type: "all" };
     if (targetType === "role") {
       if (!role) {
-        toast.error("请选择角色");
+        toast.error(ccT("请选择角色"));
         return null;
       }
       return { type: "role", role };
     }
     if (recipients.length === 0) {
-      toast.error("请至少选择一位收件人");
+      toast.error(ccT("请至少选择一位收件人"));
       return null;
     }
     return { type: "userIds", userIds: recipients.map((user) => user.userId) };
@@ -265,12 +267,12 @@ export default function AdminInboxPage() {
         toast.error(
           target.type === "role"
             ? `角色「${ROLE_LABELS[target.role] ?? target.role}」下没有任何账号，未发送`
-            : "没有匹配到任何账号，未发送",
+            : ccT("没有匹配到任何账号，未发送"),
         );
       } else {
         // 收件人只能从 /admin/users 搜索结果里选，一定是真实存在的账号，
         // 所以不存在"填错 id"的情况，无需再区分部分跳过。
-        toast.success(`已发送 ${res.count} 条消息`);
+        toast.success(t("已发送 {1} 条消息", [res.count]));
       }
       setTitle("");
       setBody("");
@@ -286,7 +288,7 @@ export default function AdminInboxPage() {
 
   const submit = () => {
     if (!title.trim() || !body.trim()) {
-      toast.error("请填写标题和正文");
+      toast.error(ccT("请填写标题和正文"));
       return;
     }
     const target = resolveTarget();
@@ -301,7 +303,7 @@ export default function AdminInboxPage() {
   const deleteMessage = async (id: string) => {
     try {
       await AdminApi.inbox.delete(id);
-      toast.success("消息已撤回");
+      toast.success(t("消息已撤回"));
       setPendingDelete(null);
       await loadMessages();
     } catch (err) {
@@ -312,7 +314,7 @@ export default function AdminInboxPage() {
   const deleteBulk = async (bulkId: string) => {
     try {
       const res = await AdminApi.inbox.bulkDelete(bulkId);
-      toast.success(`已撤回 ${res.deleted} 条消息`);
+      toast.success(t("已撤回 {1} 条消息", [res.deleted]));
       setPendingBulkDelete(null);
       await loadMessages();
     } catch (err) {
@@ -322,8 +324,8 @@ export default function AdminInboxPage() {
 
   return (
     <AdminPage
-      title="信箱管理"
-      description="向单个用户、角色或所有用户发送系统通知，并撤回误发消息。"
+      title={t("信箱管理")}
+      description={t("向单个用户、角色或所有用户发送系统通知，并撤回误发消息。")}
       loading={loading && messages.length === 0}
       error={error}
       onRetry={loadMessages}
@@ -335,31 +337,31 @@ export default function AdminInboxPage() {
       <div className="grid min-w-0 gap-4 overflow-x-clip 2xl:grid-cols-[minmax(420px,0.85fr)_minmax(560px,1.15fr)]">
         <Panel
           className="min-w-0"
-          title="发送消息"
+          title={t("发送消息")}
           action={
             <FieldHelpButton
               onClick={() => setKindHelpOpen(true)}
-              title="消息类型与投递批次说明"
+              title={t("消息类型与投递批次说明")}
             />
           }
         >
           <div className="grid min-w-0 gap-3">
-            <Field label="目标">
+            <Field label={t("目标")}>
               <Select.Root
                 value={targetType}
                 onValueChange={(value) => setTargetType(value as TargetType)}
               >
                 <Select.Trigger radius="large" className="w-full min-h-10" />
                 <Select.Content position="popper">
-                  <Select.Item value="userIds">指定用户</Select.Item>
-                  <Select.Item value="role">按角色</Select.Item>
-                  <Select.Item value="all">所有用户</Select.Item>
+                  <Select.Item value="userIds">{t("指定用户")}</Select.Item>
+                  <Select.Item value="role">{t("按角色")}</Select.Item>
+                  <Select.Item value="all">{t("所有用户")}</Select.Item>
                 </Select.Content>
               </Select.Root>
             </Field>
 
             {targetType === "userIds" && (
-              <Field label="收件人">
+              <Field label={t("收件人")}>
                 <UserPicker
                   selected={recipients}
                   onChange={setRecipients}
@@ -370,8 +372,8 @@ export default function AdminInboxPage() {
 
             {targetType === "role" && (
               <Field
-                label="角色"
-                hint={`将发送给所有拥有该角色的账号`}
+                label={t("角色")}
+                hint={t("将发送给所有拥有该角色的账号")}
               >
                 <Select.Root
                   value={role}
@@ -384,8 +386,8 @@ export default function AdminInboxPage() {
                       return (
                         <Select.Item key={item} value={item}>
                           {count === null
-                            ? `${ROLE_LABELS[item] ?? item}`
-                            : `${ROLE_LABELS[item] ?? item}（${count}人）`}
+                            ? t(ROLE_LABELS[item] ?? item)
+                            : t("{1}（{2}人）", [t(ROLE_LABELS[item] ?? item), count])}
                         </Select.Item>
                       );
                     })}
@@ -396,12 +398,11 @@ export default function AdminInboxPage() {
 
             {targetType === "all" && (
               <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
-                将发送给所有已同步到服务端的账号，发送时会再次确认。
-              </div>
+                {t("将发送给所有已同步到服务端的账号，发送时会再次确认。")}</div>
             )}
 
             <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-2">
-              <Field label="类型">
+              <Field label={t("类型")}>
                 <Select.Root
                   value={kind}
                   onValueChange={(value) => setKind(value as InboxKind)}
@@ -416,41 +417,38 @@ export default function AdminInboxPage() {
                   </Select.Content>
                 </Select.Root>
               </Field>
-              <Field label="标题">
+              <Field label={t("标题")}>
                 <input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} />
               </Field>
             </div>
-            <Field label="正文">
+            <Field label={t("正文")}>
               <textarea className={textareaClass} value={body} onChange={(event) => setBody(event.target.value)} />
             </Field>
             <div className="flex justify-end">
               <Button className="w-full sm:w-auto" disabled={sending} onClick={submit}>
-                {sending ? "发送中…" : "发送"}
+                {sending ? t("发送中…") : t("发送")}
               </Button>
             </div>
           </div>
         </Panel>
 
-        <Panel className="min-w-0" title="最近消息">
+        <Panel className="min-w-0" title={t("最近消息")}>
           <div className="mb-3 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-2">
-            <input className={inputClass} placeholder="按 userId 过滤" value={filterUserId} onChange={(event) => setFilterUserId(event.target.value)} />
-            <input className={inputClass} placeholder="按 bulkId 过滤" value={filterBulkId} onChange={(event) => setFilterBulkId(event.target.value)} />
-            <Button className="w-full" onClick={loadMessages}>查询</Button>
+            <input className={inputClass} placeholder={t("按 userId 过滤")} value={filterUserId} onChange={(event) => setFilterUserId(event.target.value)} />
+            <input className={inputClass} placeholder={t("按 bulkId 过滤")} value={filterBulkId} onChange={(event) => setFilterBulkId(event.target.value)} />
+            <Button className="w-full" onClick={loadMessages}>{t("查询")}</Button>
           </div>
 
           {/* 批次区：撤回是不可逆操作，按钮上必须能看出撤的是哪条内容，
               所以这里按 bulkId 聚合后直接显示标题，而不是只给一截 id。 */}
           <div className="mb-4 flex min-w-0 flex-col gap-1.5">
             <span className="text-sm text-white/70">
-              投递批次
-              <span className="ml-1.5 text-xs text-white/45">
-                同一批次内容一致，按标题撤回整批
-              </span>
+              {t("投递批次")}<span className="ml-1.5 text-xs text-white/45">
+                {t("同一批次内容一致，按标题撤回整批")}</span>
             </span>
             {batches.length === 0 ? (
               <p className="rounded-xl border border-dashed border-white/15 px-3 py-3 text-center text-sm text-white/40">
-                当前列表里没有批次消息
-              </p>
+                {t("当前列表里没有批次消息")}</p>
             ) : (
               <ul className="flex max-h-44 min-w-0 flex-col divide-y divide-white/5 overflow-y-auto rounded-xl border border-white/10 bg-black/15">
                 {batches.map((batch) => (
@@ -463,7 +461,7 @@ export default function AdminInboxPage() {
                         {batch.title}
                       </span>
                       <span className="block truncate text-xs text-white/45">
-                        {batch.kind} · 列表内 {batch.count} 条 · {batch.bulkId.slice(0, 8)}
+                        {batch.kind} {t("· 列表内")} {batch.count} {t("条 ·")} {batch.bulkId.slice(0, 8)}
                       </span>
                     </span>
                     <Button
@@ -473,8 +471,7 @@ export default function AdminInboxPage() {
                       className="shrink-0"
                       onClick={() => setPendingBulkDelete(batch)}
                     >
-                      撤回整批
-                    </Button>
+                      {t("撤回整批")}</Button>
                   </li>
                 ))}
               </ul>
@@ -496,7 +493,7 @@ export default function AdminInboxPage() {
                 >
                   <div className="mb-2 flex min-w-0 flex-wrap items-center gap-2">
                     <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-xs text-white/65">
-                      {message.kind === "cc-notice" ? "创作者通知" : message.kind}
+                      {message.kind === "cc-notice" ? t("创作者通知") : message.kind}
                     </span>
                     {ccNoticeBadge ? (
                       <span
@@ -525,8 +522,7 @@ export default function AdminInboxPage() {
                       className="ml-auto shrink-0"
                       onClick={() => setPendingDelete(message)}
                     >
-                      撤回
-                    </Button>
+                      {t("撤回")}</Button>
                   </div>
                   <h3 className="break-words text-sm font-semibold text-white">
                     {message.title}
@@ -537,7 +533,7 @@ export default function AdminInboxPage() {
                   {ccNotice ? (
                     <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/55">
                       {ccNotice.resourceName ? (
-                        <span className="min-w-0 break-words">资源：{ccNotice.resourceName}</span>
+                        <span className="min-w-0 break-words">{t("资源：")}{ccNotice.resourceName}</span>
                       ) : null}
                       {typeof ccNotice.prNumber === "number" ? (
                         <span className="shrink-0">PR #{ccNotice.prNumber}</span>
@@ -568,8 +564,7 @@ export default function AdminInboxPage() {
             })}
             {messages.length === 0 && (
               <div className="rounded-xl border border-white/10 px-4 py-10 text-center text-sm text-white/50">
-                暂无消息
-              </div>
+                {t("暂无消息")}</div>
             )}
           </div>
         </Panel>
@@ -577,7 +572,7 @@ export default function AdminInboxPage() {
       <FieldHelpDialog
         open={kindHelpOpen}
         onOpenChange={setKindHelpOpen}
-        title="消息类型与投递批次说明"
+        title={t("消息类型与投递批次说明")}
         items={[...KIND_HELP, ...BULK_FIELD_HELP]}
       />
       <AlertDialog.Root
@@ -585,19 +580,17 @@ export default function AdminInboxPage() {
         onOpenChange={setPendingConfirm}
       >
         <AlertDialog.Content maxWidth="420px">
-          <AlertDialog.Title>确认发送给所有用户？</AlertDialog.Title>
+          <AlertDialog.Title>{t("确认发送给所有用户？")}</AlertDialog.Title>
           <AlertDialog.Description>
-            消息会投递到所有已同步到服务端的账号，发送后只能通过下方的「撤回整批」找回。请确认标题与正文无误。
-          </AlertDialog.Description>
+            {t("消息会投递到所有已同步到服务端的账号，发送后只能通过下方的「撤回整批」找回。请确认标题与正文无误。")}</AlertDialog.Description>
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Cancel>
               <Button variant="soft" color="gray" disabled={sending}>
-                取消
-              </Button>
+                {t("取消")}</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action>
               <Button color="red" disabled={sending} onClick={() => void doSend()}>
-                {sending ? "发送中…" : "确认发送"}
+                {sending ? t("发送中…") : t("确认发送")}
               </Button>
             </AlertDialog.Action>
           </div>
@@ -612,10 +605,9 @@ export default function AdminInboxPage() {
         }}
       >
         <AlertDialog.Content maxWidth="480px">
-          <AlertDialog.Title>确认撤回这条消息？</AlertDialog.Title>
+          <AlertDialog.Title>{t("确认撤回这条消息？")}</AlertDialog.Title>
           <AlertDialog.Description>
-            撤回后该收件人将看不到这条消息，且无法恢复。
-          </AlertDialog.Description>
+            {t("撤回后该收件人将看不到这条消息，且无法恢复。")}</AlertDialog.Description>
           {pendingDelete && (
             <div className="mt-3 flex min-w-0 flex-col gap-2 rounded-xl border border-white/10 bg-black/25 px-3 py-2.5">
               <p className="break-words text-sm font-medium text-white">
@@ -636,8 +628,7 @@ export default function AdminInboxPage() {
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Cancel>
               <Button variant="soft" color="gray">
-                取消
-              </Button>
+                {t("取消")}</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action>
               <Button
@@ -646,8 +637,7 @@ export default function AdminInboxPage() {
                   if (pendingDelete) void deleteMessage(pendingDelete.id);
                 }}
               >
-                确认撤回
-              </Button>
+                {t("确认撤回")}</Button>
             </AlertDialog.Action>
           </div>
         </AlertDialog.Content>
@@ -661,10 +651,9 @@ export default function AdminInboxPage() {
         }}
       >
         <AlertDialog.Content maxWidth="480px">
-          <AlertDialog.Title>确认撤回整批消息？</AlertDialog.Title>
+          <AlertDialog.Title>{t("确认撤回整批消息？")}</AlertDialog.Title>
           <AlertDialog.Description>
-            该批次在所有收件人信箱里的消息都会被撤回，无法恢复。
-          </AlertDialog.Description>
+            {t("该批次在所有收件人信箱里的消息都会被撤回，无法恢复。")}</AlertDialog.Description>
           {pendingBulkDelete && (
             <div className="mt-3 flex min-w-0 flex-col gap-2 rounded-xl border border-white/10 bg-black/25 px-3 py-2.5">
               <p className="break-words text-sm font-medium text-white">
@@ -675,7 +664,7 @@ export default function AdminInboxPage() {
               </p>
               <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-white/45">
                 <span>{pendingBulkDelete.kind}</span>
-                <span>列表内 {pendingBulkDelete.count} 条</span>
+                <span>{t("列表内")} {pendingBulkDelete.count} {t("条")}</span>
                 <span className="min-w-0 break-all font-mono-sarasa">
                   {pendingBulkDelete.bulkId}
                 </span>
@@ -685,8 +674,7 @@ export default function AdminInboxPage() {
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Cancel>
               <Button variant="soft" color="gray">
-                取消
-              </Button>
+                {t("取消")}</Button>
             </AlertDialog.Cancel>
             <AlertDialog.Action>
               <Button
@@ -695,8 +683,7 @@ export default function AdminInboxPage() {
                   if (pendingBulkDelete) void deleteBulk(pendingBulkDelete.bulkId);
                 }}
               >
-                确认撤回整批
-              </Button>
+                {t("确认撤回整批")}</Button>
             </AlertDialog.Action>
           </div>
         </AlertDialog.Content>

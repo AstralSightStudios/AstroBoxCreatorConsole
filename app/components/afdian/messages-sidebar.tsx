@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Avatar, Badge, Button, Spinner } from "@radix-ui/themes";
 import { CaretDownIcon, PushPinSimpleIcon } from "@phosphor-icons/react";
@@ -69,6 +70,7 @@ export function AfdianDialogList({
   onScroll?: (element: HTMLElement) => void;
   underHeader?: boolean;
 }) {
+  const { t } = useCcI18n();
   const [pinnedUserIds, setPinnedUserIds] = useState(readPinnedDialogIds);
 
   useEffect(() => {
@@ -161,7 +163,7 @@ export function AfdianDialogList({
                             size={compact ? "4" : "3"}
                             radius="full"
                             src={item.user.avatar ?? undefined}
-                            fallback={item.user.name.slice(0, 1) || "爱"}
+                            fallback={item.user.name.slice(0, 1) || t("爱")}
                           />
                           {item.unreadCount > 0 && (
                             <Badge
@@ -183,8 +185,7 @@ export function AfdianDialogList({
                         onSelect={() => togglePinned(item.user.userId)}
                       >
                         <PushPinSimpleIcon size={16} />
-                        取消置顶
-                      </ContextMenu.Item>
+                        {t("取消置顶")}</ContextMenu.Item>
                     </ContextMenu.Content>
                   </ContextMenu.Root>
                 </div>
@@ -223,7 +224,7 @@ export function AfdianDialogList({
                       size={compact ? "4" : "3"}
                       radius="full"
                       src={item.user.avatar ?? undefined}
-                      fallback={item.user.name.slice(0, 1) || "爱"}
+                      fallback={item.user.name.slice(0, 1) || t("爱")}
                     />
                     {item.unreadCount > 0 && (
                       <Badge
@@ -249,7 +250,7 @@ export function AfdianDialogList({
                         </span>
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-white/40">
-                        {item.preview || "暂无消息摘要"}
+                        {item.preview || t("暂无消息摘要")}
                       </span>
                     </span>
                   )}
@@ -258,16 +259,14 @@ export function AfdianDialogList({
               <ContextMenu.Content size="1">
                 <ContextMenu.Item onSelect={() => togglePinned(item.user.userId)}>
                   <PushPinSimpleIcon size={16} />
-                  置顶
-                </ContextMenu.Item>
+                  {t("置顶")}</ContextMenu.Item>
               </ContextMenu.Content>
             </ContextMenu.Root>
           );
         })}
         {items.length === 0 && (
           <p className="px-3 py-8 text-center text-sm text-white/45">
-            暂无私信对话
-          </p>
+            {t("暂无私信对话")}</p>
         )}
         {footer}
       </div>
@@ -276,6 +275,7 @@ export function AfdianDialogList({
 }
 
 export default function AfdianMessagesSidebar() {
+  const { t } = useCcI18n();
   const nativeAvailable = isAfdianNativeAvailable();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -311,8 +311,7 @@ export default function AfdianMessagesSidebar() {
   if (!nativeAvailable) {
     content = (
       <p className="px-3 pb-8 pt-[calc(var(--afdian-dialog-list-top-inset)+var(--space-8))] text-center text-sm text-white/45">
-        爱发电私信仅支持客户端
-      </p>
+        {t("爱发电私信仅支持客户端")}</p>
     );
   } else if (sessionQuery.isLoading || dialogsQuery.isLoading) {
     content = (
@@ -323,29 +322,26 @@ export default function AfdianMessagesSidebar() {
   } else if (sessionQuery.isError) {
     content = (
       <div className="flex flex-col items-center gap-3 px-3 pb-8 pt-[calc(var(--afdian-dialog-list-top-inset)+var(--space-8))] text-center text-sm text-white/50">
-        <p>{getAfdianErrorMessage(sessionQuery.error, "无法读取爱发电登录状态")}</p>
+        <p>{getAfdianErrorMessage(sessionQuery.error, t("无法读取爱发电登录状态"))}</p>
         <Button size="1" variant="soft" onClick={() => void sessionQuery.refetch()}>
-          重试
-        </Button>
+          {t("重试")}</Button>
       </div>
     );
   } else if (!sessionQuery.data?.connected) {
     content = (
       <div className="flex flex-col items-center gap-3 px-3 pb-8 pt-[calc(var(--afdian-dialog-list-top-inset)+var(--space-8))] text-center">
-        <p className="text-sm text-white/80">尚未登录爱发电</p>
-        <p className="text-sm text-white/45">登录后即可查看私信对话。</p>
+        <p className="text-sm text-white/80">{t("尚未登录爱发电")}</p>
+        <p className="text-sm text-white/45">{t("登录后即可查看私信对话。")}</p>
         <Button size="1" onClick={() => navigate("/settings")}>
-          登录爱发电
-        </Button>
+          {t("登录爱发电")}</Button>
       </div>
     );
   } else if (dialogsQuery.isError) {
     content = (
       <div className="flex flex-col items-center gap-3 px-3 pb-8 pt-[calc(var(--afdian-dialog-list-top-inset)+var(--space-8))] text-center text-sm text-white/50">
-        <p>私信列表暂时无法加载</p>
+        <p>{t("私信列表暂时无法加载")}</p>
         <Button size="1" variant="soft" onClick={() => void dialogsQuery.refetch()}>
-          重试
-        </Button>
+          {t("重试")}</Button>
       </div>
     );
   } else {
@@ -373,8 +369,8 @@ export default function AfdianMessagesSidebar() {
                   <CaretDownIcon size={14} weight="bold" />
                 )}
                 {dialogsQuery.isFetchingNextPage
-                  ? "正在加载"
-                  : "加载更多对话"}
+                  ? t("正在加载")
+                  : t("加载更多对话")}
               </Button>
             </div>
           ) : null

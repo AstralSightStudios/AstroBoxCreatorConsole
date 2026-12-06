@@ -1,3 +1,4 @@
+import { ccT } from "~/i18n/core";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -138,8 +139,8 @@ export default function AfdianAiAutoReplyHost() {
       }
       if (existingToastId !== undefined) return;
 
-      const toastId = toast.loading("正在生成 AI 自动回复", {
-        description: "完成后将自动发送至对应的爱发电私信对话",
+      const toastId = toast.loading(ccT("正在生成 AI 自动回复"), {
+        description: ccT("完成后将自动发送至对应的爱发电私信对话"),
         duration: Infinity,
       });
       toastIds.set(userId, toastId);
@@ -300,8 +301,8 @@ export default function AfdianAiAutoReplyHost() {
         getAfdianAiReplyActivitySnapshot().visibleConversationUserId !==
         candidate.userId
       ) {
-        toast.success("AI 自动回复已发送", {
-          description: "回复已发送至对应的爱发电私信对话",
+        toast.success(ccT("AI 自动回复已发送"), {
+          description: ccT("回复已发送至对应的爱发电私信对话"),
         });
       }
     };
@@ -336,8 +337,8 @@ export default function AfdianAiAutoReplyHost() {
                 getAfdianAiReplyActivitySnapshot().visibleConversationUserId !==
                   candidate.userId
               ) {
-                toast.error("AI 自动回复失败", {
-                  description: "回复未发送，请检查网络或 AI 服务后重试",
+                toast.error(ccT("AI 自动回复失败"), {
+                  description: ccT("回复未发送，请检查网络或 AI 服务后重试"),
                 });
               }
               return;

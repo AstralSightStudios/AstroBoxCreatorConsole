@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { useLocation, useNavigate } from "react-router";
 import { useAccountState } from "~/logic/account/store";
@@ -18,6 +19,7 @@ import {
  * 嵌入 AstroBox `/creator` 时自动带左上角返回主应用按钮，并承接宿主下发的安全区顶部内边距。
  */
 export default function MobileTopNav() {
+  const { t } = useCcI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const accountState = useAccountState();
@@ -48,14 +50,14 @@ export default function MobileTopNav() {
         <button
           type="button"
           onClick={closeToAbHost}
-          aria-label="返回 AstroBox"
+          aria-label={t("返回 AstroBox")}
           className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/6 text-white/85 active:scale-95"
         >
           <ArrowLeftIcon size={16} weight="bold" />
         </button>
       )}
       <nav
-        aria-label="创作者导航"
+        aria-label={t("创作者导航")}
         className="flex flex-1 min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {items.map((item) => {
@@ -71,7 +73,7 @@ export default function MobileTopNav() {
                   : "text-white/55 hover:text-white/85"
               }`}
             >
-              {item.label}
+              {t(item.label)}
             </button>
           );
         })}

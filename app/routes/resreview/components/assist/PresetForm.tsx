@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import { Select, TextArea, TextField } from "~/components/ScaleAwareThemes";
 import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
@@ -33,6 +34,7 @@ export function PresetForm({
   active,
   error,
 }: PresetFormProps) {
+  const { t } = useCcI18n();
   const guidelines = useReviewGuidelines(active);
   const [pickingRules, setPickingRules] = useState(false);
 
@@ -56,23 +58,21 @@ export function PresetForm({
     <div className="flex flex-col gap-3">
       <div className="grid gap-3">
         <label className="flex flex-col gap-1 text-xs text-white/60">
-          标题
-          <TextField.Root
+          {t("标题")}<TextField.Root
             radius="large"
             value={draft.title}
             maxLength={80}
-            placeholder="例如：封面比例不合适"
+            placeholder={t("例如：封面比例不合适")}
             onChange={(event) => patch({ title: event.target.value })}
           />
         </label>
         <div className="flex flex-col gap-1.5 text-xs text-white/60">
           <label className="flex flex-col gap-1">
-            分组
-            <TextField.Root
+            {t("分组")}<TextField.Root
               radius="large"
               value={draft.category}
               maxLength={40}
-              placeholder="直接输入新分组，或点下方已有分组"
+              placeholder={t("直接输入新分组，或点下方已有分组")}
               onChange={(event) => patch({ category: event.target.value })}
             />
           </label>
@@ -98,8 +98,7 @@ export function PresetForm({
       </div>
 
       <label className="flex flex-col gap-1 text-xs text-white/60">
-        通常用于
-        <Select.Root
+        {t("通常用于")}<Select.Root
           value={draft.action}
           onValueChange={(action) => patch({ action: action as ReviewPresetAction })}
         >
@@ -108,7 +107,7 @@ export function PresetForm({
             {REVIEW_PRESET_ACTIONS.map((action) => (
               <Select.Item key={action} value={action}>
                 {REVIEW_PRESET_ACTION_LABELS[action]}
-                {action === "comment" ? "（准则写作「请参考」）" : "（准则写作「不符合」）"}
+                {action === "comment" ? t("（准则写作「请参考」）") : t("（准则写作「不符合」）")}
               </Select.Item>
             ))}
           </Select.Content>
@@ -117,16 +116,16 @@ export function PresetForm({
 
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between text-xs text-white/60">
-          <span>引用的准则（原文按文档当前内容自动展开）</span>
+          <span>{t("引用的准则（原文按文档当前内容自动展开）")}</span>
           <button
             type="button"
-            aria-label={pickingRules ? "收起准则选择" : "展开准则选择"}
+            aria-label={pickingRules ? t("收起准则选择") : t("展开准则选择")}
             title={
               pickingRules
-                ? "收起"
+                ? t("收起")
                 : draft.rules.length > 0
-                  ? "修改引用的准则"
-                  : "选择准则"
+                  ? t("修改引用的准则")
+                  : t("选择准则")
             }
             className="grid size-6 place-items-center rounded-md text-sky-200 transition hover:bg-white/10 hover:text-sky-100"
             onClick={() => setPickingRules((value) => !value)}
@@ -153,7 +152,7 @@ export function PresetForm({
             )}
           </div>
         ) : draft.rules.length === 0 ? (
-          <p className="text-xs text-white/35">未引用准则</p>
+          <p className="text-xs text-white/35">{t("未引用准则")}</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {entries.map((entry) => (
@@ -169,28 +168,26 @@ export function PresetForm({
                 key={ref}
                 className="rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 text-xs text-amber-100"
               >
-                {ref}（已不存在）
-              </span>
+                {ref}{t("（已不存在）")}</span>
             ))}
           </div>
         )}
       </div>
 
       <label className="flex flex-col gap-1 text-xs text-white/60">
-        正文（Markdown，不用抄写准则原文）
-        <TextArea
+        {t("正文（Markdown，不用抄写准则原文）")}<TextArea
           rows={7}
           radius="large"
           value={draft.body}
           maxLength={4000}
-          placeholder="针对这类问题的固定说明，例如：头图需要图片宽高比为 1.5（3:2），最佳宽度为 1200px。"
+          placeholder={t("针对这类问题的固定说明，例如：头图需要图片宽高比为 1.5（3:2），最佳宽度为 1200px。")}
           onChange={(event) => patch({ body: event.target.value })}
         />
       </label>
 
       {expanded.text && (
         <div className="flex flex-col gap-1">
-          <span className="text-xs text-white/60">展开后真正会发出的话</span>
+          <span className="text-xs text-white/60">{t("展开后真正会发出的话")}</span>
           <div className="max-h-48 overflow-y-auto rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
             <div
               className="break-words text-sm leading-6 text-white/75"

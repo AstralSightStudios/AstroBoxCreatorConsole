@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { Button } from "@radix-ui/themes";
 import { Dialog } from "~/components/ScaleAwareThemes";
 import { ScrollArea } from "~/components/scroll-area";
@@ -47,12 +48,14 @@ export function FieldHelpButton({
     onClick: () => void;
     title: string;
 }) {
+    const { t } = useCcI18n();
+    const localizedTitle = t(title);
     return (
         <button
             type="button"
             onClick={onClick}
-            aria-label={title}
-            title={title}
+            aria-label={localizedTitle}
+            title={localizedTitle}
             className="grid size-7 shrink-0 place-items-center rounded-full border border-white/15 bg-white/[0.04] text-white/60 transition hover:bg-white/10 hover:text-white"
         >
             <QuestionIcon size={14} weight="bold" />
@@ -78,10 +81,11 @@ export function FieldHelpDialog({
     title: string;
     items: FieldHelpItem[];
 }) {
+  const { t } = useCcI18n();
     return (
         <Dialog.Root open={open} onOpenChange={onOpenChange}>
             <Dialog.Content maxWidth="520px">
-                <Dialog.Title>{title}</Dialog.Title>
+                <Dialog.Title>{t(title)}</Dialog.Title>
                 <ScrollArea className="mt-3 max-h-[var(--ui-viewport-height-56pct)]">
                     <div className="flex flex-col gap-4 pr-1">
                         {groupHelpItems(items).map((group, groupIndex) => (
@@ -92,7 +96,7 @@ export function FieldHelpDialog({
                                 {group.title && (
                                     <div className="flex items-center gap-2 px-0.5">
                                         <span className="shrink-0 text-[11px] font-medium tracking-wider text-white/40">
-                                            {group.title}
+                                            {t(group.title)}
                                         </span>
                                         <span className="h-px flex-1 bg-white/10" />
                                     </div>
@@ -110,10 +114,10 @@ export function FieldHelpDialog({
                                             )}
                                             <div className="min-w-0">
                                                 <div className="text-sm font-medium text-white/85">
-                                                    {item.label}
+                                                    {t(item.label)}
                                                 </div>
                                                 <div className="mt-0.5 text-[13px] leading-relaxed text-white/60">
-                                                    {item.description}
+                                                    {t(item.description)}
                                                 </div>
                                                 {item.links &&
                                                     item.links.length > 0 && (
@@ -139,7 +143,7 @@ export function FieldHelpDialog({
                                                                             weight="bold"
                                                                         />
                                                                         {
-                                                                            link.label
+                                                                            t(link.label)
                                                                         }
                                                                     </button>
                                                                 ),
@@ -157,8 +161,7 @@ export function FieldHelpDialog({
                 <div className="mt-4 flex justify-end">
                     <Dialog.Close>
                         <Button variant="soft" color="gray">
-                            关闭
-                        </Button>
+                            {t("关闭")}</Button>
                     </Dialog.Close>
                 </div>
             </Dialog.Content>

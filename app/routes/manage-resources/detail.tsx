@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import {
   CaretLeft,
   GithubLogoIcon,
@@ -63,6 +64,7 @@ interface DetailLocationState {
 }
 
 export default function ManageResourceDetailPage() {
+  const { t } = useCcI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -124,7 +126,7 @@ export default function ManageResourceDetailPage() {
     }
     if (!resourceId) {
       setEntryLoading(false);
-      setEntryError("缺少资源 ID");
+      setEntryError(t("缺少资源 ID"));
       return;
     }
     let alive = true;
@@ -137,7 +139,7 @@ export default function ManageResourceDetailPage() {
           (item) => item.id === resourceId,
         );
         if (!found) {
-          setEntryError(`目录中找不到 ID 为 ${resourceId} 的资源`);
+          setEntryError(t("目录中找不到 ID 为 {1} 的资源", [resourceId]));
           return;
         }
         setEntry(found);
@@ -235,8 +237,8 @@ export default function ManageResourceDetailPage() {
   if (!access.loggedIn) {
     return (
       <ReviewAccessMessage
-        title="资源管理"
-        text="请先在侧边栏登录 GitHub 账号。"
+        title={t("资源管理")}
+        text={t("请先在侧边栏登录 GitHub 账号。")}
       />
     );
   }
@@ -245,8 +247,8 @@ export default function ManageResourceDetailPage() {
     return (
       <div className="grid h-full w-full place-items-center px-6">
         <LoadingIndicator
-          text="正在确认仓库权限"
-          hint="正在查询当前 GitHub 账号对社区仓库的权限"
+          text={t("正在确认仓库权限")}
+          hint={t("正在查询当前 GitHub 账号对社区仓库的权限")}
         />
       </div>
     );
@@ -255,8 +257,8 @@ export default function ManageResourceDetailPage() {
   if (!access.repoAllowed) {
     return (
       <ReviewAccessMessage
-        title="资源管理"
-        text={`当前 GitHub 账号没有 ${access.repoLabel} 的仓库管理权限。${access.repoError ? ` ${access.repoError}` : ""}`}
+        title={t("资源管理")}
+        text={t("当前 GitHub 账号没有 {1} 的仓库管理权限。{2}", [access.repoLabel, access.repoError ? ` ${access.repoError}` : ""])}
       />
     );
   }
@@ -265,8 +267,8 @@ export default function ManageResourceDetailPage() {
     return (
       <div className="grid h-full w-full place-items-center px-6">
         <LoadingIndicator
-          text="正在载入资源详情"
-          hint="正在读取社区仓库的 index_v2.csv"
+          text={t("正在载入资源详情")}
+          hint={t("正在读取社区仓库的 index_v2.csv")}
         />
       </div>
     );
@@ -280,15 +282,14 @@ export default function ManageResourceDetailPage() {
             <div className="flex items-center gap-3">
               <BackButton onClick={goBack} />
               <h2 className="truncate text-xl font-semibold text-white">
-                资源详情
-              </h2>
+                {t("资源详情")}</h2>
             </div>
             <Callout.Root color="red" variant="soft">
               <Callout.Icon>
                 <PackageIcon size={16} weight="fill" />
               </Callout.Icon>
               <Callout.Text className="font-semibold">
-                {entryError || "找不到该资源"}
+                {entryError || t("找不到该资源")}
               </Callout.Text>
             </Callout.Root>
           </div>
@@ -324,8 +325,8 @@ export default function ManageResourceDetailPage() {
             </div>
             <NavIconButton
               onClick={() => openExternal(repoUrl)}
-              aria-label="打开仓库"
-              title="打开仓库"
+              aria-label={t("打开仓库")}
+              title={t("打开仓库")}
               className="size-10! shrink-0"
             >
               <GithubLogoIcon size={18} weight="duotone" />
@@ -334,10 +335,10 @@ export default function ManageResourceDetailPage() {
 
           {coverUrl && (
             <section className="rounded-2xl border border-white/10 bg-nav-item p-4">
-              <p className="mb-2 text-xs text-white/45">封面</p>
+              <p className="mb-2 text-xs text-white/45">{t("封面")}</p>
               <button
                 type="button"
-                title="在 GitHub 查看封面源文件"
+                title={t("在 GitHub 查看封面源文件")}
                 className="block w-full overflow-hidden rounded-lg border border-white/10 bg-black/20 transition-colors hover:border-white/25"
                 onClick={() =>
                   openExternal(rawGithubUrlToBlobUrl(coverUrl) ?? coverUrl)
@@ -362,14 +363,14 @@ export default function ManageResourceDetailPage() {
                 className={inputClass}
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
-                placeholder="搜索这个资源的内容（账号 / 设备 / 状态 / 单号 / 文件名…）"
-                aria-label="搜索资源详情"
+                placeholder={t("搜索这个资源的内容（账号 / 设备 / 状态 / 单号 / 文件名…）")}
+                aria-label={t("搜索资源详情")}
               />
               {keyword && (
                 <NavIconButton
                   onClick={() => setKeyword("")}
-                  aria-label="清空搜索"
-                  title="清空搜索"
+                  aria-label={t("清空搜索")}
+                  title={t("清空搜索")}
                   className="size-9! shrink-0"
                 >
                   <XIcon size={16} />
@@ -421,11 +422,12 @@ export default function ManageResourceDetailPage() {
 }
 
 function BackButton({ onClick }: { onClick: () => void }) {
+  const { t } = useCcI18n();
   return (
     <NavIconButton
       onClick={onClick}
-      aria-label="返回资源列表"
-      title="返回资源列表"
+      aria-label={t("返回资源列表")}
+      title={t("返回资源列表")}
       className="size-10! shrink-0 bg-white/10 hover:bg-white/20"
     >
       <CaretLeft weight="bold" size={20} />

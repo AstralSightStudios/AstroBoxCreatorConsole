@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { Clock, X, Check } from "@phosphor-icons/react";
 import { type ReviewState, STATE_LABELS } from "../types";
 
@@ -38,38 +39,37 @@ function PrStatusIcon({ state }: { state: "open" | "closed" | "merged" }) {
 }
 
 export function ReviewStatusBadge({ state }: { state: ReviewState }) {
+  const { t } = useCcI18n();
   if (state === "changes_requested") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-100">
         <X size={12} weight="bold" />
-        需修复
-      </span>
+        {t("需修复")}</span>
     );
   }
   if (state === "fixed_waiting") {
     return (
       <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/15 px-2.5 py-1 text-xs font-medium text-blue-100">
         <Check size={12} weight="bold" />
-        已修复
-      </span>
+        {t("已修复")}</span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium text-white/65">
       <Clock size={12} weight="fill" />
-      等待审核
-    </span>
+      {t("等待审核")}</span>
   );
 }
 
 export function ReviewStatusBadgeMini({ state }: { state: ReviewState }) {
+  const { t } = useCcI18n();
   if (state === "changes_requested") {
-    return <span className="shrink-0 text-[11px] text-amber-100/80">需修复</span>;
+    return <span className="shrink-0 text-[11px] text-amber-100/80">{t("需修复")}</span>;
   }
   if (state === "fixed_waiting") {
-    return <span className="shrink-0 text-[11px] text-blue-100/80">已修复</span>;
+    return <span className="shrink-0 text-[11px] text-blue-100/80">{t("已修复")}</span>;
   }
-  return <span className="shrink-0 text-[11px] text-white/50">待审核</span>;
+  return <span className="shrink-0 text-[11px] text-white/50">{t("待审核")}</span>;
 }
 
 export function StatusBadge({ state }: { state: ReviewState }) {

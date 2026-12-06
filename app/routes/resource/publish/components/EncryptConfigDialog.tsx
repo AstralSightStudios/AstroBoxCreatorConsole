@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import { parseAfdUrl } from "~/logic/publish/afdian-url";
 import { ExternalAuthorizationPanel } from "~/components/resource/ExternalAuthorizationPanel";
 import { InternationalContactReminder } from "~/components/resource/InternationalContactReminder";
-import { useCcI18n } from "~/i18n/core";
+import { useCcI18n , ccT } from "~/i18n/core";
 import { reportFailure } from "~/logic/logging/feedback";
 import {
   deleteResourceSku,
@@ -84,7 +84,7 @@ function getErrorMessage(err: unknown) {
   if (responseData?.message) {
     return responseData.message as string;
   }
-  return (err as Error)?.message || "请求失败";
+  return (err as Error)?.message || ccT("请求失败");
 }
 
 function hasAnyMapping(data: SellerResourceConfigListResponse): boolean {
@@ -181,9 +181,9 @@ function mappingKey(productId: string, skuId: string) {
 }
 
 function getMappingTypeLabel(row: PlatformMappingRow) {
-  if (row.productType === 2) return "捆绑包";
-  if (row.productType === 1) return "普通商品";
-  return "手动映射";
+  if (row.productType === 2) return ccT("捆绑包");
+  if (row.productType === 1) return ccT("普通商品");
+  return ccT("手动映射");
 }
 
 interface EncryptConfigDialogProps {
@@ -307,7 +307,7 @@ export function EncryptConfigDialog({
           ),
         });
       } catch (err) {
-        if (active) setError((err as Error).message || "加载失败");
+        if (active) setError((err as Error).message || t("加载失败"));
       } finally {
         if (active) setLoading(false);
       }
@@ -367,7 +367,7 @@ export function EncryptConfigDialog({
     const value = afdPasteUrl.trim();
     const parsed = parseAfdUrl(value);
     if (!parsed.productId || parsed.skuIds.length === 0) {
-      toast.error("未能从链接中解析商品 ID 和 SKU ID");
+      toast.error(ccT("未能从链接中解析商品 ID 和 SKU ID"));
       return;
     }
 
@@ -404,8 +404,8 @@ export function EncryptConfigDialog({
     setAfdPasteUrl("");
     toast.success(
       parsed.productType === 2
-        ? `已添加 ${parsed.skuIds.length} 条捆绑包映射`
-        : `已添加 ${parsed.skuIds.length} 条商品映射`,
+        ? t("已添加 {1} 条捆绑包映射", [parsed.skuIds.length])
+        : t("已添加 {1} 条商品映射", [parsed.skuIds.length]),
     );
   };
 
@@ -423,14 +423,14 @@ export function EncryptConfigDialog({
           !row.externalProductId.trim() || !row.externalSkuId.trim(),
       )
     ) {
-      return { error: "每条映射都必须填写商品 ID 和 SKU ID", rows: [] };
+      return { error: t("每条映射都必须填写商品 ID 和 SKU ID"), rows: [] };
     }
 
     const keys = normalizedRows.map((row) =>
       mappingKey(row.externalProductId, row.externalSkuId),
     );
     if (new Set(keys).size !== keys.length) {
-      return { error: "同一商品 ID 和 SKU ID 不能重复添加", rows: [] };
+      return { error: t("同一商品 ID 和 SKU ID 不能重复添加"), rows: [] };
     }
     return { error: "", rows: normalizedRows };
   };
@@ -527,8 +527,8 @@ export function EncryptConfigDialog({
       await loadResourceConfigs();
       toast.success(
         validated.rows.length > 0
-          ? `${PLATFORM_META[platform].name}的 ${validated.rows.length} 条映射已保存`
-          : `${PLATFORM_META[platform].name}映射已清空`,
+          ? t("{1}的 {2} 条映射已保存", [t(PLATFORM_META[platform].name), validated.rows.length])
+          : t("{1}映射已清空", [t(PLATFORM_META[platform].name)]),
       );
     } catch (err) {
       const message = getErrorMessage(err);
@@ -537,10 +537,10 @@ export function EncryptConfigDialog({
         return;
       }
       if (/Resource not found/i.test(message)) {
-        toast.warning("资源暂未入库，请先完成发布后再保存平台配置。");
+        toast.warning(t("资源暂未入库，请先完成发布后再保存平台配置。"));
         return;
       }
-      toast.error(`保存失败：${message}`);
+      toast.error(t("保存失败：{1}", [message]));
     } finally {
       setSavingMap((previous) => ({ ...previous, [platform]: false }));
     }
@@ -550,7 +550,7 @@ export function EncryptConfigDialog({
     if (!allDeviceIds || allDeviceIds.length === 0) return;
     const targetDeviceIds = allDeviceIds.filter((id) => id !== deviceId);
     if (targetDeviceIds.length === 0) {
-      toast.info("没有其他设备需要应用");
+      toast.info(ccT("没有其他设备需要应用"));
       return;
     }
 
@@ -564,7 +564,7 @@ export function EncryptConfigDialog({
     for (const p of paidPlatforms) {
       const v = validateRows(p, formMap[p]);
       if (v.error) {
-        toast.error(`${PLATFORM_META[p].name}: ${v.error}`);
+        toast.error(`${t(PLATFORM_META[p].name)}: ${v.error}`);
         return;
       }
       if (v.rows.length > 0) {
@@ -572,7 +572,7 @@ export function EncryptConfigDialog({
       }
     }
     if (validatedByPlatform.length === 0) {
-      toast.info("没有可应用的付费映射");
+      toast.info(ccT("没有可应用的付费映射"));
       return;
     }
 
@@ -590,7 +590,7 @@ export function EncryptConfigDialog({
       } catch (error) {
         reportFailure(
           "encrypt/batch",
-          `应用到设备 ${targetDeviceId} 失败：${(error as Error).message ?? "未知错误"}`,
+          `应用到设备 ${targetDeviceId} 失败：${(error as Error).message ?? t("未知错误")}`,
           error,
         );
       }
@@ -599,9 +599,9 @@ export function EncryptConfigDialog({
     setBatchProgress({ done: targetDeviceIds.length, total: targetDeviceIds.length });
     setBatchSaving(false);
     if (successCount === 0) {
-      toast.error("全部设备应用失败，请检查网络后重试");
+      toast.error(ccT("全部设备应用失败，请检查网络后重试"));
     } else {
-      toast.success(`已将全部映射应用到 ${successCount}/${targetDeviceIds.length} 个设备`);
+      toast.success(t("已将全部映射应用到 {1}/{2} 个设备", [successCount, targetDeviceIds.length]));
     }
     onBatchSaved?.();
   };
@@ -609,7 +609,7 @@ export function EncryptConfigDialog({
   const saveBindingPolicy = async (targetDeviceIds: string[]) => {
     const parsedMax = Number.parseInt(maxDevicesPerPurchase, 10);
     if (!Number.isFinite(parsedMax) || parsedMax < 1 || parsedMax > 100) {
-      toast.error("单次购买可绑定设备数须为 1–100 的整数");
+      toast.error(ccT("单次购买可绑定设备数须为 1–100 的整数"));
       return;
     }
     setSavingBinding(true);
@@ -622,8 +622,8 @@ export function EncryptConfigDialog({
       });
       toast.success(
         targetDeviceIds.length > 1
-          ? `设备绑定策略已应用到 ${targetDeviceIds.length} 个设备`
-          : "设备绑定策略已保存",
+          ? t("设备绑定策略已应用到 {1} 个设备", [targetDeviceIds.length])
+          : t("设备绑定策略已保存"),
       );
     } catch (err) {
       toast.error(`保存设备绑定策略失败：${getErrorMessage(err)}`);
@@ -645,8 +645,7 @@ export function EncryptConfigDialog({
           className="ml-2"
         >
           <PencilSimpleIcon size={14} />
-          配置付费平台映射
-        </Button>
+          {t("配置付费平台映射")}</Button>
       </Dialog.Trigger>
       <Dialog.Content maxWidth="760px">
         <Dialog.Title>{t("sku.dialog.title")}</Dialog.Title>
@@ -661,7 +660,7 @@ export function EncryptConfigDialog({
         {loading && (
           <div className="flex items-center gap-2 py-4 text-white/60">
             <Spinner size="2" />
-            <span className="text-sm">正在加载平台配置...</span>
+            <span className="text-sm">{t("正在加载平台配置...")}</span>
           </div>
         )}
 
@@ -670,14 +669,13 @@ export function EncryptConfigDialog({
             <Callout.Icon>
               <WarningOctagonIcon size={16} weight="fill" />
             </Callout.Icon>
-            <Callout.Text>加载失败：{error}</Callout.Text>
+            <Callout.Text>{t("加载失败：")}{error}</Callout.Text>
           </Callout.Root>
         )}
 
         {!loading && !error && !hasPlatforms && (
           <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
-            未找到已启用的付费平台，请先前往「资源加解密与激活」页面配置。
-          </div>
+            {t("未找到已启用的付费平台，请先前往「资源加解密与激活」页面配置。")}</div>
         )}
 
         {!loading &&
@@ -694,7 +692,7 @@ export function EncryptConfigDialog({
                 <div key={platform} className="mb-5 space-y-3">
                   <div className="flex items-center gap-2">
                     <Badge color={platform === "dodo" ? "green" : "purple"} variant="soft">
-                      {PLATFORM_META[platform].name}
+                      {t(PLATFORM_META[platform].name)}
                     </Badge>
                   </div>
                   {platform === "afd" && (
@@ -702,18 +700,16 @@ export function EncryptConfigDialog({
                     <div className="mb-2 flex items-center justify-between gap-3">
                       <div>
                         <p className="text-sm font-medium text-white">
-                          从爱发电链接添加
-                        </p>
+                          {t("从爱发电链接添加")}</p>
                         <p className="mt-0.5 text-xs text-white/50">
-                          自动识别普通商品、捆绑包及链接中的全部 SKU
-                        </p>
+                          {t("自动识别普通商品、捆绑包及链接中的全部 SKU")}</p>
                       </div>
                       <LinkSimpleIcon size={20} className="text-blue-300" />
                     </div>
                     <div className="flex gap-2">
                       <TextField.Root
                         size="2"
-                        placeholder="粘贴爱发电购买链接"
+                        placeholder={t("粘贴爱发电购买链接")}
                         value={afdPasteUrl}
                         onChange={(event) => setAfdPasteUrl(event.target.value)}
                         radius="large"
@@ -728,8 +724,7 @@ export function EncryptConfigDialog({
                         color="blue"
                         onClick={handleAfdPaste}
                       >
-                        添加
-                      </Button>
+                        {t("添加")}</Button>
                     </div>
                   </div>
                   )}
@@ -738,8 +733,7 @@ export function EncryptConfigDialog({
                     <div className="space-y-3 pr-1">
                       {rows.length === 0 && (
                         <div className="rounded-xl border border-dashed border-white/15 px-4 py-8 text-center text-sm text-white/55">
-                          当前设备没有商品映射。点击下方按钮添加，保存后即可接收对应商品的权益。
-                        </div>
+                          {t("当前设备没有商品映射。点击下方按钮添加，保存后即可接收对应商品的权益。")}</div>
                       )}
                       {rows.map((row, index) => (
                         <div
@@ -749,7 +743,7 @@ export function EncryptConfigDialog({
                           <div className="mb-3 flex items-center justify-between gap-3">
                             <div className="flex items-center gap-2">
                               <span className="text-xs text-white/45">
-                                商品映射 {index + 1}
+                                {t("商品映射")} {index + 1}
                               </span>
                               <Badge
                                 color={row.productType === 2 ? "violet" : "blue"}
@@ -759,8 +753,7 @@ export function EncryptConfigDialog({
                               </Badge>
                               {row.rowId === primaryRowId && rows.length > 1 && (
                                 <Badge color="green" variant="soft" className="text-xs">
-                                  客户端购买入口
-                                </Badge>
+                                  {t("客户端购买入口")}</Badge>
                               )}
                             </div>
                             <div className="flex items-center gap-1">
@@ -770,8 +763,8 @@ export function EncryptConfigDialog({
                                 color="gray"
                                 disabled={index === 0}
                                 onClick={() => moveRow(platform, index, "up")}
-                                aria-label="上移映射顺序"
-                                title="上移（优先下发）"
+                                aria-label={t("上移映射顺序")}
+                                title={t("上移（优先下发）")}
                               >
                                 <CaretUpIcon size={14} />
                               </Button>
@@ -781,8 +774,8 @@ export function EncryptConfigDialog({
                                 color="gray"
                                 disabled={index === rows.length - 1}
                                 onClick={() => moveRow(platform, index, "down")}
-                                aria-label="下移映射顺序"
-                                title="下移"
+                                aria-label={t("下移映射顺序")}
+                                title={t("下移")}
                               >
                                 <CaretDownIcon size={14} />
                               </Button>
@@ -791,11 +784,10 @@ export function EncryptConfigDialog({
                                 variant="ghost"
                                 color="red"
                                 onClick={() => removeRow(platform, row.rowId)}
-                                aria-label={`删除第 ${index + 1} 条映射`}
+                                aria-label={t("删除第 {1} 条映射", [index + 1])}
                               >
                                 <TrashIcon size={15} />
-                                删除
-                              </Button>
+                                {t("删除")}</Button>
                             </div>
                           </div>
 
@@ -805,7 +797,7 @@ export function EncryptConfigDialog({
                               placeholder={
                                 platform === "dodo"
                                   ? t("sku.dodo.productId")
-                                  : "商品 ID / plan_id"
+                                  : t("商品 ID / plan_id")
                               }
                               value={row.externalProductId}
                               onChange={(event) =>
@@ -832,7 +824,7 @@ export function EncryptConfigDialog({
                             />
                             <TextField.Root
                               size="2"
-                              placeholder="显示标题（可选）"
+                              placeholder={t("显示标题（可选）")}
                               value={row.title}
                               onChange={(event) =>
                                 updateRow(platform, row.rowId, {
@@ -843,7 +835,7 @@ export function EncryptConfigDialog({
                             />
                             <TextField.Root
                               size="2"
-                              placeholder="购买链接（可选）"
+                              placeholder={t("购买链接（可选）")}
                               value={row.buyUrl}
                               onChange={(event) => {
                                 const buyUrl = event.target.value;
@@ -972,8 +964,7 @@ export function EncryptConfigDialog({
                                   updateRow(platform, row.rowId, { isPaid: checked })
                                 }
                               />
-                              付费
-                            </label>
+                              {t("付费")}</label>
                             <label className="flex items-center gap-2 text-sm text-white/80">
                               <Switch
                                 checked={row.enabled}
@@ -981,8 +972,7 @@ export function EncryptConfigDialog({
                                   updateRow(platform, row.rowId, { enabled: checked })
                                 }
                               />
-                              启用
-                            </label>
+                              {t("启用")}</label>
                           </div>
                         </div>
                       ))}
@@ -997,8 +987,7 @@ export function EncryptConfigDialog({
                       onClick={() => addEmptyRow(platform)}
                     >
                       <PlusIcon size={15} />
-                      添加一条映射
-                    </Button>
+                      {t("添加一条映射")}</Button>
                     <Button
                       size="2"
                       variant="soft"
@@ -1009,7 +998,7 @@ export function EncryptConfigDialog({
                       {savingMap[platform] ? (
                         <Spinner size="2" />
                       ) : (
-                        `保存全部${rows.length > 0 ? `（${rows.length}）` : ""}`
+                        t("保存全部{1}", [rows.length > 0 ? `（${rows.length}）` : ""])
                       )}
                     </Button>
                   </div>
@@ -1021,11 +1010,9 @@ export function EncryptConfigDialog({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-medium text-white">
-                按设备序列号绑定（可选）
-              </p>
+                {t("按设备序列号绑定（可选）")}</p>
               <p className="mt-0.5 text-xs text-white/55">
-                开启后，买家首次安装需确认将权益绑定到指定硬件设备；多次购买或兑换多个 CDK 会自动叠加可绑定设备槽位。
-              </p>
+                {t("开启后，买家首次安装需确认将权益绑定到指定硬件设备；多次购买或兑换多个 CDK 会自动叠加可绑定设备槽位。")}</p>
             </div>
             <Switch
               checked={bindingEnabled}
@@ -1037,8 +1024,7 @@ export function EncryptConfigDialog({
             <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-white/10 pt-3">
               <label className="flex flex-col gap-1">
                 <span className="text-xs text-white/60">
-                  单次购买最多绑定设备数（1–100）
-                </span>
+                  {t("单次购买最多绑定设备数（1–100）")}</span>
                 <TextField.Root
                   size="2"
                   type="number"
@@ -1060,7 +1046,7 @@ export function EncryptConfigDialog({
               disabled={savingBinding}
               onClick={() => void saveBindingPolicy([deviceId])}
             >
-              {savingBinding ? <Spinner size="1" /> : "保存当前设备绑定策略"}
+              {savingBinding ? <Spinner size="1" /> : t("保存当前设备绑定策略")}
             </Button>
             {allDeviceIds && allDeviceIds.length > 1 && (
               <Button
@@ -1070,8 +1056,7 @@ export function EncryptConfigDialog({
                 disabled={savingBinding}
                 onClick={() => void saveBindingPolicy(allDeviceIds)}
               >
-                应用到全部 {allDeviceIds.length} 个设备
-              </Button>
+                {t("应用到全部")} {allDeviceIds.length} {t("个设备")}</Button>
             )}
           </div>
         </div>
@@ -1084,11 +1069,9 @@ export function EncryptConfigDialog({
           >
             <span>
               <span className="block text-sm font-medium text-white">
-                自有网站授权
-              </span>
+                {t("自有网站授权")}</span>
               <span className="mt-0.5 block text-xs text-white/50">
-                在你自己的网站售卖，由你的服务器签名授权后解密（可与爱发电并存）
-              </span>
+                {t("在你自己的网站售卖，由你的服务器签名授权后解密（可与爱发电并存）")}</span>
             </span>
             <CaretDownIcon
               size={16}
@@ -1120,18 +1103,17 @@ export function EncryptConfigDialog({
                 {batchSaving ? (
                   <>
                     <Spinner size="2" />
-                    应用中 {batchProgress.done}/{batchProgress.total}
+                    {t("应用中")} {batchProgress.done}/{batchProgress.total}
                   </>
                 ) : (
-                  `将全部映射应用到其他 ${allDeviceIds.length - 1} 个设备`
+                  t("将全部映射应用到其他 {1} 个设备", [allDeviceIds.length - 1])
                 )}
               </Button>
             )}
           </div>
           <Dialog.Close>
             <Button variant="soft" color="gray">
-              关闭
-            </Button>
+              {t("关闭")}</Button>
           </Dialog.Close>
         </div>
       </Dialog.Content>

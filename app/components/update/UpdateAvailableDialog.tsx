@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { DownloadSimpleIcon } from "@phosphor-icons/react";
 import { Button, Dialog, Flex } from "~/components/ScaleAwareThemes";
 import { ScrollArea } from "~/components/scroll-area";
@@ -22,6 +23,7 @@ export default function UpdateAvailableDialog({
   open,
   onOpenChange,
 }: UpdateAvailableDialogProps) {
+  const { t } = useCcI18n();
   const notesHtml = useMemo(
     () => renderCommentMarkdownHtml(info?.body || "").trim(),
     [info?.body],
@@ -49,7 +51,7 @@ export default function UpdateAvailableDialog({
         maxWidth="min(560px, calc(var(--ui-viewport-width, 100vw) - 2rem))"
         className="min-w-0"
       >
-        <Dialog.Title className="break-words">发现新版本 {info.name}</Dialog.Title>
+        <Dialog.Title className="break-words">{t("发现新版本")} {info.name}</Dialog.Title>
 
 
 
@@ -58,23 +60,20 @@ export default function UpdateAvailableDialog({
             {notesHtml ? (
               <div dangerouslySetInnerHTML={{ __html: notesHtml }} />
             ) : (
-              <p className="text-white/40">本次更新暂无说明。</p>
+              <p className="text-white/40">{t("本次更新暂无说明。")}</p>
             )}
           </div>
         </ScrollArea>
 
         <Flex justify="between" align="center" wrap="wrap" gap="2">
           <Button variant="soft" color="gray" onClick={handleIgnore}>
-            忽略此版本
-          </Button>
+            {t("忽略此版本")}</Button>
           <Flex gap="2" align="center" wrap="wrap" justify="end">
             <Button variant="soft" color="gray" onClick={() => onOpenChange(false)}>
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button onClick={handleDownload}>
               <DownloadSimpleIcon size={15} />
-              下载更新
-            </Button>
+              {t("下载更新")}</Button>
           </Flex>
         </Flex>
       </Dialog.Content>

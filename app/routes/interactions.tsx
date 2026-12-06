@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
     ArrowBendUpLeftIcon,
     ArrowClockwiseIcon,
@@ -43,20 +44,20 @@ interface ReplyTarget {
 
 function describeReplyError(err: unknown) {
     if (err instanceof ApiError) {
-        if (isUserBannedError(err.data)) return "账号已被限制社交功能，暂时无法回复";
+        if (isUserBannedError(err.data)) return ccT("账号已被限制社交功能，暂时无法回复");
         switch (err.status) {
             case 400:
-                return `回复内容不合法或超过 ${REPLY_SOFT_LIMIT} 字`;
+                return ccT("回复内容不合法或超过 {1} 字", [REPLY_SOFT_LIMIT]);
             case 403:
-                return "只有资源作者可以在这里回复";
+                return ccT("只有资源作者可以在这里回复");
             case 404:
-                return "这条评论已被删除";
+                return ccT("这条评论已被删除");
             case 429:
-                return "发送太频繁了，请稍后再试";
+                return ccT("发送太频繁了，请稍后再试");
         }
         return err.message;
     }
-    return err instanceof Error ? err.message : "回复失败";
+    return err instanceof Error ? err.message : ccT("回复失败");
 }
 
 function formatDateTime(value?: string | Date | null) {
@@ -92,6 +93,7 @@ function ThreadBubble({
     highlightedId: string;
     onReply: (target: ReplyTarget) => void;
 }) {
+  const { t } = useCcI18n();
     const highlighted = comment.id === highlightedId;
     const name = comment.senderDisplayName || comment.senderId;
     return (
@@ -113,8 +115,7 @@ function ThreadBubble({
                 <span className="text-white/80">{name}</span>
                 {comment.isDeveloperReply && (
                     <span className="rounded-full bg-amber-400/15 px-1.5 py-px text-[10px] text-amber-200">
-                        作者
-                    </span>
+                        {t("作者")}</span>
                 )}
                 <span>{formatDateTime(comment.timestamp)}</span>
                 {comment.senderLocation && <span>{comment.senderLocation}</span>}
@@ -133,8 +134,7 @@ function ThreadBubble({
                     onClick={() => onReply({ id: comment.id, name })}
                 >
                     <ArrowBendUpLeftIcon size={12} />
-                    回复
-                </button>
+                    {t("回复")}</button>
             </div>
         </div>
     );
@@ -149,6 +149,7 @@ function ThreadView({
     refreshKey: number;
     onReply: (target: ReplyTarget) => void;
 }) {
+  const { t } = useCcI18n();
     const [thread, setThread] = useState<CommentView | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -168,7 +169,7 @@ function ThreadView({
                 setThread(detail);
             } catch (err) {
                 if (!active) return;
-                setError(err instanceof Error ? err.message : "加载对话失败");
+                setError(err instanceof Error ? err.message : t("加载对话失败"));
             } finally {
                 if (active) setLoading(false);
             }
@@ -185,17 +186,16 @@ function ThreadView({
         return (
             <div className="flex items-center gap-2 py-2 text-sm text-white/60">
                 <Spinner size="1" />
-                正在加载对话...
-            </div>
+                {t("正在加载对话...")}</div>
         );
     }
 
     if (error) {
-        return <p className="py-2 text-sm text-red-300">对话加载失败：{error}</p>;
+        return <p className="py-2 text-sm text-red-300">{t("对话加载失败：")}{error}</p>;
     }
 
     if (!thread) {
-        return <p className="py-2 text-sm text-white/50">该对话不存在或已被删除。</p>;
+        return <p className="py-2 text-sm text-white/50">{t("该对话不存在或已被删除。")}</p>;
     }
 
     return (
@@ -228,6 +228,7 @@ function ReplyComposer({
     onCancel: () => void;
     onSent: () => void;
 }) {
+  const { t } = useCcI18n();
     const [content, setContent] = useState("");
     const [sending, setSending] = useState(false);
     const textAreaRef = useRef<HTMLTextAreaElement>(null);
@@ -246,8 +247,8 @@ function ReplyComposer({
                 parentId: target.id,
                 content: trimmed,
             });
-            toast.success("回复已发送", {
-                description: "以作者身份回复，内容审核通过后会出现在对话里",
+            toast.success(t("回复已发送"), {
+                description: t("以作者身份回复，内容审核通过后会出现在对话里"),
             });
             setContent("");
             onSent();
@@ -263,13 +264,13 @@ function ReplyComposer({
             <div className="flex items-center gap-2 text-xs text-white/55">
                 <ArrowBendUpLeftIcon size={13} />
                 <span className="min-w-0 truncate">
-                    以作者身份回复 @{target.name}
+                    {t("以作者身份回复 @")}{target.name}
                 </span>
             </div>
             <TextArea
                 ref={textAreaRef}
                 value={content}
-                placeholder="写下你的回复…"
+                placeholder={t("写下你的回复…")}
                 resize="vertical"
                 rows={3}
                 disabled={sending}
@@ -303,22 +304,21 @@ function ReplyComposer({
                     disabled={sending}
                     onClick={onCancel}
                 >
-                    取消
-                </Button>
+                    {t("取消")}</Button>
                 <Button
                     size="1"
                     disabled={!trimmed || sending}
                     onClick={() => void send()}
                 >
                     {sending ? <Spinner size="1" /> : <PaperPlaneRightIcon size={13} />}
-                    发送
-                </Button>
+                    {t("发送")}</Button>
             </div>
         </div>
     );
 }
 
 function CommentCard({ comment }: { comment: CreatorCommentItem }) {
+  const { t } = useCcI18n();
     const [expanded, setExpanded] = useState(false);
     const [replyTarget, setReplyTarget] = useState<ReplyTarget | null>(null);
     const [threadRefreshKey, setThreadRefreshKey] = useState(0);
@@ -371,7 +371,7 @@ function CommentCard({ comment }: { comment: CreatorCommentItem }) {
 
             {comment.replyTo && (
                 <div className="mt-2 rounded-lg bg-white/5 px-2.5 py-1.5 text-xs text-white/55">
-                    回复 @{comment.replyTo.senderDisplayName}：
+                    {t("回复 @")}{comment.replyTo.senderDisplayName}：
                     <span className="line-clamp-2">{comment.replyTo.content}</span>
                 </div>
             )}
@@ -397,8 +397,7 @@ function CommentCard({ comment }: { comment: CreatorCommentItem }) {
                     }
                 >
                     <ArrowBendUpLeftIcon size={13} />
-                    回复
-                </button>
+                    {t("回复")}</button>
                 <button
                     type="button"
                     className="flex items-center gap-1 text-blue-200 hover:underline"
@@ -407,13 +406,11 @@ function CommentCard({ comment }: { comment: CreatorCommentItem }) {
                     {expanded ? (
                         <>
                             <CaretUpIcon size={13} />
-                            收起对话
-                        </>
+                            {t("收起对话")}</>
                     ) : (
                         <>
                             <CaretDownIcon size={13} />
-                            查看对话
-                        </>
+                            {t("查看对话")}</>
                     )}
                 </button>
             </div>
@@ -441,6 +438,7 @@ function CommentCard({ comment }: { comment: CreatorCommentItem }) {
 }
 
 export default function Interactions() {
+  const { t } = useCcI18n();
     const [summary, setSummary] = useState<CreatorCommentsSummary | null>(null);
     const [summaryError, setSummaryError] = useState("");
     const [selectedResourceId, setSelectedResourceId] = useState("");
@@ -462,7 +460,7 @@ export default function Interactions() {
                 if (!active) return;
                 setSummary(null);
                 setSummaryError(
-                    err instanceof Error ? err.message : "加载互动概况失败",
+                    err instanceof Error ? err.message : t("加载互动概况失败"),
                 );
             }
         };
@@ -489,7 +487,7 @@ export default function Interactions() {
             } catch (err) {
                 if (!active) return;
                 setData(null);
-                setError(err instanceof Error ? err.message : "加载评论失败");
+                setError(err instanceof Error ? err.message : t("加载评论失败"));
             } finally {
                 if (active) setLoading(false);
             }
@@ -529,13 +527,12 @@ export default function Interactions() {
                     >
                         <Select.Trigger
                             radius="large"
-                            placeholder="选择资源"
+                            placeholder={t("选择资源")}
                             className="w-full"
                         />
                         <Select.Content position="popper">
                             <Select.Item value="__all_resources__">
-                                全部资源
-                            </Select.Item>
+                                {t("全部资源")}</Select.Item>
                             {(summary?.resources ?? []).map((resource) => (
                                 <Select.Item
                                     key={resource.resourceId}
@@ -554,33 +551,32 @@ export default function Interactions() {
                     onClick={() => setRefreshKey((value) => value + 1)}
                 >
                     <ArrowClockwiseIcon size={15} />
-                    刷新
-                </Button>
+                    {t("刷新")}</Button>
             </div>
 
             <div className="grid gap-3.5 px-2 pt-3 pb-6">
                 {summaryError && (
                     <p className="px-2 text-sm text-red-300">
-                        互动概况加载失败：{summaryError}
+                        {t("互动概况加载失败：")}{summaryError}
                     </p>
                 )}
 
                 <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                    <DataCard label="总评论数">
+                    <DataCard label={t("总评论数")}>
                         <p className="card-num">
                             {formatNumber(
                                 selectedResource ? selectedResource.total : summary?.total,
                             )}
                         </p>
                     </DataCard>
-                    <DataCard label="近 7 日新增">
+                    <DataCard label={t("近 7 日新增")}>
                         <p className="card-num">
                             {formatNumber(
                                 selectedResource ? selectedResource.last7d : summary?.last7d,
                             )}
                         </p>
                     </DataCard>
-                    <DataCard label="近 30 日新增">
+                    <DataCard label={t("近 30 日新增")}>
                         <p className="card-num">
                             {formatNumber(
                                 selectedResource
@@ -589,7 +585,7 @@ export default function Interactions() {
                             )}
                         </p>
                     </DataCard>
-                    <DataCard label="有评论的资源">
+                    <DataCard label={t("有评论的资源")}>
                         <p className="card-num">
                             {formatNumber(summary?.resources.length)}
                         </p>
@@ -597,25 +593,24 @@ export default function Interactions() {
                 </div>
 
                 <SectionCard
-                    title="评论时间线"
-                    description="你名下资源收到的评论与回复，按时间倒序"
+                    title={t("评论时间线")}
+                    description={t("你名下资源收到的评论与回复，按时间倒序")}
                     className={CARD_CLASS}
                 >
                     {loading && (
                         <div className="flex items-center gap-2 px-1.5 pb-3 text-sm text-white/60">
                             <Spinner size="1" />
-                            正在加载评论...
-                        </div>
+                            {t("正在加载评论...")}</div>
                     )}
                     {!loading && error && (
                         <p className="px-1.5 pb-3 text-sm text-red-300">
-                            评论加载失败：{error}
+                            {t("评论加载失败：")}{error}
                         </p>
                     )}
                     {!loading && !error && (data?.comments.length ?? 0) === 0 && (
                         <div className="flex flex-col items-center gap-2 px-1.5 py-8 text-white/50">
                             <ChatCircleTextIcon size={28} />
-                            <p className="text-sm">还没有收到评论</p>
+                            <p className="text-sm">{t("还没有收到评论")}</p>
                         </div>
                     )}
                     {!loading && !error && (data?.comments.length ?? 0) > 0 && (
@@ -631,11 +626,9 @@ export default function Interactions() {
                                     disabled={page <= 1 || loading}
                                     onClick={() => setPage((value) => Math.max(1, value - 1))}
                                 >
-                                    上一页
-                                </Button>
+                                    {t("上一页")}</Button>
                                 <span className="text-xs text-white/55">
-                                    第 {data!.page} / {totalPages} 页 · 共 {data!.total} 条
-                                </span>
+                                    {t("第")} {data!.page} / {totalPages} {t("页 · 共")} {data!.total} {t("条")}</span>
                                 <Button
                                     variant="soft"
                                     color="gray"
@@ -644,8 +637,7 @@ export default function Interactions() {
                                         setPage((value) => Math.min(totalPages, value + 1))
                                     }
                                 >
-                                    下一页
-                                </Button>
+                                    {t("下一页")}</Button>
                             </div>
                         </div>
                     )}

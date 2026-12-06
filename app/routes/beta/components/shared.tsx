@@ -1,3 +1,4 @@
+import { ccT } from "~/i18n/core";
 import { FlaskIcon, UserIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "~/api/astrobox/request";
@@ -6,9 +7,9 @@ import { loadDeviceOptions, type DeviceOption } from "~/logic/devices/catalog";
 
 export const BETA_CARD_CLASS = "!border-0 bg-nav-item";
 
-export function describeBetaError(error: unknown, fallback = "操作失败") {
+export function describeBetaError(error: unknown, fallback = ccT("操作失败")) {
     if (error instanceof ApiError) {
-        if (error.status === 402) return "测试分发需要 CreatorPlus 或更高级会员";
+        if (error.status === 402) return ccT("测试分发需要 CreatorPlus 或更高级会员");
         return error.message || fallback;
     }
     return error instanceof Error ? error.message : fallback;
@@ -34,10 +35,10 @@ export function formatRelative(value?: string | null) {
     if (Number.isNaN(time)) return value;
     const diff = Date.now() - time;
     const minute = 60_000;
-    if (diff < minute) return "刚刚";
-    if (diff < 60 * minute) return `${Math.floor(diff / minute)} 分钟前`;
-    if (diff < 24 * 60 * minute) return `${Math.floor(diff / (60 * minute))} 小时前`;
-    if (diff < 30 * 24 * 60 * minute) return `${Math.floor(diff / (24 * 60 * minute))} 天前`;
+    if (diff < minute) return ccT("刚刚");
+    if (diff < 60 * minute) return ccT("{1} 分钟前", [Math.floor(diff / minute)]);
+    if (diff < 24 * 60 * minute) return ccT("{1} 小时前", [Math.floor(diff / (60 * minute))]);
+    if (diff < 30 * 24 * 60 * minute) return ccT("{1} 天前", [Math.floor(diff / (24 * 60 * minute))]);
     return formatDateTime(value);
 }
 

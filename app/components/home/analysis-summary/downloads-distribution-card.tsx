@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { Tabs } from "@radix-ui/themes";
 import { Cell, Pie, PieChart } from "recharts";
 import AnimatedNumber from "~/components/animated-number";
@@ -74,34 +75,33 @@ export default function DownloadsDistributionCard({
     loading,
     error,
 }: DownloadsDistributionCardProps) {
+  const { t } = useCcI18n();
     const plusLocked = Boolean(isPlus && accessible !== true);
     const resourceEntries = normalizeEntries(data?.resources);
     const deviceEntries = normalizeEntries(data?.devices);
 
     const renderDistributionContent = (entries: NormalizedDistributionEntry[]) => {
         if (loading) {
-            return <p className="py-6 text-size-medium text-white/60">加载中...</p>;
+            return <p className="py-6 text-size-medium text-white/60">{t("加载中...")}</p>;
         }
 
         if (plusLocked) {
             return (
                 <p className="py-6 text-size-medium text-white/45">
-                    该数据为 Plus 会员专享。
-                </p>
+                    {t("该数据为 Plus 会员专享。")}</p>
             );
         }
 
         if (error) {
             return (
                 <p className="py-6 text-size-medium text-white/45">
-                    下载分布数据暂不可用。
-                </p>
+                    {t("下载分布数据暂不可用。")}</p>
             );
         }
 
         if (entries.length === 0) {
             return (
-                <p className="py-6 text-size-medium text-white/45">暂无下载分布数据。</p>
+                <p className="py-6 text-size-medium text-white/45">{t("暂无下载分布数据。")}</p>
             );
         }
 
@@ -148,11 +148,10 @@ export default function DownloadsDistributionCard({
                             </div>
                             <div className="ml-4 flex shrink-0 items-center gap-4 opacity-75 md:ml-auto">
                                 <p className="whitespace-nowrap font-[450] text-size-medium">
-                                    占比{renderDistributionNumber(percentage, 1)}%
+                                    {t("占比")}{renderDistributionNumber(percentage, 1)}%
                                 </p>
                                 <p className="whitespace-nowrap font-[450] text-size-medium">
-                                    下载{renderDistributionNumber(downloads, 0)}次
-                                </p>
+                                    {t("下载")}{renderDistributionNumber(downloads, 0)}{t("次")}</p>
                             </div>
                         </div>
                     ))}
@@ -173,10 +172,9 @@ export default function DownloadsDistributionCard({
                     defaultValue="resdown"
                 >
                     <Tabs.List className="dashboard-tabs-list">
-                        <Tabs.Trigger value="resdown">资源下载量</Tabs.Trigger>
+                        <Tabs.Trigger value="resdown">{t("资源下载量")}</Tabs.Trigger>
                         <Tabs.Trigger value="devicedown">
-                            设备下载量
-                        </Tabs.Trigger>
+                            {t("设备下载量")}</Tabs.Trigger>
                     </Tabs.List>
                     <Tabs.Content
                         value="resdown"

@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { Button, Spinner, TextField } from "~/components/ScaleAwareThemes";
 import { UserIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
@@ -33,7 +34,7 @@ function authorLabel(author: AuthorSearchItem): string {
 function authorSubtitle(author: AuthorSearchItem): string {
     return [
         author.username ? `@${author.username}` : "",
-        `${author.resourceCount} 个作品`,
+        ccT("{1} 个作品", [author.resourceCount]),
     ]
         .filter(Boolean)
         .join(" · ");
@@ -51,6 +52,7 @@ export function AuthorNameInput({
     onChange,
     onPick,
 }: AuthorNameInputProps) {
+  const { t } = useCcI18n();
     const [suggestOpen, setSuggestOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(0);
     const [debouncedKeyword, setDebouncedKeyword] = useState("");
@@ -146,23 +148,20 @@ export function AuthorNameInput({
                     <div className="max-h-64 overflow-y-auto">
                         {keyword.length === 0 ? (
                             <p className="py-6 text-center text-xs text-white/40">
-                                输入显示名或用户名，可从 AstroBox 账号中选择
-                            </p>
+                                {t("输入显示名或用户名，可从 AstroBox 账号中选择")}</p>
                         ) : keyword.length > MAX_KEYWORD_LENGTH ? (
                             <p className="py-6 text-center text-xs text-white/40">
-                                关键词过长，请缩短后再搜索
-                            </p>
+                                {t("关键词过长，请缩短后再搜索")}</p>
                         ) : pending || authorsQuery.isFetching ? (
                             <div className="flex h-16 flex-col items-center justify-center gap-1.5 text-xs text-white/50">
                                 <Spinner size="2" />
-                                正在搜索创作者…
-                            </div>
+                                {t("正在搜索创作者…")}</div>
                         ) : authorsQuery.isError ? (
                             <div className="flex flex-col items-center gap-2 px-3 py-4 text-xs text-red-100">
                                 <span className="break-all text-center">
                                     {authorsQuery.error instanceof Error
                                         ? authorsQuery.error.message
-                                        : "搜索失败"}
+                                        : t("搜索失败")}
                                 </span>
                                 <Button
                                     size="1"
@@ -170,13 +169,11 @@ export function AuthorNameInput({
                                     color="red"
                                     onClick={() => void authorsQuery.refetch()}
                                 >
-                                    重试
-                                </Button>
+                                    {t("重试")}</Button>
                             </div>
                         ) : results.length === 0 ? (
                             <p className="py-6 text-center text-xs text-white/40">
-                                没有匹配的创作者（仅限已有作品的 AstroBox 账号）
-                            </p>
+                                {t("没有匹配的创作者（仅限已有作品的 AstroBox 账号）")}</p>
                         ) : (
                             <div className="flex flex-col gap-0.5">
                                 {results.map((author, index) => (

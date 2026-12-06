@@ -1,3 +1,4 @@
+import { ccT, useCcI18n } from "~/i18n/core";
 import { visibleTags } from "~/logic/publish/nsfw";
 import {
   ArrowSquareOutIcon,
@@ -119,6 +120,7 @@ function RowHead({ children }: { children: React.ReactNode }) {
 
 /** 等宽值 + 一键复制。 */
 export function Mono({ value }: { value?: string }) {
+  const { t } = useCcI18n();
   const text = (value ?? "").trim();
   if (!text) return <span className="text-white/35">--</span>;
   return (
@@ -126,13 +128,13 @@ export function Mono({ value }: { value?: string }) {
       <span className="min-w-0 break-all font-mono-sarasa text-xs">{text}</span>
       <button
         type="button"
-        aria-label="复制"
-        title="复制"
+        aria-label={t("复制")}
+        title={t("复制")}
         className="shrink-0 rounded-md p-1 text-white/40 transition-colors hover:bg-white/10 hover:text-white"
         onClick={() => {
           void navigator.clipboard.writeText(text).then(
-            () => toast.success("已复制"),
-            () => toast.error("复制失败"),
+            () => toast.success(t("已复制")),
+            () => toast.error(ccT("复制失败")),
           );
         }}
       >
@@ -176,7 +178,8 @@ function DeviceTag({
 }
 
 /** 外链文本。 */
-function ExternalLink({ url, label = "打开" }: { url?: string | null; label?: string }) {
+function ExternalLink({ url, label = ccT("打开") }: { url?: string | null; label?: string }) {
+  const { t } = useCcI18n();
   const target = (url ?? "").trim();
   if (!target) return <span className="text-white/35">--</span>;
   return (
@@ -241,6 +244,7 @@ function Section<T>({
   empty: string;
   render: (item: T) => React.ReactNode;
 }) {
+  const { t } = useCcI18n();
   const visible = filterItems(items, context, extras);
   return (
     <div>
@@ -249,7 +253,7 @@ function Section<T>({
         <Hint
           text={
             context.keyword.trim()
-              ? `没有匹配的内容（共 ${items.length} 条）`
+              ? t("没有匹配的内容（共 {1} 条）", [items.length])
               : empty
           }
         />
@@ -267,29 +271,30 @@ function Section<T>({
 /* ------------------------------ 资源信息（目录） ------------------------------ */
 
 export function ResourceInfoPanel({ entry }: { entry: IndexV2Entry }) {
+  const { t } = useCcI18n();
   const repoUrl = `https://github.com/${entry.repo_owner}/${entry.repo_name}`;
   return (
-    <Panel title="资源信息">
+    <Panel title={t("资源信息")}>
       <dl className="flex flex-col gap-2.5">
-        <DetailRow label="资源 ID">
+        <DetailRow label={t("资源 ID")}>
           <Mono value={entry.id} />
         </DetailRow>
-        <DetailRow label="资源类型">
+        <DetailRow label={t("资源类型")}>
           {formatIndexResourceType(entry.restype)}
         </DetailRow>
-        <DetailRow label="付费类型">
+        <DetailRow label={t("付费类型")}>
           {formatIndexPaidType(entry.paid_type)}
         </DetailRow>
-        <DetailRow label="标签">
+        <DetailRow label={t("标签")}>
           <TokenList tokens={visibleTags(entry.tags)} />
         </DetailRow>
-        <DetailRow label="设备厂商">
+        <DetailRow label={t("设备厂商")}>
           <TokenList tokens={entry.device_vendors} />
         </DetailRow>
-        <DetailRow label="设备">
+        <DetailRow label={t("设备")}>
           <TokenList tokens={entry.devices} />
         </DetailRow>
-        <DetailRow label="仓库">
+        <DetailRow label={t("仓库")}>
           <button
             type="button"
             className="inline-flex items-center gap-1 break-all text-left text-blue-300 hover:underline"
@@ -304,10 +309,10 @@ export function ResourceInfoPanel({ entry }: { entry: IndexV2Entry }) {
         <DetailRow label="Commit">
           <Mono value={entry.repo_commit_hash} />
         </DetailRow>
-        <DetailRow label="图标路径">
+        <DetailRow label={t("图标路径")}>
           <Mono value={entry.icon} />
         </DetailRow>
-        <DetailRow label="封面路径">
+        <DetailRow label={t("封面路径")}>
           <Mono value={entry.cover} />
         </DetailRow>
       </dl>
@@ -332,24 +337,25 @@ export function ManifestPanel({
   error,
   context = DEFAULT_CONTEXT,
 }: ManifestPanelProps) {
+  const { t } = useCcI18n();
   if (loading) {
     return (
-      <Panel title="资源仓库信息">
-        <Hint text="正在读取 manifest_v2.json..." />
+      <Panel title={t("资源仓库信息")}>
+        <Hint text={t("正在读取 manifest_v2.json...")} />
       </Panel>
     );
   }
   if (error) {
     return (
-      <Panel title="资源仓库信息">
-        <Hint text={`读取 manifest_v2.json 失败：${error}`} tone="error" />
+      <Panel title={t("资源仓库信息")}>
+        <Hint text={t("读取 manifest_v2.json 失败：{1}", [error])} tone="error" />
       </Panel>
     );
   }
   if (!manifest) {
     return (
-      <Panel title="资源仓库信息">
-        <Hint text="未读取到 manifest_v2.json。" />
+      <Panel title={t("资源仓库信息")}>
+        <Hint text={t("未读取到 manifest_v2.json。")} />
       </Panel>
     );
   }
@@ -364,16 +370,16 @@ export function ManifestPanel({
   const encrypted = Boolean(manifest.ext?.enableAstroBoxCreatorFeatures);
 
   return (
-    <Panel title="资源仓库信息">
+    <Panel title={t("资源仓库信息")}>
       <dl className="flex flex-col gap-2.5">
-        <DetailRow label="资源描述">
+        <DetailRow label={t("资源描述")}>
           {item.description?.trim() ? (
             <TextWithLinkHighlights text={item.description} className="break-all" />
           ) : (
             <span className="text-white/35">--</span>
           )}
         </DetailRow>
-        <DetailRow label="作者">
+        <DetailRow label={t("作者")}>
           {authors.length === 0 ? (
             <span className="text-white/35">--</span>
           ) : (
@@ -386,15 +392,15 @@ export function ManifestPanel({
                   color={author.bindABAccount ? "green" : "gray"}
                 >
                   {author.name}
-                  {author.bindABAccount ? " · 已绑定" : ""}
+                  {author.bindABAccount ? t(" · 已绑定") : ""}
                 </Badge>
               ))}
             </span>
           )}
         </DetailRow>
-        <DetailRow label="AstroBoxCreator 加密">
+        <DetailRow label={t("AstroBoxCreator 加密")}>
           <Badge size="1" variant="soft" color={encrypted ? "green" : "gray"}>
-            {encrypted ? "开启" : "关闭"}
+            {encrypted ? t("开启") : t("关闭")}
           </Badge>
         </DetailRow>
       </dl>
@@ -402,10 +408,10 @@ export function ManifestPanel({
       <div className="mt-4 border-t border-white/5 pt-4">
         <Section
           icon={<DownloadSimpleIcon size={14} weight="duotone" />}
-          title="包体"
+          title={t("包体")}
           items={downloads}
           context={context}
-          empty="manifest 未声明 downloads。"
+          empty={t("manifest 未声明 downloads。")}
           extras={([device, info]) => [
             context.deviceLabel(device),
             info.version,
@@ -417,7 +423,7 @@ export function ManifestPanel({
               <RowHead>
                 <DeviceTag deviceId={device} context={context} />
                 <Badge size="1" variant="soft" color="gray">
-                  版本 {info.version || "--"}
+                  {t("版本")} {info.version || "--"}
                 </Badge>
                 {typeof info.versionCode === "number" ? (
                   <span className="text-xs text-white/45">
@@ -426,7 +432,7 @@ export function ManifestPanel({
                 ) : null}
               </RowHead>
               <FieldGrid>
-                <Field label="包体文件">
+                <Field label={t("包体文件")}>
                   <Mono value={info.file_name} />
                 </Field>
               </FieldGrid>
@@ -439,7 +445,7 @@ export function ManifestPanel({
         <div className="mt-4 border-t border-white/5 pt-4">
           <Section
             icon={<FingerprintIcon size={14} weight="duotone" />}
-            title="试用包体"
+            title={t("试用包体")}
             items={trialDownloads}
             context={context}
             empty="--"
@@ -453,11 +459,11 @@ export function ManifestPanel({
                 <RowHead>
                   <DeviceTag deviceId={device} context={context} />
                   <Badge size="1" variant="soft" color="gray">
-                    版本 {info.version || "--"}
+                    {t("版本")} {info.version || "--"}
                   </Badge>
                 </RowHead>
                 <FieldGrid>
-                  <Field label="包体文件">
+                  <Field label={t("包体文件")}>
                     <Mono value={info.file_name} />
                   </Field>
                 </FieldGrid>
@@ -471,7 +477,7 @@ export function ManifestPanel({
         <div className="mt-4 border-t border-white/5 pt-4">
           <Section
             icon={<LinkIcon size={14} weight="duotone" />}
-            title="关联资源"
+            title={t("关联资源")}
             items={bundled}
             context={context}
             empty="--"
@@ -483,10 +489,10 @@ export function ManifestPanel({
                   variant="soft"
                   color={item2.mode === "required" ? "red" : "gray"}
                 >
-                  {item2.mode === "required" ? "必需" : "推荐"}
+                  {item2.mode === "required" ? t("必需") : t("推荐")}
                 </Badge>
                 <Badge size="1" variant="outline" color="gray">
-                  {item2.type === "plugin" ? "插件" : "资源"}
+                  {item2.type === "plugin" ? t("插件") : t("资源")}
                 </Badge>
                 <span className="font-mono-sarasa text-xs text-white/80">
                   {item2.id}
@@ -504,7 +510,7 @@ export function ManifestPanel({
         <div className="mt-4 border-t border-white/5 pt-4">
           <Section
             icon={<LinkIcon size={14} weight="duotone" />}
-            title="链接"
+            title={t("链接")}
             items={links}
             context={context}
             empty="--"
@@ -527,7 +533,7 @@ export function ManifestPanel({
         <div className="mt-4 border-t border-white/5 pt-4">
           <SubTitle
             icon={<ImageSquareIcon size={14} weight="duotone" />}
-            text={`预览图（${previews.length}）`}
+            text={t("预览图（{1}）", [previews.length])}
           />
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {previews.map((path) => {
@@ -536,7 +542,7 @@ export function ManifestPanel({
                 <button
                   key={path}
                   type="button"
-                  title={`${path}（在 GitHub 查看源文件）`}
+                  title={t("{1}（在 GitHub 查看源文件）", [path])}
                   className="overflow-hidden rounded-lg border border-white/10 bg-black/20 transition-colors hover:border-white/25"
                   onClick={() => openExternal(rawGithubUrlToBlobUrl(url) ?? url)}
                 >
@@ -566,31 +572,32 @@ export function CommercePanel({
   permissionDenied?: boolean;
   context?: PanelContext;
 }) {
+  const { t } = useCcI18n();
   if (permissionDenied) {
     return (
-      <Panel title="售卖配置">
-        <Hint text="需要 admin 权限" />
+      <Panel title={t("售卖配置")}>
+        <Hint text={t("需要 admin 权限")} />
       </Panel>
     );
   }
   if (loading) {
     return (
-      <Panel title="售卖配置">
-        <Hint text="正在读取售卖配置..." />
+      <Panel title={t("售卖配置")}>
+        <Hint text={t("正在读取售卖配置...")} />
       </Panel>
     );
   }
   if (error) {
     return (
-      <Panel title="售卖配置">
-        <Hint text={`读取售卖配置失败：${error}`} tone="error" />
+      <Panel title={t("售卖配置")}>
+        <Hint text={t("读取售卖配置失败：{1}", [error])} tone="error" />
       </Panel>
     );
   }
   if (!configs) {
     return (
-      <Panel title="售卖配置">
-        <Hint text="没有售卖配置数据。" />
+      <Panel title={t("售卖配置")}>
+        <Hint text={t("没有售卖配置数据。")} />
       </Panel>
     );
   }
@@ -598,18 +605,18 @@ export function CommercePanel({
   const externalAuthorizations = configs.externalAuthorizations ?? [];
 
   return (
-    <Panel title="售卖配置">
+    <Panel title={t("售卖配置")}>
       <div className="flex flex-col gap-4">
         <Section
           icon={<GlobeHemisphereWestIcon size={14} weight="duotone" />}
-          title="平台配置"
+          title={t("平台配置")}
           items={configs.platformConfigs}
           context={context}
-          empty="没有平台配置。"
+          empty={t("没有平台配置。")}
           extras={(item) => [
             formatCommercePlatform(item.platform),
             context.userName(item.sellerUserId),
-            item.enabled ? "启用" : "停用",
+            item.enabled ? t("启用") : t("停用"),
           ]}
           render={(item) => (
             <>
@@ -622,17 +629,17 @@ export function CommercePanel({
                   variant="soft"
                   color={item.enabled ? "green" : "red"}
                 >
-                  {item.enabled ? "启用" : "停用"}
+                  {item.enabled ? t("启用") : t("停用")}
                 </Badge>
               </RowHead>
               <FieldGrid>
-                <Field label="卖家">
+                <Field label={t("卖家")}>
                   <AdminUserChip userId={item.sellerUserId} />
                 </Field>
-                <Field label="购买指引">
-                  <ExternalLink url={item.buyGuideUrl} label="打开购买指引" />
+                <Field label={t("购买指引")}>
+                  <ExternalLink url={item.buyGuideUrl} label={t("打开购买指引")} />
                 </Field>
-                <Field label="更新于">{formatDateTime(item.updatedAt)}</Field>
+                <Field label={t("更新于")}>{formatDateTime(item.updatedAt)}</Field>
               </FieldGrid>
             </>
           )}
@@ -640,22 +647,22 @@ export function CommercePanel({
 
         <Section
           icon={<StorefrontIcon size={14} weight="duotone" />}
-          title="商品映射"
+          title={t("商品映射")}
           items={configs.products}
           context={context}
-          empty="没有商品映射。"
+          empty={t("没有商品映射。")}
           extras={(item) => [
             formatCommercePlatform(item.platform),
             context.userName(item.sellerUserId),
             item.title,
-            item.enabled ? "启用" : "停用",
+            item.enabled ? t("启用") : t("停用"),
             formatValidationStatus(item.validationStatus),
           ]}
           render={(item) => (
             <>
               <RowHead>
                 <span className="text-sm font-medium text-white">
-                  {item.title || "未命名商品"}
+                  {item.title || t("未命名商品")}
                 </span>
                 <Badge size="1" variant="soft" color="blue">
                   {formatCommercePlatform(item.platform)}
@@ -665,23 +672,23 @@ export function CommercePanel({
                   variant="soft"
                   color={item.enabled ? "green" : "red"}
                 >
-                  {item.enabled ? "启用" : "停用"}
+                  {item.enabled ? t("启用") : t("停用")}
                 </Badge>
                 <Badge size="1" variant="soft" color="gray">
-                  校验：{formatValidationStatus(item.validationStatus)}
+                  {t("校验：")}{formatValidationStatus(item.validationStatus)}
                 </Badge>
               </RowHead>
               <FieldGrid>
-                <Field label="卖家">
+                <Field label={t("卖家")}>
                   <AdminUserChip userId={item.sellerUserId} />
                 </Field>
-                <Field label="商品 ID">
+                <Field label={t("商品 ID")}>
                   <Mono value={item.externalProductId} />
                 </Field>
-                <Field label="购买链接">
-                  <ExternalLink url={item.buyUrl} label={item.buyUrl || "打开"} />
+                <Field label={t("购买链接")}>
+                  <ExternalLink url={item.buyUrl} label={item.buyUrl || t("打开")} />
                 </Field>
-                <Field label="更新于">{formatDateTime(item.updatedAt)}</Field>
+                <Field label={t("更新于")}>{formatDateTime(item.updatedAt)}</Field>
               </FieldGrid>
             </>
           )}
@@ -689,51 +696,51 @@ export function CommercePanel({
 
         <Section
           icon={<TagIcon size={14} weight="duotone" />}
-          title="SKU 映射"
+          title={t("SKU 映射")}
           items={configs.skus}
           context={context}
-          empty="没有 SKU 映射。"
+          empty={t("没有 SKU 映射。")}
           extras={(item) => [
             formatCommercePlatform(item.platform),
             context.userName(item.sellerUserId),
             context.deviceLabel(item.deviceId),
             item.title,
-            item.isPaid ? "付费" : "免费",
-            item.enabled ? "启用" : "停用",
+            item.isPaid ? t("付费") : t("免费"),
+            item.enabled ? t("启用") : t("停用"),
           ]}
           render={(item) => (
             <>
               <RowHead>
                 <DeviceTag deviceId={item.deviceId} context={context} />
                 <Badge size="1" variant="soft" color={item.isPaid ? "amber" : "gray"}>
-                  {item.isPaid ? "付费" : "免费"}
+                  {item.isPaid ? t("付费") : t("免费")}
                 </Badge>
                 <Badge
                   size="1"
                   variant="soft"
                   color={item.enabled ? "green" : "red"}
                 >
-                  {item.enabled ? "启用" : "停用"}
+                  {item.enabled ? t("启用") : t("停用")}
                 </Badge>
                 {item.title ? (
                   <span className="text-sm text-white/80">{item.title}</span>
                 ) : null}
               </RowHead>
               <FieldGrid>
-                <Field label="平台">{formatCommercePlatform(item.platform)}</Field>
-                <Field label="卖家">
+                <Field label={t("平台")}>{formatCommercePlatform(item.platform)}</Field>
+                <Field label={t("卖家")}>
                   <AdminUserChip userId={item.sellerUserId} />
                 </Field>
-                <Field label="商品 ID">
+                <Field label={t("商品 ID")}>
                   <Mono value={item.externalProductId} />
                 </Field>
                 <Field label="SKU ID">
                   <Mono value={item.externalSkuId} />
                 </Field>
-                <Field label="购买链接">
-                  <ExternalLink url={item.buyUrl} label={item.buyUrl || "打开"} />
+                <Field label={t("购买链接")}>
+                  <ExternalLink url={item.buyUrl} label={item.buyUrl || t("打开")} />
                 </Field>
-                <Field label="校验">
+                <Field label={t("校验")}>
                   {formatValidationStatus(item.validationStatus)}
                 </Field>
               </FieldGrid>
@@ -746,7 +753,7 @@ export function CommercePanel({
           title="CDK"
           items={configs.cdkCodes}
           context={context}
-          empty="没有 CDK。"
+          empty={t("没有 CDK。")}
           extras={(item) => [
             context.deviceLabel(item.deviceId),
             formatCdkStatus(item.status),
@@ -767,23 +774,23 @@ export function CommercePanel({
                 <DeviceTag deviceId={item.deviceId} context={context} />
               </RowHead>
               <FieldGrid>
-                <Field label="兑换码">
+                <Field label={t("兑换码")}>
                   <Mono value={item.code} />
                 </Field>
-                <Field label="批次">
+                <Field label={t("批次")}>
                   <Mono value={item.batchId} />
                 </Field>
-                <Field label="卖家">
+                <Field label={t("卖家")}>
                   <AdminUserChip userId={item.sellerUserId} />
                 </Field>
-                <Field label="兑换人">
+                <Field label={t("兑换人")}>
                   {item.redeemedByUserId ? (
                     <AdminUserChip userId={item.redeemedByUserId} />
                   ) : (
-                    <span className="text-white/35">未兑换</span>
+                    <span className="text-white/35">{t("未兑换")}</span>
                   )}
                 </Field>
-                <Field label="创建于">{formatDateTime(item.createdAt)}</Field>
+                <Field label={t("创建于")}>{formatDateTime(item.createdAt)}</Field>
               </FieldGrid>
             </>
           )}
@@ -791,10 +798,10 @@ export function CommercePanel({
 
         <Section
           icon={<FingerprintIcon size={14} weight="duotone" />}
-          title="加密文件键"
+          title={t("加密文件键")}
           items={configs.fileKeys}
           context={context}
-          empty="没有加密文件键。"
+          empty={t("没有加密文件键。")}
           extras={(item) => [
             context.deviceLabel(item.deviceId),
             context.userName(item.firstOwnerId),
@@ -806,17 +813,17 @@ export function CommercePanel({
                 <DeviceTag deviceId={item.deviceId} context={context} />
               </RowHead>
               <FieldGrid>
-                <Field label="文件哈希">
+                <Field label={t("文件哈希")}>
                   <Mono value={item.encryptedFileHash} />
                 </Field>
-                <Field label="首位持有者">
+                <Field label={t("首位持有者")}>
                   {item.firstOwnerId ? (
                     <AdminUserChip userId={item.firstOwnerId} />
                   ) : (
                     <span className="text-white/35">--</span>
                   )}
                 </Field>
-                <Field label="创建于">{formatDateTime(item.createdAt)}</Field>
+                <Field label={t("创建于")}>{formatDateTime(item.createdAt)}</Field>
               </FieldGrid>
             </>
           )}
@@ -825,7 +832,7 @@ export function CommercePanel({
         {externalAuthorizations.length > 0 && (
           <Section
             icon={<SealCheckIcon size={14} weight="duotone" />}
-            title="自有网站授权"
+            title={t("自有网站授权")}
             items={externalAuthorizations}
             context={context}
             empty="--"
@@ -841,7 +848,7 @@ export function CommercePanel({
               <>
                 <RowHead>
                   <span className="text-sm font-medium text-white">
-                    {item.displayName || "未命名授权"}
+                    {item.displayName || t("未命名授权")}
                   </span>
                   <DeviceTag deviceId={item.deviceId} context={context} />
                   <Badge size="1" variant="soft" color="gray">
@@ -852,29 +859,29 @@ export function CommercePanel({
                     variant="soft"
                     color={item.enabled ? "green" : "red"}
                   >
-                    {item.enabled ? "启用" : "停用"}
+                    {item.enabled ? t("启用") : t("停用")}
                   </Badge>
                 </RowHead>
                 <FieldGrid>
-                  <Field label="卖家">
+                  <Field label={t("卖家")}>
                     <AdminUserChip userId={item.sellerUserId} />
                   </Field>
-                  <Field label="签发者">
+                  <Field label={t("签发者")}>
                     <Mono value={item.issuer} />
                   </Field>
-                  <Field label="密钥 ID">
+                  <Field label={t("密钥 ID")}>
                     <Mono value={item.kid} />
                   </Field>
-                  <Field label="购买链接">
-                    <ExternalLink url={item.buyUrl} label={item.buyUrl || "打开"} />
+                  <Field label={t("购买链接")}>
+                    <ExternalLink url={item.buyUrl} label={item.buyUrl || t("打开")} />
                   </Field>
-                  <Field label="授权地址">
+                  <Field label={t("授权地址")}>
                     <ExternalLink
                       url={item.authorizationUrl}
-                      label={item.authorizationUrl || "打开"}
+                      label={item.authorizationUrl || t("打开")}
                     />
                   </Field>
-                  <Field label="更新于">{formatDateTime(item.updatedAt)}</Field>
+                  <Field label={t("更新于")}>{formatDateTime(item.updatedAt)}</Field>
                 </FieldGrid>
               </>
             )}
@@ -898,10 +905,11 @@ export function EntitlementsPanel({
   permissionDenied?: boolean;
   context?: PanelContext;
 }) {
+  const { t } = useCcI18n();
   if (permissionDenied) {
     return (
-      <Panel title="资源权益">
-        <Hint text="需要 admin 权限" />
+      <Panel title={t("资源权益")}>
+        <Hint text={t("需要 admin 权限")} />
       </Panel>
     );
   }
@@ -914,17 +922,17 @@ export function EntitlementsPanel({
     item.sourceRef,
   ]);
   return (
-    <Panel title={`资源权益（${countLabel(visible.length, items.length, context)}）`}>
+    <Panel title={t("资源权益（{1}）", [countLabel(visible.length, items.length, context)])}>
       {loading ? (
-        <Hint text="正在读取权益..." />
+        <Hint text={t("正在读取权益...")} />
       ) : error ? (
-        <Hint text={`读取权益失败：${error}`} tone="error" />
+        <Hint text={t("读取权益失败：{1}", [error])} tone="error" />
       ) : visible.length === 0 ? (
         <Hint
           text={
             context.keyword.trim()
-              ? `没有匹配的内容（共 ${items.length} 条）`
-              : "没有权益记录。"
+              ? t("没有匹配的内容（共 {1} 条）", [items.length])
+              : t("没有权益记录。")
           }
         />
       ) : (
@@ -941,25 +949,24 @@ export function EntitlementsPanel({
                 </Badge>
                 {item.revokedAt && (
                   <Badge size="1" variant="soft" color="red">
-                    已吊销
-                  </Badge>
+                    {t("已吊销")}</Badge>
                 )}
                 <span className="text-xs text-white/45">
                   {formatDateTime(item.createdAt)}
                 </span>
               </RowHead>
               <FieldGrid>
-                <Field label="买家">
+                <Field label={t("买家")}>
                   <AdminUserChip userId={item.buyerUserId} />
                 </Field>
-                <Field label="卖家">
+                <Field label={t("卖家")}>
                   <AdminUserChip userId={item.sellerUserId} />
                 </Field>
-                <Field label="来源单号">
+                <Field label={t("来源单号")}>
                   <Mono value={item.sourceRef} />
                 </Field>
                 {item.revokedAt && (
-                  <Field label="吊销时间">
+                  <Field label={t("吊销时间")}>
                     {formatDateTime(item.revokedAt)}
                     {item.revokeReason ? ` · ${item.revokeReason}` : ""}
                   </Field>
@@ -986,10 +993,11 @@ export function OrdersPanel({
   permissionDenied?: boolean;
   context?: PanelContext;
 }) {
+  const { t } = useCcI18n();
   if (permissionDenied) {
     return (
-      <Panel title="第三方订单">
-        <Hint text="需要 admin 权限" />
+      <Panel title={t("第三方订单")}>
+        <Hint text={t("需要 admin 权限")} />
       </Panel>
     );
   }
@@ -1004,17 +1012,17 @@ export function OrdersPanel({
     item.externalSkuId,
   ]);
   return (
-    <Panel title={`第三方订单（${countLabel(visible.length, items.length, context)}）`}>
+    <Panel title={t("第三方订单（{1}）", [countLabel(visible.length, items.length, context)])}>
       {loading ? (
-        <Hint text="正在读取订单..." />
+        <Hint text={t("正在读取订单...")} />
       ) : error ? (
-        <Hint text={`读取订单失败：${error}`} tone="error" />
+        <Hint text={t("读取订单失败：{1}", [error])} tone="error" />
       ) : visible.length === 0 ? (
         <Hint
           text={
             context.keyword.trim()
-              ? `没有匹配的内容（共 ${items.length} 条）`
-              : "没有订单记录。"
+              ? t("没有匹配的内容（共 {1} 条）", [items.length])
+              : t("没有订单记录。")
           }
         />
       ) : (
@@ -1038,31 +1046,31 @@ export function OrdersPanel({
                 </span>
               </RowHead>
               <FieldGrid>
-                <Field label="订单号">
+                <Field label={t("订单号")}>
                   <Mono value={item.externalOrderId} />
                 </Field>
-                <Field label="买家">
+                <Field label={t("买家")}>
                   {item.buyerUserId ? (
                     <AdminUserChip userId={item.buyerUserId} />
                   ) : (
                     <Mono value={item.buyerPlatformUserId} />
                   )}
                 </Field>
-                <Field label="卖家">
+                <Field label={t("卖家")}>
                   <AdminUserChip userId={item.sellerUserId} />
                 </Field>
                 {!item.buyerUserId && item.buyerPlatformUserId ? (
-                  <Field label="平台买家 ID">
+                  <Field label={t("平台买家 ID")}>
                     <Mono value={item.buyerPlatformUserId} />
                   </Field>
                 ) : null}
-                <Field label="商品 ID">
+                <Field label={t("商品 ID")}>
                   <Mono value={item.externalProductId} />
                 </Field>
                 <Field label="SKU ID">
                   <Mono value={item.externalSkuId} />
                 </Field>
-                <Field label="更新时间">{formatDateTime(item.updatedAt)}</Field>
+                <Field label={t("更新时间")}>{formatDateTime(item.updatedAt)}</Field>
               </FieldGrid>
             </RowCard>
           ))}
@@ -1085,10 +1093,11 @@ export function ReportsPanel({
   permissionDenied?: boolean;
   context?: PanelContext;
 }) {
+  const { t } = useCcI18n();
   if (permissionDenied) {
     return (
-      <Panel title="举报记录">
-        <Hint text="需要 admin 权限" />
+      <Panel title={t("举报记录")}>
+        <Hint text={t("需要 admin 权限")} />
       </Panel>
     );
   }
@@ -1101,17 +1110,17 @@ export function ReportsPanel({
     item.reason,
   ]);
   return (
-    <Panel title={`举报记录（${countLabel(visible.length, items.length, context)}）`}>
+    <Panel title={t("举报记录（{1}）", [countLabel(visible.length, items.length, context)])}>
       {loading ? (
-        <Hint text="正在读取举报..." />
+        <Hint text={t("正在读取举报...")} />
       ) : error ? (
-        <Hint text={`读取举报失败：${error}`} tone="error" />
+        <Hint text={t("读取举报失败：{1}", [error])} tone="error" />
       ) : visible.length === 0 ? (
         <Hint
           text={
             context.keyword.trim()
-              ? `没有匹配的内容（共 ${items.length} 条）`
-              : "没有举报记录。"
+              ? t("没有匹配的内容（共 {1} 条）", [items.length])
+              : t("没有举报记录。")
           }
         />
       ) : (
@@ -1143,31 +1152,31 @@ export function ReportsPanel({
               ) : null}
               {item.evidence.filter(Boolean).length > 0 ? (
                 <FieldGrid>
-                  <Field label="证据">
+                  <Field label={t("证据")}>
                     <span className="flex flex-wrap gap-1.5">
                       {item.evidence.filter(Boolean).map((url) => (
-                        <ExternalLink key={url} url={url} label="证据链接" />
+                        <ExternalLink key={url} url={url} label={t("证据链接")} />
                       ))}
                     </span>
                   </Field>
                 </FieldGrid>
               ) : null}
               <FieldGrid>
-                <Field label="举报人">
+                <Field label={t("举报人")}>
                   <AdminUserChip userId={item.senderId} />
                 </Field>
-                <Field label="处理人">
+                <Field label={t("处理人")}>
                   {item.handledBy ? (
                     <AdminUserChip userId={item.handledBy} />
                   ) : (
-                    <span className="text-white/35">未处理</span>
+                    <span className="text-white/35">{t("未处理")}</span>
                   )}
                 </Field>
                 {item.handledAt ? (
-                  <Field label="处理时间">{formatDateTime(item.handledAt)}</Field>
+                  <Field label={t("处理时间")}>{formatDateTime(item.handledAt)}</Field>
                 ) : null}
                 {item.resolution ? (
-                  <Field label="处理说明">{item.resolution}</Field>
+                  <Field label={t("处理说明")}>{item.resolution}</Field>
                 ) : null}
               </FieldGrid>
             </RowCard>

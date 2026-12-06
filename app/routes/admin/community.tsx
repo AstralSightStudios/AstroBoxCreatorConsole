@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -29,6 +30,7 @@ import {
 } from "~/api/astrobox/community-admin";
 
 export default function AdminCommunityPage() {
+  const { t } = useCcI18n();
   const queryClient = useQueryClient();
   const [eventStatus, setEventStatus] = useState("pending");
   const [articleStatus, setArticleStatus] = useState("pending");
@@ -62,10 +64,10 @@ export default function AdminCommunityPage() {
       reason?: string;
     }) => reviewAdminArticle(articleId, { decision, reason }),
     onSuccess: (_, vars) => {
-      toast.success(vars.decision === "approved" ? "已通过该专题投稿" : "已驳回该专题投稿");
+      toast.success(vars.decision === "approved" ? t("已通过该专题投稿") : t("已驳回该专题投稿"));
       void queryClient.invalidateQueries({ queryKey: ["admin-articles"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "审核失败"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("审核失败")),
   });
 
   const reviewMutation = useMutation({
@@ -79,30 +81,30 @@ export default function AdminCommunityPage() {
       reason?: string;
     }) => reviewAdminEvent(eventId, { decision, reason }),
     onSuccess: (_, vars) => {
-      toast.success(vars.decision === "approved" ? "已通过该活动" : "已驳回该活动");
+      toast.success(vars.decision === "approved" ? t("已通过该活动") : t("已驳回该活动"));
       void queryClient.invalidateQueries({ queryKey: ["admin-events"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "审核失败"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("审核失败")),
   });
 
   const blockArticleMutation = useMutation({
     mutationFn: ({ articleId, blocked }: { articleId: string; blocked: boolean }) =>
       setAdminArticleRecommendBlocked(articleId, blocked),
     onSuccess: (_, vars) => {
-      toast.success(vars.blocked ? "已移出探索页专题推荐池" : "已恢复专题进入推荐池");
+      toast.success(vars.blocked ? t("已移出探索页专题推荐池") : t("已恢复专题进入推荐池"));
       void queryClient.invalidateQueries({ queryKey: ["admin-articles"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "操作失败"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("操作失败")),
   });
 
   const blockNoteMutation = useMutation({
     mutationFn: ({ commentId, blocked }: { commentId: string; blocked: boolean }) =>
       setAdminNoteRecommendBlocked({ commentId, blocked }),
     onSuccess: (_, vars) => {
-      toast.success(vars.blocked ? "已移出探索页推荐池" : "已恢复进入推荐池");
+      toast.success(vars.blocked ? t("已移出探索页推荐池") : t("已恢复进入推荐池"));
       void queryClient.invalidateQueries({ queryKey: ["admin-featured-notes"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "操作失败"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("操作失败")),
   });
 
   const events = eventsQuery.data?.items ?? [];
@@ -113,16 +115,16 @@ export default function AdminCommunityPage() {
     <Page>
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
-          title="社区审核与推荐池"
-          description="审核创作者提交的 Event 活动与社区专题投稿，并治理进入探索页推荐池的精选笔记"
+          title={t("社区审核与推荐池")}
+          description={t("审核创作者提交的 Event 活动与社区专题投稿，并治理进入探索页推荐池的精选笔记")}
           icon={<ShieldCheckIcon size={25} className="text-purple-300" />}
         />
 
       <Tabs.Root defaultValue="events">
         <Tabs.List>
-          <Tabs.Trigger value="events">Event 审核</Tabs.Trigger>
-          <Tabs.Trigger value="articles">专题投稿审核</Tabs.Trigger>
-          <Tabs.Trigger value="notes">笔记推荐池治理</Tabs.Trigger>
+          <Tabs.Trigger value="events">{t("Event 审核")}</Tabs.Trigger>
+          <Tabs.Trigger value="articles">{t("专题投稿审核")}</Tabs.Trigger>
+          <Tabs.Trigger value="notes">{t("笔记推荐池治理")}</Tabs.Trigger>
         </Tabs.List>
 
         <Tabs.Content value="events">
@@ -131,10 +133,10 @@ export default function AdminCommunityPage() {
               <Select.Root value={eventStatus} onValueChange={setEventStatus}>
                 <Select.Trigger />
                 <Select.Content>
-                  <Select.Item value="pending">待审核</Select.Item>
-                  <Select.Item value="approved">已通过</Select.Item>
-                  <Select.Item value="rejected">已驳回</Select.Item>
-                  <Select.Item value="all">全部状态</Select.Item>
+                  <Select.Item value="pending">{t("待审核")}</Select.Item>
+                  <Select.Item value="approved">{t("已通过")}</Select.Item>
+                  <Select.Item value="rejected">{t("已驳回")}</Select.Item>
+                  <Select.Item value="all">{t("全部状态")}</Select.Item>
                 </Select.Content>
               </Select.Root>
             </Flex>
@@ -146,8 +148,7 @@ export default function AdminCommunityPage() {
             ) : events.length === 0 ? (
               <Card size="3">
                 <Text size="2" color="gray">
-                  当前筛选下暂无 Event。
-                </Text>
+                  {t("当前筛选下暂无 Event。")}</Text>
               </Card>
             ) : (
               events.map((ev) => (
@@ -163,10 +164,10 @@ export default function AdminCommunityPage() {
                         <Flex gap="2" align="center" wrap="wrap">
                           <Badge color="indigo">{ev.badgeLabel}</Badge>
                           <Badge variant="outline" color={ev.priority === "high" ? "orange" : "gray"}>
-                            {ev.priority === "high" ? "高优先度（预览图前）" : "低优先度（预览图后）"}
+                            {ev.priority === "high" ? t("高优先度（预览图前）") : t("低优先度（预览图后）")}
                           </Badge>
                           <Text size="1" color="gray">
-                            作者：{ev.authorName}
+                            {t("作者：")}{ev.authorName}
                           </Text>
                         </Flex>
                         <Heading size="4">{ev.title}</Heading>
@@ -176,7 +177,7 @@ export default function AdminCommunityPage() {
                           </Text>
                         )}
                         <Text size="1" color="gray">
-                          绑定作品：{ev.resourceIds.join("、")}
+                          {t("绑定作品：")}{ev.resourceIds.join("、")}
                         </Text>
                       </Flex>
                     </Flex>
@@ -188,7 +189,7 @@ export default function AdminCommunityPage() {
                     <Flex gap="2" align="center" wrap="wrap">
                       <TextField.Root
                         className="flex-1 min-w-[200px]"
-                        placeholder="驳回原因（可选）"
+                        placeholder={t("驳回原因（可选）")}
                         value={rejectReasons[ev.id] ?? ""}
                         onChange={(e) =>
                           setRejectReasons((prev) => ({
@@ -207,8 +208,7 @@ export default function AdminCommunityPage() {
                           })
                         }
                       >
-                        <CheckIcon size={14} weight="bold" /> 通过
-                      </Button>
+                        <CheckIcon size={14} weight="bold" /> {t("通过")}</Button>
                       <Button
                         color="red"
                         variant="soft"
@@ -221,8 +221,7 @@ export default function AdminCommunityPage() {
                           })
                         }
                       >
-                        <XIcon size={14} weight="bold" /> 驳回
-                      </Button>
+                        <XIcon size={14} weight="bold" /> {t("驳回")}</Button>
                     </Flex>
                   </Flex>
                 </Card>
@@ -237,10 +236,10 @@ export default function AdminCommunityPage() {
               <Select.Root value={articleStatus} onValueChange={setArticleStatus}>
                 <Select.Trigger />
                 <Select.Content>
-                  <Select.Item value="pending">待审核</Select.Item>
-                  <Select.Item value="approved">已通过</Select.Item>
-                  <Select.Item value="rejected">已驳回</Select.Item>
-                  <Select.Item value="all">全部状态</Select.Item>
+                  <Select.Item value="pending">{t("待审核")}</Select.Item>
+                  <Select.Item value="approved">{t("已通过")}</Select.Item>
+                  <Select.Item value="rejected">{t("已驳回")}</Select.Item>
+                  <Select.Item value="all">{t("全部状态")}</Select.Item>
                 </Select.Content>
               </Select.Root>
             </Flex>
@@ -252,8 +251,7 @@ export default function AdminCommunityPage() {
             ) : articles.length === 0 ? (
               <Card size="3">
                 <Text size="2" color="gray">
-                  当前筛选下暂无专题投稿。
-                </Text>
+                  {t("当前筛选下暂无专题投稿。")}</Text>
               </Card>
             ) : (
               articles.map((article) => (
@@ -269,10 +267,10 @@ export default function AdminCommunityPage() {
                         <Flex gap="2" align="center" wrap="wrap">
                           <Badge color="indigo">{article.tag}</Badge>
                           {article.recommendBlocked && (
-                            <Badge color="red">已屏蔽推流</Badge>
+                            <Badge color="red">{t("已屏蔽推流")}</Badge>
                           )}
                           <Text size="1" color="gray">
-                            投稿人：{article.author.displayName}
+                            {t("投稿人：")}{article.author.displayName}
                           </Text>
                         </Flex>
                         <Heading size="4">{article.title}</Heading>
@@ -280,7 +278,7 @@ export default function AdminCommunityPage() {
                           {article.introduction}
                         </Text>
                         <Text size="1" color="gray">
-                          引用作品：{article.resourceIds.join("、") || "无"} · 插件：{article.pluginNames.join("、") || "无"}
+                          {t("引用作品：")}{article.resourceIds.join("、") || t("无")} {t("· 插件：")}{article.pluginNames.join("、") || t("无")}
                         </Text>
                       </Flex>
                     </Flex>
@@ -292,7 +290,7 @@ export default function AdminCommunityPage() {
                     <Flex gap="2" align="center" wrap="wrap">
                       <TextField.Root
                         className="min-w-[200px] flex-1"
-                        placeholder="驳回原因（可选）"
+                        placeholder={t("驳回原因（可选）")}
                         value={articleRejectReasons[article.id] ?? ""}
                         onChange={(e) =>
                           setArticleRejectReasons((prev) => ({
@@ -311,8 +309,7 @@ export default function AdminCommunityPage() {
                           })
                         }
                       >
-                        <CheckIcon size={14} weight="bold" /> 通过
-                      </Button>
+                        <CheckIcon size={14} weight="bold" /> {t("通过")}</Button>
                       <Button
                         color="red"
                         variant="soft"
@@ -325,8 +322,7 @@ export default function AdminCommunityPage() {
                           })
                         }
                       >
-                        <XIcon size={14} weight="bold" /> 驳回
-                      </Button>
+                        <XIcon size={14} weight="bold" /> {t("驳回")}</Button>
                       {article.status === "approved" && (
                         <Button
                           color={article.recommendBlocked ? "green" : "amber"}
@@ -340,7 +336,7 @@ export default function AdminCommunityPage() {
                           }
                         >
                           <ProhibitIcon size={14} />
-                          {article.recommendBlocked ? "恢复推流" : "移出推荐池"}
+                          {article.recommendBlocked ? t("恢复推流") : t("移出推荐池")}
                         </Button>
                       )}
                     </Flex>
@@ -360,9 +356,9 @@ export default function AdminCommunityPage() {
               >
                 <Select.Trigger />
                 <Select.Content>
-                  <Select.Item value="all">全部精选笔记</Select.Item>
-                  <Select.Item value="0">正常推荐中</Select.Item>
-                  <Select.Item value="1">已标记不被推荐</Select.Item>
+                  <Select.Item value="all">{t("全部精选笔记")}</Select.Item>
+                  <Select.Item value="0">{t("正常推荐中")}</Select.Item>
+                  <Select.Item value="1">{t("已标记不被推荐")}</Select.Item>
                 </Select.Content>
               </Select.Root>
             </Flex>
@@ -374,8 +370,7 @@ export default function AdminCommunityPage() {
             ) : notes.length === 0 ? (
               <Card size="3">
                 <Text size="2" color="gray">
-                  暂无精选笔记记录。
-                </Text>
+                  {t("暂无精选笔记记录。")}</Text>
               </Card>
             ) : (
               notes.map((note) => (
@@ -394,9 +389,9 @@ export default function AdminCommunityPage() {
                         </Text>
                         <Badge variant="soft">{note.resourceName}</Badge>
                         {note.recommendBlocked ? (
-                          <Badge color="red">不被推荐</Badge>
+                          <Badge color="red">{t("不被推荐")}</Badge>
                         ) : (
-                          <Badge color="green">推荐池中</Badge>
+                          <Badge color="green">{t("推荐池中")}</Badge>
                         )}
                       </Flex>
                       <Text size="2" className="whitespace-pre-wrap">
@@ -416,7 +411,7 @@ export default function AdminCommunityPage() {
                       }
                     >
                       <ProhibitIcon size={14} />
-                      {note.recommendBlocked ? "恢复推荐" : "标记不被推荐"}
+                      {note.recommendBlocked ? t("恢复推荐") : t("标记不被推荐")}
                     </Button>
                   </Flex>
                 </Card>

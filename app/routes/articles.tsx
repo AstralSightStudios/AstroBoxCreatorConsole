@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -43,12 +44,13 @@ const STATUS_META: Record<
 };
 
 export default function ArticlesPage() {
+  const { t } = useCcI18n();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
-  const [tag, setTag] = useState("专题推荐");
+  const [tag, setTag] = useState(t("专题推荐"));
   const [introduction, setIntroduction] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
   const [accentColor, setAccentColor] = useState("");
@@ -67,7 +69,7 @@ export default function ArticlesPage() {
       createMyArticle({
         title: title.trim(),
         subtitle: subtitle.trim() || undefined,
-        tag: tag.trim() || "社区专题",
+        tag: tag.trim() || t("社区专题"),
         introduction: introduction.trim(),
         coverUrl: coverUrl.trim(),
         accentColor: accentColor.trim() || undefined,
@@ -76,7 +78,7 @@ export default function ArticlesPage() {
         submitImmediately,
       }),
     onSuccess: (_, submitImmediately) => {
-      toast.success(submitImmediately ? "专题已提交审核" : "已保存为草稿");
+      toast.success(submitImmediately ? t("专题已提交审核") : t("已保存为草稿"));
       setDialogOpen(false);
       setTitle("");
       setSubtitle("");
@@ -87,25 +89,25 @@ export default function ArticlesPage() {
       setBodyMarkdown("");
       void queryClient.invalidateQueries({ queryKey: ["my-articles"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "创建专题失败"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("创建专题失败")),
   });
 
   const submitMutation = useMutation({
     mutationFn: (id: string) => submitMyArticle(id),
     onSuccess: () => {
-      toast.success("已提交审核");
+      toast.success(t("已提交审核"));
       void queryClient.invalidateQueries({ queryKey: ["my-articles"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "提交失败"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("提交失败")),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteMyArticle(id),
     onSuccess: () => {
-      toast.success("已删除专题");
+      toast.success(t("已删除专题"));
       void queryClient.invalidateQueries({ queryKey: ["my-articles"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "删除失败"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("删除失败")),
   });
 
   const appendResourceDirective = () => {
@@ -134,14 +136,13 @@ export default function ArticlesPage() {
     <Page>
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
-          title="投稿文章"
-          description="所有登录用户均可投稿社区专题。正文中引用过的作品将自动反向关联到作品详情页「关联专题」中。"
+          title={t("投稿文章")}
+          description={t("所有登录用户均可投稿社区专题。正文中引用过的作品将自动反向关联到作品详情页「关联专题」中。")}
           icon={<ArticleIcon size={25} className="text-purple-300" />}
           action={
             <Button onClick={() => setDialogOpen(true)}>
               <PlusIcon size={16} />
-              撰写新专题
-            </Button>
+              {t("撰写新专题")}</Button>
           }
         />
 
@@ -154,11 +155,9 @@ export default function ArticlesPage() {
           <Flex direction="column" align="center" gap="3" py="6">
             <ArticleIcon size={36} className="opacity-50" />
             <Text size="2" color="gray">
-              还没有投稿过专题文章，分享你的作品盘点、评测或使用指南吧。
-            </Text>
+              {t("还没有投稿过专题文章，分享你的作品盘点、评测或使用指南吧。")}</Text>
             <Button variant="soft" onClick={() => setDialogOpen(true)}>
-              开始撰写
-            </Button>
+              {t("开始撰写")}</Button>
           </Flex>
         </Card>
       ) : (
@@ -177,7 +176,7 @@ export default function ArticlesPage() {
                     <Flex align="center" gap="2" wrap="wrap">
                       <Badge color="indigo">{article.tag}</Badge>
                       <Badge color={statusMeta.color} variant="soft">
-                        {statusMeta.label}
+                        {t(statusMeta.label)}
                       </Badge>
                     </Flex>
                     <Heading size="4">{article.title}</Heading>
@@ -186,12 +185,11 @@ export default function ArticlesPage() {
                     </Text>
                     {(article.resourceIds.length > 0 || article.pluginNames.length > 0) && (
                       <Text size="1" color="gray">
-                        关联作品：{article.resourceIds.length} 个 · 关联插件：{article.pluginNames.length} 个
-                      </Text>
+                        {t("关联作品：")}{article.resourceIds.length} {t("个 · 关联插件：")}{article.pluginNames.length} {t("个")}</Text>
                     )}
                     {article.reviewReason && (
                       <Text size="1" color="red">
-                        审核意见：{article.reviewReason}
+                        {t("审核意见：")}{article.reviewReason}
                       </Text>
                     )}
                   </Flex>
@@ -204,8 +202,7 @@ export default function ArticlesPage() {
                         onClick={() => submitMutation.mutate(article.id)}
                       >
                         <PaperPlaneTiltIcon size={14} />
-                        提交审核
-                      </Button>
+                        {t("提交审核")}</Button>
                     )}
                     <Button
                       size="2"
@@ -226,32 +223,29 @@ export default function ArticlesPage() {
 
       <Dialog.Root open={dialogOpen} onOpenChange={setDialogOpen}>
         <Dialog.Content maxWidth="640px">
-          <Dialog.Title>撰写社区专题</Dialog.Title>
+          <Dialog.Title>{t("撰写社区专题")}</Dialog.Title>
           <Dialog.Description size="2" color="gray">
-            支持 Markdown 排版与 <code>::resource&#123;id=&quot;...&quot;&#125;</code>、<code>::plugin&#123;name=&quot;...&quot;&#125;</code> 卡片引用。
-          </Dialog.Description>
+            {t("支持 Markdown 排版与")} <code>::resource&#123;id=&quot;...&quot;&#125;</code>、<code>::plugin&#123;name=&quot;...&quot;&#125;</code> {t("卡片引用。")}</Dialog.Description>
 
           <Flex direction="column" gap="3" mt="4">
             <Flex gap="3" wrap="wrap">
               <label className="flex flex-1 min-w-[220px] flex-col gap-1">
                 <Text size="2" weight="medium">
-                  专题标题 *
-                </Text>
+                  {t("专题标题 *")}</Text>
                 <TextField.Root
                   value={title}
                   maxLength={80}
-                  placeholder="例如：十款提升手表效率的实用小工具"
+                  placeholder={t("例如：十款提升手表效率的实用小工具")}
                   onChange={(e) => setTitle(e.target.value)}
                 />
               </label>
               <label className="flex w-40 flex-col gap-1">
                 <Text size="2" weight="medium">
-                  分类标签 *
-                </Text>
+                  {t("分类标签 *")}</Text>
                 <TextField.Root
                   value={tag}
                   maxLength={24}
-                  placeholder="专题推荐"
+                  placeholder={t("专题推荐")}
                   onChange={(e) => setTag(e.target.value)}
                 />
               </label>
@@ -259,12 +253,11 @@ export default function ArticlesPage() {
 
             <label className="flex flex-col gap-1">
               <Text size="2" weight="medium">
-                导语简介 *
-              </Text>
+                {t("导语简介 *")}</Text>
               <TextField.Root
                 value={introduction}
                 maxLength={300}
-                placeholder="一句话概括专题亮点，将显示在探索页封面上"
+                placeholder={t("一句话概括专题亮点，将显示在探索页封面上")}
                 onChange={(e) => setIntroduction(e.target.value)}
               />
             </label>
@@ -272,8 +265,7 @@ export default function ArticlesPage() {
             <Flex gap="3" wrap="wrap" align="end">
               <label className="flex flex-1 min-w-[260px] flex-col gap-1">
                 <Text size="2" weight="medium">
-                  封面图 URL（建议 16:9 横图）*
-                </Text>
+                  {t("封面图 URL（建议 16:9 横图）*")}</Text>
                 <TextField.Root
                   value={coverUrl}
                   placeholder="https://..."
@@ -282,8 +274,7 @@ export default function ArticlesPage() {
               </label>
               <label className="flex w-36 flex-col gap-1">
                 <Text size="2" weight="medium">
-                  主题底色
-                </Text>
+                  {t("主题底色")}</Text>
                 <TextField.Root
                   value={accentColor}
                   placeholder="#1e293b"
@@ -295,48 +286,43 @@ export default function ArticlesPage() {
             <Flex align="center" gap="2">
               <Switch checked={textToBlack} onCheckedChange={setTextToBlack} />
               <Text size="2" color="gray">
-                浅色封面图（使用深色封面文字）
-              </Text>
+                {t("浅色封面图（使用深色封面文字）")}</Text>
             </Flex>
 
             <Flex direction="column" gap="2" className="rounded-xl border border-white/10 p-3">
               <Text size="2" weight="medium">
-                快捷插入站内引用卡片
-              </Text>
+                {t("快捷插入站内引用卡片")}</Text>
               <Flex gap="2" wrap="wrap">
                 <TextField.Root
                   className="flex-1 min-w-[180px]"
-                  placeholder="作品 ID，如 res_xxxx"
+                  placeholder={t("作品 ID，如 res_xxxx")}
                   value={insertResourceId}
                   onChange={(e) => setInsertResourceId(e.target.value)}
                 />
                 <Button variant="soft" size="2" type="button" onClick={appendResourceDirective}>
                   <CubeIcon size={14} />
-                  插入作品卡
-                </Button>
+                  {t("插入作品卡")}</Button>
               </Flex>
               <Flex gap="2" wrap="wrap">
                 <TextField.Root
                   className="flex-1 min-w-[180px]"
-                  placeholder="插件清单名，如 MiBandTools"
+                  placeholder={t("插件清单名，如 MiBandTools")}
                   value={insertPluginName}
                   onChange={(e) => setInsertPluginName(e.target.value)}
                 />
                 <Button variant="soft" size="2" type="button" onClick={appendPluginDirective}>
                   <PuzzlePieceIcon size={14} />
-                  插入插件卡
-                </Button>
+                  {t("插入插件卡")}</Button>
               </Flex>
             </Flex>
 
             <label className="flex flex-col gap-1">
               <Text size="2" weight="medium">
-                正文 Markdown（至少 20 字）*
-              </Text>
+                {t("正文 Markdown（至少 20 字）*")}</Text>
               <TextArea
                 rows={8}
                 value={bodyMarkdown}
-                placeholder="使用 Markdown 编写正文..."
+                placeholder={t("使用 Markdown 编写正文...")}
                 onChange={(e) => setBodyMarkdown(e.target.value)}
               />
             </label>
@@ -344,22 +330,19 @@ export default function ArticlesPage() {
             <Flex justify="end" gap="2" mt="2">
               <Dialog.Close>
                 <Button variant="soft" color="gray">
-                  取消
-                </Button>
+                  {t("取消")}</Button>
               </Dialog.Close>
               <Button
                 variant="soft"
                 disabled={!canSubmit || createMutation.isPending}
                 onClick={() => createMutation.mutate(false)}
               >
-                存为草稿
-              </Button>
+                {t("存为草稿")}</Button>
               <Button
                 disabled={!canSubmit || createMutation.isPending}
                 onClick={() => createMutation.mutate(true)}
               >
-                直接提交审核
-              </Button>
+                {t("直接提交审核")}</Button>
             </Flex>
           </Flex>
         </Dialog.Content>

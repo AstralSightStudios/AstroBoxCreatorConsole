@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
   Badge,
   Button,
@@ -383,6 +384,7 @@ const PACKAGE_ACCEPT: Record<ResourceType, string> = {
 const REQUIRE_ASTROBOX_LOGIN = !import.meta.env.DEV;
 
 function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
+  const { t } = useCcI18n();
   const location = useLocation();
   const navigate = useNavigate();
   const accountState = useAccountState();
@@ -490,7 +492,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             processed = await normalizeImageFile(file, meta);
             finalMeta = meta;
             if (issue?.level === "warn") {
-              toast.warning(`动图 ${file.name}：${issue.message}`);
+              toast.warning(t("动图 {1}：{2}", [file.name, issue.message]));
             }
             log.info("media/preview", "动图预览已保留，不做 canvas 压缩", {
               data: {
@@ -562,7 +564,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       // 这时退回通用文案，两种命中都说清原因与替代格式。
       const reason =
         checkImageFormat(file.name) ??
-        `${BANNED_IMAGE_NOTICE}请改用 PNG / JPEG 后重新上传。`;
+        t("{1}请改用 PNG / JPEG 后重新上传。", [BANNED_IMAGE_NOTICE]);
       log.warn("media/icon", "SVG 图标，已拒绝", {
         data: { name: file.name, reason },
       });
@@ -577,7 +579,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       log.warn("media/icon", "图标不支持动图，已拒绝", {
         data: { name: file.name, format: iconMeta.format },
       });
-      toast.error("图标不支持动图，请使用静态 PNG / JPEG / WebP。");
+      toast.error(ccT("图标不支持动图，请使用静态 PNG / JPEG / WebP。"));
       return;
     }
     let originalDims: { width: number; height: number };
@@ -587,7 +589,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       log.warn("media/icon", "图标尺寸读取失败，已拒绝", {
         data: { name: file.name },
       });
-      toast.error("图标无法读取，请重新上传。");
+      toast.error(ccT("图标无法读取，请重新上传。"));
       return;
     }
     // 只拦软件修不好的情况：读不出尺寸或不是 1:1。
@@ -638,13 +640,13 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       } catch (err) {
         // 超限图缩不下来时不能回退原图：提交阶段仍会判定超限。
         if (oversized) {
-          toast.error("图标处理失败，请更换图片后重试。");
+          toast.error(ccT("图标处理失败，请更换图片后重试。"));
           log.warn("media/icon", "图标缩放失败，已放弃导入", {
             data: { name: file.name, error: err },
           });
           return;
         }
-        toast.error("图标处理失败，将使用原图");
+        toast.error(ccT("图标处理失败，将使用原图"));
         log.warn("media/icon", "图标压缩失败，使用原图", {
           data: { name: file.name, error: err },
         });
@@ -656,7 +658,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       );
       next.imageMeta = await inspectImageFile(processed);
       if (next.imageMeta.animated) {
-        toast.error("图标不支持动图，请使用静态图片。");
+        toast.error(ccT("图标不支持动图，请使用静态图片。"));
         revokeUrl(next);
         return;
       }
@@ -685,7 +687,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     if (rejected.length > 0) {
       const reason =
         checkImageFormat(file.name) ??
-        `${BANNED_IMAGE_NOTICE}请改用 PNG / JPEG 后重新上传。`;
+        t("{1}请改用 PNG / JPEG 后重新上传。", [BANNED_IMAGE_NOTICE]);
       log.warn("media/cover", "SVG 封面，已拒绝", {
         data: { name: file.name, reason },
       });
@@ -700,7 +702,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       log.warn("media/cover", "封面不支持动图，已拒绝", {
         data: { name: file.name, format: coverMeta.format },
       });
-      toast.error("封面不支持动图，请使用静态图片。");
+      toast.error(ccT("封面不支持动图，请使用静态图片。"));
       return;
     }
     const originalDims = await getImageDimensions(file);
@@ -728,7 +730,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         },
       });
     } catch (err) {
-      toast.error("封面处理失败，将使用原图");
+      toast.error(ccT("封面处理失败，将使用原图"));
       log.warn("media/cover", "封面压缩失败，使用原图", {
         data: { name: file.name, error: err },
       });
@@ -740,7 +742,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     );
     next.imageMeta = await inspectImageFile(processed);
     if (next.imageMeta.animated) {
-      toast.error("封面不支持动图，请使用静态图片。");
+      toast.error(ccT("封面不支持动图，请使用静态图片。"));
       revokeUrl(next);
       return;
     }
@@ -880,7 +882,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   }, [deviceOptions]);
   /** 受限资源类型下，下拉里保留非小米设备但置灰，悬浮时用系统气泡说明原因。 */
   const disabledDeviceTitle = isXiaomiOnlyResourceType(resourceType)
-    ? `${formatResourceType(resourceType)}只支持 Vela 设备`
+    ? t("{1}只支持 Vela 设备", [formatResourceType(resourceType)])
     : undefined;
 
   const [downloads, setDownloads] =
@@ -1015,13 +1017,13 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         } else if (item.file?.size) {
           nextUrl = URL.createObjectURL(item.file);
         } else {
-          throw new Error("缺少图片原始地址");
+          throw new Error(t("缺少图片原始地址"));
         }
       } catch (error) {
         log.warn("media/retry", `图片重试失败：${item.name}`, {
           data: { error: (error as Error)?.message ?? String(error) },
         });
-        toast.error("图片重试失败，请检查网络后重试。");
+        toast.error(ccT("图片重试失败，请检查网络后重试。"));
         throw error;
       }
 
@@ -1219,7 +1221,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       } catch (error) {
         console.error(error);
         if (!cancelled) {
-          setDeviceError("设备列表获取失败，请稍后再试。");
+          setDeviceError(t("设备列表获取失败，请稍后再试。"));
           setDeviceOptions([]);
         }
       } finally {
@@ -1295,7 +1297,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     (reason: string) => {
       if (repoStatus !== "success") return;
       setRepoStatus("idle");
-      setRepoMessage(`${reason}，请重新执行步骤 2 上传仓库文件后再提交 PR。`);
+      setRepoMessage(t("{1}，请重新执行步骤 2 上传仓库文件后再提交 PR。", [reason]));
       setRepoOccupiedResource(null);
       setLastManifest(null);
     },
@@ -1379,11 +1381,11 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           (trialDownloads.length - nextTrialDownloads.length);
         if (removed > 0) {
           toast.warning(
-            `${formatResourceType(next)}仅支持小米设备，已移除 ${removed} 个非小米设备的下载配置。`,
+            t("{1}仅支持小米设备，已移除 {2} 个非小米设备的下载配置。", [formatResourceType(next), removed]),
           );
         }
       }
-      invalidateUploadedAssets("资源类型已变更");
+      invalidateUploadedAssets(t("资源类型已变更"));
     },
     [
       resourceType,
@@ -1407,7 +1409,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       // 自动替换非法字符会打断输入法组字（拼音中间的组字符会被替成 '-'），
       // 也会让 CSV id 与包内 themeId 悄悄分叉。
       setItemId(value);
-      invalidateUploadedAssets("资源 ID 已变更");
+      invalidateUploadedAssets(t("资源 ID 已变更"));
     },
     [identityLocks.idLocked, invalidateUploadedAssets],
   );
@@ -1440,7 +1442,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     }
     const existingName = existingCatalogIds?.get(trimmed);
     if (existingName && trimmed !== ownedId) {
-      setIdError(`该 ID 已被资源「${existingName}」占用，请更换一个`);
+      setIdError(t("该 ID 已被资源「{1}」占用，请更换一个", [existingName]));
       return;
     }
     setIdError("");
@@ -1464,7 +1466,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       try {
         const startedAt = performance.now();
         const mark = (step: string, data?: Record<string, unknown>) => {
-          flowStep("info", "edit/load", `编辑页载入：${step}`, {
+          flowStep("info", "edit/load", t("编辑页载入：{1}", [step]), {
             data: {
               durationMs: Math.round(performance.now() - startedAt),
               ...data,
@@ -1473,7 +1475,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         };
         const token = loadAccountState().github?.token;
         if (!token) {
-          throw new Error("GitHub 未登录，无法加载资源。");
+          throw new Error(t("GitHub 未登录，无法加载资源。"));
         }
         const catalogEntry = editContext.catalog.entry;
         const ref = catalogEntry.repo_commit_hash || MAIN_RESOURCE_BRANCH;
@@ -1584,7 +1586,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             ),
           );
         }
-        mark("图片转入后台加载", {
+        mark(t("图片转入后台加载"), {
           previews: previewItems.length,
         });
 
@@ -1785,7 +1787,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       if (!isManifestExtObject(parsed)) {
         return {
           parsedExt: {},
-          extError: "ext 字段需要合法的 JSON 对象",
+          extError: t("ext 字段需要合法的 JSON 对象"),
         };
       }
       return {
@@ -1793,7 +1795,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         extError: "",
       };
     } catch {
-      return { parsedExt: {}, extError: "ext 字段需要合法的 JSON 对象" };
+      return { parsedExt: {}, extError: t("ext 字段需要合法的 JSON 对象") };
     }
   }, [extRaw]);
   const loadedI18n = useMemo(() => inspectResourceI18n(parsedExt.i18n), [parsedExt]);
@@ -2182,7 +2184,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     versionBackfillRef.current = null;
     let toastId: string | number | undefined;
     const timer = window.setTimeout(() => {
-      toastId = toast.loading("正在从仓库包体读取 versionCode…");
+      toastId = toast.loading(t("正在从仓库包体读取 versionCode…"));
     }, 400);
     try {
       await pending;
@@ -2242,7 +2244,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       return;
     }
     if (target > 1 && (repoStatus !== "success" || !repoInfo?.commitSha)) {
-      toast.error("请先完成资源仓库上传并获取提交哈希。");
+      toast.error(ccT("请先完成资源仓库上传并获取提交哈希。"));
       setActiveStepIndex(1);
       return;
     }
@@ -2299,15 +2301,15 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     );
     if (identityMismatch.length > 0) {
       toast.error(
-        `${resourceType === "canopus" ? "包内模块 ID" : "包体包名"}与资源 ID 不一致（${identityMismatch
+        `${resourceType === "canopus" ? ccT("包内模块 ID") : ccT("包体包名")}与资源 ID 不一致（${identityMismatch
           .map(
             (d) =>
               `${sortedDeviceOptions.find((opt) => opt.id === d.platformId)?.name || d.platformId || "未选设备"}: ${d.packageIdentity}`,
           )
           .join("、")}）` +
           (resourceType === "canopus"
-            ? "。请把资源 ID 改成包内模块 ID，或用该资源 ID 重新构建 canopus 模块后导入。"
-            : "，将无法自动检查更新，请先统一 ID。"),
+            ? ccT("。请把资源 ID 改成包内模块 ID，或用该资源 ID 重新构建 canopus 模块后导入。")
+            : ccT("，将无法自动检查更新，请先统一 ID。")),
       );
       return;
     }
@@ -2346,7 +2348,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       let ids = existingCatalogIds;
       if (!ids || ids.size === 0) {
         const token = loadAccountState().github?.token;
-        if (!token) throw new Error("GitHub 未登录，无法检查 ID 是否重复");
+        if (!token) throw new Error(t("GitHub 未登录，无法检查 ID 是否重复"));
         ids = await fetchExistingCatalogIds(token);
         setExistingCatalogIds(ids);
       }
@@ -2507,7 +2509,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
 
     return [
       {
-        label: "填写基础信息",
+        label: t("填写基础信息"),
         status: step1Done
           ? "done"
           : activeStepIndex === 0
@@ -2515,7 +2517,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             : "pending",
       },
       {
-        label: "创建发布仓库",
+        label: t("创建发布仓库"),
         status: step3Done
           ? "done"
           : step2Done
@@ -2525,7 +2527,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               : "pending",
       },
       {
-        label: "提交 Pull Request",
+        label: t("提交 Pull Request"),
         status: step3Done
           ? "done"
           : activeStepIndex === 2
@@ -2578,15 +2580,15 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   ) => {
     if (missingEditContext) {
       setRepoStatus("error");
-      setRepoMessage("缺少编辑上下文，请从资源列表重新进入。");
+      setRepoMessage(t("缺少编辑上下文，请从资源列表重新进入。"));
       setRepoOccupiedResource(null);
-      reportFailure("publish/upload", "缺少编辑上下文，请从资源列表重新进入。");
+      reportFailure("publish/upload", t("缺少编辑上下文，请从资源列表重新进入。"));
       return;
     }
     const mode = editContext?.mode ?? "new";
     setRepoStatus("loading");
     setRepoMessage(
-      mode === "new" ? "正在创建仓库并上传文件..." : "正在更新仓库文件...",
+      mode === "new" ? t("正在创建仓库并上传文件...") : t("正在更新仓库文件..."),
     );
     setRepoOccupiedResource(null);
     setUploadLogs([]);
@@ -2601,17 +2603,17 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
          throw new Error(publishValidation.errors[0]);
        }
        if (!manifestResult.manifestJson) {
-        throw new Error("缺少 manifest 数据，请先填写必要字段。");
+        throw new Error(t("缺少 manifest 数据，请先填写必要字段。"));
       }
 
       const token = loadAccountState().github?.token;
       if (!token) {
-        throw new Error("GitHub 未登录，无法上传文件。");
+        throw new Error(t("GitHub 未登录，无法上传文件。"));
       }
 
       // 加密了却没在同一资源 ID 下配 SKU，服务端会当成免费资源发放密钥，先让创作者确认。
       if (!options.skipUnpaidEncryptionCheck) {
-        setRepoMessage("正在检查加密包体的付费配置...");
+        setRepoMessage(t("正在检查加密包体的付费配置..."));
         const unpaid = await checkUnpaidEncryption(
           itemId,
           encryptedDownloadDevices(downloads),
@@ -2639,7 +2641,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       // SKU 配置要求 CreatorPlus，非会员不可能配置成功；跳过查询，避免接口
       // 返回 403 后触发一次无意义的 token 续期。
       if (!options.skipPaidTypeCheck && isVip) {
-        setRepoMessage("正在检查付费 SKU 与付费类型...");
+        setRepoMessage(t("正在检查付费 SKU 与付费类型..."));
         const paidCheck = await checkPaidTypeConsistency(
           itemId,
           effectivePaidType,
@@ -2687,13 +2689,13 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         const existingName = catalogIds.get(nextId);
         if (existingName && nextId !== editContext?.catalog.entry.id.trim()) {
           throw new Error(
-            `资源 ID "${nextId}" 已被「${existingName}」占用，请更换一个。`,
+            t("资源 ID \"{1}\" 已被「{2}」占用，请更换一个。", [nextId, existingName]),
           );
         }
       }
 
       if (mode === "new") {
-        setRepoMessage("正在检查目标仓库是否已包含资源配置...");
+        setRepoMessage(t("正在检查目标仓库是否已包含资源配置..."));
         const repoName =
           repoNameInput.trim() ||
           buildRepoName(itemId || itemName || "resource");
@@ -2713,7 +2715,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           if (stillIndexed) {
             const label = formatOccupiedResourceLabel(existingManifest);
             throw new RepoOccupiedError(
-              `仓库 ${repoName} 已经在 AstroBox 的软件索引里，被资源「${label}」占用，请更换仓库名。`,
+              t("仓库 {1} 已经在 AstroBox 的软件索引里，被资源「{2}」占用，请更换仓库名。", [repoName, label]),
               { id: existingManifest.id, name: existingManifest.name },
             );
           }
@@ -2723,7 +2725,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             { data: { repoName, occupiedId } },
           );
         }
-        const repo = await flowSpan("upload/repo", "创建仓库并上传 manifest 与资产", () =>
+        const repo = await flowSpan("upload/repo", t("创建仓库并上传 manifest 与资产"), () =>
           uploadManifestAndAssets({
             manifest: manifestResult,
             itemId,
@@ -2739,9 +2741,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         setRepoStatus("success");
         setRepoMessage("");
         setRepoOccupiedResource(null);
-        toast.success("仓库创建成功，文件已上传。");
-        addLog(`仓库：${repo.owner}/${repo.name} @ ${repo.commitSha.slice(0, 7)}`);
-        addLog(`仓库地址：${repo.htmlUrl}`);
+        toast.success(t("仓库创建成功，文件已上传。"));
+        addLog(t("仓库：{1}/{2} @ {3}", [repo.owner, repo.name, repo.commitSha.slice(0, 7)]));
+        addLog(t("仓库地址：{1}", [repo.htmlUrl]));
         log.info("upload/repo", "仓库上传完成", {
           data: { owner: repo.owner, name: repo.name, commitSha: repo.commitSha },
         });
@@ -2758,10 +2760,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             }
           : null);
       if (!targetRepo) {
-        throw new Error("未找到可更新的仓库信息。");
+        throw new Error(t("未找到可更新的仓库信息。"));
       }
 
-      const repo = await flowSpan("upload/repo", "更新仓库 manifest 与资产", () =>
+      const repo = await flowSpan("upload/repo", t("更新仓库 manifest 与资产"), () =>
         upsertManifestAndAssets({
           manifest: manifestResult,
           repo: targetRepo,
@@ -2774,7 +2776,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       setRepoStatus("success");
       setRepoMessage("");
       setRepoOccupiedResource(null);
-      toast.success("仓库文件更新成功。");
+      toast.success(t("仓库文件更新成功。"));
       log.info("upload/repo", "仓库更新完成", {
         data: { owner: repo.owner, name: repo.name, commitSha: repo.commitSha },
       });
@@ -2784,7 +2786,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       setRepoOccupiedResource(
         error instanceof RepoOccupiedError ? error.resource : null,
       );
-      reportFailure("publish/upload", `上传失败：${(error as Error).message}`, error, {
+      reportFailure("publish/upload", t("上传失败：{1}", [(error as Error).message]), error, {
         data: { step: "uploadToRepo", itemId, resourceType },
       });
     }
@@ -2798,7 +2800,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     if (!offerVersionReset) return;
     const selected = hasVersionResetSelection(versionReset);
     try {
-      await flowSpan("pr/version-reset", "登记新版本选项", () =>
+      await flowSpan("pr/version-reset", t("登记新版本选项"), () =>
         registerVersionResetIntent({
           // 换了 ID 时登记在旧 ID 上：新 ID 合入前服务端还认不出作者，
           // 合入后这条登记会随迁移一起搬到新 ID。
@@ -2809,7 +2811,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         }),
       );
       if (selected) {
-        toast.success("已登记新版本选项，审核通过、新版本上线后执行。");
+        toast.success(t("已登记新版本选项，审核通过、新版本上线后执行。"));
       }
     } catch (error) {
       log.warn("pr/version-reset", `登记新版本选项失败：${(error as Error).message}`, {
@@ -2826,8 +2828,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const handleCreatePR = async () => {
     if (missingEditContext) {
       setPrStatus("error");
-      setPrMessage("缺少编辑上下文，请从资源列表重新进入。");
-      reportFailure("publish/pr", "缺少编辑上下文，请从资源列表重新进入。");
+      setPrMessage(t("缺少编辑上下文，请从资源列表重新进入。"));
+      reportFailure("publish/pr", t("缺少编辑上下文，请从资源列表重新进入。"));
       return;
     }
      const mode = editContext?.mode ?? "new";
@@ -2839,14 +2841,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
      }
      if (!repoInfo) {
       setPrStatus("error");
-      setPrMessage("请先完成仓库创建与文件上传。");
-      reportFailure("publish/pr", "请先完成仓库创建与文件上传。");
+      setPrMessage(t("请先完成仓库创建与文件上传。"));
+      reportFailure("publish/pr", t("请先完成仓库创建与文件上传。"));
       return;
     }
     if (!repoInfo.commitSha) {
       setPrStatus("error");
-      setPrMessage("未获取到仓库提交哈希，请重新执行步骤 2。");
-      reportFailure("publish/pr", "未获取到仓库提交哈希，请重新执行步骤 2。");
+      setPrMessage(t("未获取到仓库提交哈希，请重新执行步骤 2。"));
+      reportFailure("publish/pr", t("未获取到仓库提交哈希，请重新执行步骤 2。"));
       return;
     }
     // 已关闭的 PR 只有在全部 NEEDFIX 都勾选为已修复后才允许重新打开并提交。
@@ -2856,7 +2858,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         (item) => Boolean(fixedSelections[item.id]),
       );
       if (!gate.ok) {
-        const message = `重新打开 PR 前需要修复全部 NEEDFIX，还有 ${gate.pendingCount} 项未勾选为已修复。`;
+        const message = t("重新打开 PR 前需要修复全部 NEEDFIX，还有 {1} 项未勾选为已修复。", [gate.pendingCount]);
         setPrStatus("error");
         setPrMessage(message);
         toast.error(message);
@@ -2871,7 +2873,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         fixedSelections,
       );
       if (!submitGate.ok) {
-        const message = `提交前需要如实勾选全部已修复的问题，还有 ${submitGate.pendingCount} 项未勾选。只有全部勾选为已修复，PR 才会进入新一轮审核。`;
+        const message = t("提交前需要如实勾选全部已修复的问题，还有 {1} 项未勾选。只有全部勾选为已修复，PR 才会进入新一轮审核。", [submitGate.pendingCount]);
         setPrStatus("error");
         setPrMessage(message);
         toast.error(message);
@@ -2883,8 +2885,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     setPendingConflictPr(null);
     setPrMessage(
       mode === "in_progress"
-        ? "正在更新已有 PR..."
-        : "正在创建 Pull Request...",
+        ? t("正在更新已有 PR...")
+        : t("正在创建 Pull Request..."),
     );
     log.info("pr/submit", `开始${mode === "in_progress" ? "更新已有 PR" : "创建 Pull Request"}`, {
       data: {
@@ -2897,7 +2899,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     });
     try {
       const token = loadAccountState().github?.token;
-      if (!token) throw new Error("GitHub 未登录，无法提交 PR。");
+      if (!token) throw new Error(t("GitHub 未登录，无法提交 PR。"));
 
       if (resourceType === "watchface") {
         const formatError = validateWatchfaceIdFormat(itemId);
@@ -2916,7 +2918,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         const existingName = ids.get(itemId.trim());
         if (existingName) {
           throw new Error(
-            `资源 ID "${itemId.trim()}" 已被「${existingName}」占用，请更换一个。`,
+            t("资源 ID \"{1}\" 已被「{2}」占用，请更换一个。", [itemId.trim(), existingName]),
           );
         }
       }
@@ -2924,11 +2926,11 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         (lastManifest ?? manifestResult).manifestJson,
       ).item?.id?.trim();
       if (uploadedId !== itemId.trim()) {
-        throw new Error("资源 ID 已变更，请重新上传仓库文件后再提交 PR。");
+        throw new Error(t("资源 ID 已变更，请重新上传仓库文件后再提交 PR。"));
       }
 
       if (JSON.stringify(lastManifest?.resourceI18n) !== JSON.stringify(manifestResult.resourceI18n)) {
-        throw new Error("资源多语言已变更，请重新上传仓库文件后再提交 PR。");
+        throw new Error(t("资源多语言已变更，请重新上传仓库文件后再提交 PR。"));
       }
 
       // 用 parseTagText 而非只按分号切分：与界面上展示的标签保持一致，
@@ -2972,12 +2974,12 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       // 与购买记录才会搬到新 ID。登记不上就不提交，免得合入后这些数据全留在旧 ID 上。
       if (idMigration) {
         try {
-          await flowSpan("pr/id-migration", "登记资源 ID 迁移", () =>
+          await flowSpan("pr/id-migration", t("登记资源 ID 迁移"), () =>
             registerIdMigrationIntent(idMigration),
           );
         } catch (error) {
           throw new Error(
-            `资源 ID 迁移登记失败（${idMigration.fromId} → ${idMigration.toId}）：${describeIdMigrationIntentError((error as Error).message)}`,
+            t("资源 ID 迁移登记失败（{1} → {2}）：{3}", [idMigration.fromId, idMigration.toId, describeIdMigrationIntentError((error as Error).message)]),
           );
         }
         void queryClient.invalidateQueries({ queryKey: ["resource-id-migrations"] });
@@ -2997,7 +2999,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       if (mode === "in_progress") {
         const prHead = editContext?.prHead;
         if (!editContext || !prHead) {
-          throw new Error("缺少 PR 分支信息，无法更新。");
+          throw new Error(t("缺少 PR 分支信息，无法更新。"));
         }
         const submission = editContext.submission;
 
@@ -3017,7 +3019,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           const closedPrNumber = prNumber;
           let reopenedBySelf = false;
           try {
-            await flowSpan("pr/reopen", "重新打开已关闭的 PR", () =>
+            await flowSpan("pr/reopen", t("重新打开已关闭的 PR"), () =>
               reopenPullRequest(closedPrNumber),
             );
             reopenedBySelf = true;
@@ -3030,12 +3032,12 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             });
           }
 
-          await flowSpan("pr/comment", "发送 [ABCC_REOPEN] 评论", () =>
+          await flowSpan("pr/comment", t("发送 [ABCC_REOPEN] 评论"), () =>
             createPullRequestComment(
               closedPrNumber,
               reopenedBySelf
-                ? "[ABCC_REOPEN] 创作者已重新打开此 PR 并提交更新。"
-                : "[ABCC_REOPEN] 创作者请求重新打开此 PR 并提交更新。",
+                ? t("[ABCC_REOPEN] 创作者已重新打开此 PR 并提交更新。")
+                : t("[ABCC_REOPEN] 创作者请求重新打开此 PR 并提交更新。"),
             ),
           );
 
@@ -3045,7 +3047,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           }
         }
 
-        await flowSpan("pr/sync", "同步 PR 分支与上游", () =>
+        await flowSpan("pr/sync", t("同步 PR 分支与上游"), () =>
           syncBranchWithUpstream({
             token,
             forkOwner: prHead.owner,
@@ -3056,9 +3058,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
 
         if (useStaging) {
           if (!submission) {
-            throw new Error("缺少新流程提交信息，无法更新现有 PR。");
+            throw new Error(t("缺少新流程提交信息，无法更新现有 PR。"));
           }
-          await flowSpan("pr/update-entry", "更新分支上的提交明细", () =>
+          await flowSpan("pr/update-entry", t("更新分支上的提交明细"), () =>
             updateSubmissionEntryOnBranch({
               token,
               owner: prHead.owner,
@@ -3070,7 +3072,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             }),
           );
         } else {
-          await flowSpan("pr/update-entry", "更新分支上的目录条目", () =>
+          await flowSpan("pr/update-entry", t("更新分支上的目录条目"), () =>
             updateCatalogEntryOnBranch({
               token,
               owner: prHead.owner,
@@ -3091,7 +3093,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         if (pendingReopenPr) {
           const reopened = await flowSpan(
             "pr/reopen-wait",
-            "确认 PR 已被重新打开",
+            t("确认 PR 已被重新打开"),
             () =>
               waitForPullRequestOpen(pendingReopenPr as number, {
                 timeoutMs: 20_000,
@@ -3112,7 +3114,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             itemName,
             itemId,
           });
-          const created = await flowSpan("pr/create", "用同一分支新建 PR", () =>
+          const created = await flowSpan("pr/create", t("用同一分支新建 PR"), () =>
             createSubmissionPullRequest({
               forkOwner: prHead.owner,
               forkRepo: prHead.repo,
@@ -3124,7 +3126,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           );
           prNumber = created?.number;
           if (!prNumber) {
-            throw new Error("原 PR 无法重开，新建 PR 也未返回编号。");
+            throw new Error(t("原 PR 无法重开，新建 PR 也未返回编号。"));
           }
           createdNewPr = true;
           log.info("pr/create", `原 PR 无法重开，已新建 PR #${prNumber}`, {
@@ -3148,7 +3150,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             itemId,
           });
           if (nextPrTitle !== editContext.prTitle?.trim()) {
-            await flowSpan("pr/retitle", "同步 PR 标题为最新资源标题", () =>
+            await flowSpan("pr/retitle", t("同步 PR 标题为最新资源标题"), () =>
               updatePullRequestTitle(prNumber as number, nextPrTitle),
             );
             log.info("pr/retitle", "PR 标题已同步资源名称", {
@@ -3176,11 +3178,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 .split("\n")
                 .map((line) => `> ${line}`)
                 .join("\n");
-              body = `${tag}\n\n> @${item.author?.login || "reviewer"} · 评论 #${
-                item.commentId || "?"
-              }\n${quoted}`;
+              body = t("{1}\n\n> @{2} · 评论 #{3}\n{4}", [tag, item.author?.login || "reviewer", item.commentId || "?", quoted]);
             }
-            await flowSpan("pr/comment", `发送整改说明评论 [${item.id}]`, () =>
+            await flowSpan("pr/comment", t("发送整改说明评论 [{1}]", [item.id]), () =>
               createPullRequestComment(prNumber as number, body),
             );
           }
@@ -3189,19 +3189,19 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         await registerVersionResetForPush(repoInfo.commitSha);
         setPrStatus("success");
         if (createdNewPr) {
-          setPrMessage("原 PR 暂时无法重开，已改用新 PR 提交更新。");
-          toast.success("更新完成，已提交到新的 PR，记得查看AstroBox信箱和待审核列表。");
+          setPrMessage(t("原 PR 暂时无法重开，已改用新 PR 提交更新。"));
+          toast.success(t("更新完成，已提交到新的 PR，记得查看AstroBox信箱和待审核列表。"));
           log.info("pr/submit", "已新建 PR 提交更新", { data: { prNumber } });
-          reportSuccess("publish/pr", "已新建 PR 提交更新。");
+          reportSuccess("publish/pr", t("已新建 PR 提交更新。"));
         } else {
-          setPrMessage("已更新现有 PR。");
-          toast.success("更新完成，记得查看AstroBox信箱和待审核列表查看待审状态。");
+          setPrMessage(t("已更新现有 PR。"));
+          toast.success(t("更新完成，记得查看AstroBox信箱和待审核列表查看待审状态。"));
           log.info("pr/submit", "已更新现有 PR", { data: { prNumber } });
-          reportSuccess("publish/pr", "已更新现有 PR。");
+          reportSuccess("publish/pr", t("已更新现有 PR。"));
         }
         await endResourceSession(
           "completed",
-          `${createdNewPr ? "已新建 PR" : "已更新现有 PR"} #${prNumber ?? "?"}`,
+          `${createdNewPr ? t("已新建 PR") : t("已更新现有 PR")} #${prNumber ?? "?"}`,
         );
         navigate("/publish", { replace: true });
         return;
@@ -3210,7 +3210,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       const repoSnapshot = { ...repoInfo, commitSha: repoInfo.commitSha };
       let createdPr: { number?: number; html_url?: string } | undefined;
       if (useStaging) {
-        const branchInfo = await flowSpan("pr/branch", "创建提交分支（fork + 同步 + 建分支）", () =>
+        const branchInfo = await flowSpan("pr/branch", t("创建提交分支（fork + 同步 + 建分支）"), () =>
           createSubmissionBranch({
             repoInfo: repoSnapshot,
             iconPath: manifestForCatalog.iconPath,
@@ -3233,14 +3233,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             branch: branchInfo.branch,
           },
         });
-        const pr = await flowSpan("pr/create", "创建 Pull Request", () =>
+        const pr = await flowSpan("pr/create", t("创建 Pull Request"), () =>
           createSubmissionPullRequest({
             forkOwner: branchInfo.forkOwner,
             forkRepo: branchInfo.forkRepo,
             branch: branchInfo.branch,
             token,
             title: `${editContext ? "[ABCC] Update resource" : "[ABCC] Add new resource"}: ${
-              itemName || itemId || "资源"
+              itemName || itemId || t("资源")
             }`,
             body: prBodyContent || undefined,
           }),
@@ -3250,7 +3250,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           data: { prNumber: pr?.number, prUrl: pr?.html_url, branch: branchInfo.branch },
         });
       } else {
-        const branchInfo = await flowSpan("pr/branch", "创建提交分支（legacy 目录）", () =>
+        const branchInfo = await flowSpan("pr/branch", t("创建提交分支（legacy 目录）"), () =>
           updateCatalogCsv({
             repoInfo: repoSnapshot,
             iconPath: manifestForCatalog.iconPath,
@@ -3267,14 +3267,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           }),
         );
 
-        const pr = await flowSpan("pr/create", "创建目录 PR（legacy）", () =>
+        const pr = await flowSpan("pr/create", t("创建目录 PR（legacy）"), () =>
           createCatalogPullRequest({
             forkOwner: branchInfo.forkOwner,
             forkRepo: branchInfo.forkRepo,
             branch: branchInfo.branch,
             token,
             title: `${editContext ? "[ABCC] Update resource" : "[ABCC] Add new resource"}: ${
-              itemName || itemId || "资源"
+              itemName || itemId || t("资源")
             }`,
             body: prBodyContent || undefined,
           }),
@@ -3287,9 +3287,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
 
       await registerVersionResetForPush(repoInfo.commitSha);
       setPrStatus("success");
-      setPrMessage("PR 已创建，请在 GitHub 查看。");
-      toast.success("更新完成，记得查看AstroBox信箱和待审核列表查看待审状态。");
-      reportSuccess("publish/pr", "PR 已创建，可在审核列表中跟踪进度。");
+      setPrMessage(t("PR 已创建，请在 GitHub 查看。"));
+      toast.success(t("更新完成，记得查看AstroBox信箱和待审核列表查看待审状态。"));
+      reportSuccess("publish/pr", t("PR 已创建，可在审核列表中跟踪进度。"));
       await endResourceSession(
         "pr_created",
         `PR #${createdPr?.number ?? "?"}${createdPr?.html_url ? ` ${createdPr.html_url}` : ""}`,
@@ -3307,7 +3307,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             }
           : null,
       );
-      reportFailure("publish/pr", `提交失败：${(error as Error).message}`, error, {
+      reportFailure("publish/pr", t("提交失败：{1}", [(error as Error).message]), error, {
         data: { step: "createPR", itemId, resourceType, mode },
       });
     }
@@ -3319,7 +3319,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     if (!target) return;
     const token = loadAccountState().github?.token;
     if (!token) {
-      toast.error("GitHub 未登录，无法打开该 PR。");
+      toast.error(ccT("GitHub 未登录，无法打开该 PR。"));
       return;
     }
     try {
@@ -3331,14 +3331,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       const author = opened.authorLogin?.trim().toLowerCase();
       if (username && author && author !== username) {
         toast.warning(
-          `PR #${target.number} 由 ${opened.authorLogin} 提交，请等待其处理完成后再编辑。`,
+          t("PR #{1} 由 {2} 提交，请等待其处理完成后再编辑。", [target.number, opened.authorLogin]),
         );
         return;
       }
-      toast.info("你正在编辑一个处于审核队列中的资源，提交后会更新原 PR。");
+      toast.info(ccT("你正在编辑一个处于审核队列中的资源，提交后会更新原 PR。"));
       navigate("/publish/edit", { state: { editContext: opened } });
     } catch (error) {
-      toast.error((error as Error).message || "打开 PR 失败");
+      toast.error((error as Error).message || ccT("打开 PR 失败"));
     }
   };
 
@@ -3478,9 +3478,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         if (errors.length > 0) {
           // toast 不保留换行，且畸形包可能有几十条错误，这里只列前几条。
           const shown = errors.slice(0, 3).join("；");
-          const rest = errors.length > 3 ? `；另有 ${errors.length - 3} 项` : "";
-          const scope = expect && current !== expect ? `按资源 ID「${expect}」复算后` : "";
-          throw new Error(`资源包 ${file.name} ${scope}校验不通过：${shown}${rest}`);
+          const rest = errors.length > 3 ? t("；另有 {1} 项", [errors.length - 3]) : "";
+          const scope = expect && current !== expect ? t("按资源 ID「{1}」复算后", [expect]) : "";
+          throw new Error(t("资源包 {1} {2}校验不通过：{3}{4}", [file.name, scope, shown, rest]));
         }
         // 目标 ID 为空（创作者还没填资源 ID）时不改写，留给发布时兜底。
         if (current && target && current !== target) {
@@ -3490,7 +3490,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             lastModified: file.lastModified,
           });
           toast.warning(
-            `包体 ${file.name} 内资源包 ID 已从「${current}」改为「${target}」，请确认上传的是本资源对应的包体。`,
+            t("包体 {1} 内资源包 ID 已从「{2}」改为「{3}」，请确认上传的是本资源对应的包体。", [file.name, current, target]),
             { duration: 8000 },
           );
           return { info: await readPackageVersion(rewrittenFile), file: rewrittenFile };
@@ -3504,7 +3504,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           const rewritten = await replaceWatchfaceIdInPackage(file, target);
           const after = await readPackageVersion(rewritten);
           toast.warning(
-            `包体 ${file.name} 内表盘 ID 已从「${inPackId}」改为「${target}」，请确认上传的是本资源对应的包体。`,
+            t("包体 {1} 内表盘 ID 已从「{2}」改为「{3}」，请确认上传的是本资源对应的包体。", [file.name, inPackId, target]),
             { duration: 8000 },
           );
           return { info: after, file: rewritten };
@@ -3553,10 +3553,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const loadExistingPackage = useCallback(
     async (item: DownloadInput): Promise<File> => {
       const path = item.file?.pathOverride || item.existingFileName;
-      if (!path) throw new Error("缺少包体路径");
-      if (!editContext) throw new Error("当前不是编辑模式，无法读取仓库包体");
+      if (!path) throw new Error(t("缺少包体路径"));
+      if (!editContext) throw new Error(t("当前不是编辑模式，无法读取仓库包体"));
       const token = loadAccountState().github?.token;
-      if (!token) throw new Error("GitHub 未登录，无法读取仓库包体");
+      if (!token) throw new Error(t("GitHub 未登录，无法读取仓库包体"));
 
       const entry = editContext.catalog.entry;
       const entryRef = entry.repo_commit_hash || MAIN_RESOURCE_BRANCH;
@@ -3585,7 +3585,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       }
       throw lastError instanceof Error
         ? lastError
-        : new Error(String(lastError ?? "无法读取仓库包体"));
+        : new Error(String(lastError ?? t("无法读取仓库包体")));
     },
     [editContext],
   );
@@ -3671,7 +3671,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   }, [isEditMode]);
 
   const handleSaveDraft = async () => {
-    const name = draftName.trim() || itemName || "未命名草稿";
+    const name = draftName.trim() || itemName || t("未命名草稿");
     try {
       const data = await buildFormData();
       await saveDraft(name, data);
@@ -3724,10 +3724,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     const now = new Date();
     const diffMs = now.getTime() - d.getTime();
     const diffMin = Math.floor(diffMs / 60000);
-    if (diffMin < 1) return "刚刚";
-    if (diffMin < 60) return `${diffMin} 分钟前`;
+    if (diffMin < 1) return t("刚刚");
+    if (diffMin < 60) return t("{1} 分钟前", [diffMin]);
     const diffHour = Math.floor(diffMin / 60);
-    if (diffHour < 24) return `${diffHour} 小时前`;
+    if (diffHour < 24) return t("{1} 小时前", [diffHour]);
     return d.toLocaleDateString("zh-CN");
   };
 
@@ -3770,7 +3770,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       {repoStatus === "success" && repoInfo?.htmlUrl && (
         <div className="flex text-sm gap-1 items-center px-3 font-medium">
           <GitBranchIcon size={16} weight="bold" />
-          当前仓库: {repoInfo.name}
+          {t("当前仓库:")} {repoInfo.name}
         </div>
       )}
       <StepList
@@ -3878,7 +3878,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const draftActions = !isEditing ? (
     <DraftActions
       draftName={draftName}
-      draftNamePlaceholder={itemName || "输入草稿名称"}
+      draftNamePlaceholder={itemName || t("输入草稿名称")}
       onDraftNameChange={setDraftName}
       saveDraftOpen={saveDraftOpen}
       onSaveDraftOpenChange={setSaveDraftOpen}
@@ -3908,8 +3908,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               <WarningOctagonIcon size={18} weight="fill" />
             </Callout.Icon>
             <Callout.Text>
-              发布新资源前需要先登录 AstroBox 账号，以便自动读取作者用户名。
-            </Callout.Text>
+              {t("发布新资源前需要先登录 AstroBox 账号，以便自动读取作者用户名。")}</Callout.Text>
           </Callout.Root>
         </div>
       </Page>
@@ -3935,34 +3934,31 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               <PencilSimpleLineIcon size={24} className="mb-2 text-blue-500" />
             )}
             <p className="text-lg font-semibold">
-              {isEditing ? "编辑资源" : "发布新资源"}
+              {isEditing ? t("编辑资源") : t("发布新资源")}
             </p>
             <p className="text-sm text-white/70">
               {isEditing
-                ? "更新已提交的资源内容"
-                : "向AstroBox资源社区提交新资源"}
+                ? t("更新已提交的资源内容")
+                : t("向AstroBox资源社区提交新资源")}
             </p>
           </div>
           {stepsCard}
           {draftActions}
           {!isEditing && (
             <div className="mx-3 rounded-lg border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-xs leading-5 text-sky-100">
-              如需修改正在审核中的资源，请前往{" "}
+              {t("如需修改正在审核中的资源，请前往")}{" "}
               <Link
                 to="/publish"
                 className="font-medium underline underline-offset-2 transition hover:text-white"
               >
-                审核列表
-              </Link>
-              ，避免重复提交新的发布申请。
-            </div>
+                {t("审核列表")}</Link>
+              {t("，避免重复提交新的发布申请。")}</div>
           )}
         </div>
         <div className="flex flex-col gap-3.5 w-full lg:grow lg:min-w-0 lg:px-3.5 pt-1.5 pb-6">
           {missingEditContext && (
             <div className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
-              缺少编辑上下文，请从资源列表或发布申请列表重新进入。
-            </div>
+              {t("缺少编辑上下文，请从资源列表或发布申请列表重新进入。")}</div>
           )}
           {editContext && (
             <Callout.Root
@@ -3976,8 +3972,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                   <PencilSimpleLineIcon size={16} />
                 </Callout.Icon>
                 <Callout.Text>
-                  正在编辑：
-                  {editContext.catalog.entry.name ||
+                  {t("正在编辑：")}{editContext.catalog.entry.name ||
                     editContext.catalog.entry.id}
                   {editContext.mode === "in_progress" && editContext.prNumber
                     ? `（PR #${editContext.prNumber}）`
@@ -3991,7 +3986,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                     <Spinner size="2" />
                   </Callout.Icon>
                   <Callout.Text className="font-semibold text-white/45">
-                    <p>正在载入远端数据</p>
+                    <p>{t("正在载入远端数据")}</p>
                   </Callout.Text>
                 </div>
               )}
@@ -4007,8 +4002,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                         className="text-amber-300"
                       />
                       <p className="text-sm font-semibold text-amber-200">
-                        需要修改下面{needFixItems.length}项
-                      </p>
+                        {t("需要修改下面")}{needFixItems.length}{t("项")}</p>
                     </div>
                     <div className="flex flex-col divide-y divide-white/10">
                       {needFixItems.map((item) => (
@@ -4020,7 +4014,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                             className="min-w-0 break-words [&_code]:font-mono [&_code]:text-xs [&_code]:text-amber-300"
                             dangerouslySetInnerHTML={{
                               __html: renderCommentMarkdownInlineHtml(
-                                `\`${item.id}\`　${item.message || "（无附加说明）"}`,
+                                `\`${item.id}\`　${item.message || t("（无附加说明）")}`,
                               ),
                             }}
                           />
@@ -4038,8 +4032,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                           rel="noopener noreferrer"
                           className="text-xs text-blue-400 transition hover:text-blue-300"
                         >
-                          到 GitHub 查看审核和评论
-                        </a>
+                          {t("到 GitHub 查看审核和评论")}</a>
                       </div>
                     )}
                   </div>
@@ -4051,7 +4044,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               <Callout.Icon>
                 <FileXIcon size={18} weight="fill" />
               </Callout.Icon>
-              <Callout.Text>加载失败：{editError}</Callout.Text>
+              <Callout.Text>{t("加载失败：")}{editError}</Callout.Text>
             </Callout.Root>
           )}
 
@@ -4089,13 +4082,13 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                   setIdChangeRequested(false);
                   if (listedResourceId && itemId.trim() !== listedResourceId) {
                     setItemId(listedResourceId);
-                    invalidateUploadedAssets("资源 ID 已恢复");
+                    invalidateUploadedAssets(t("资源 ID 已恢复"));
                   }
                   log.info("form/itemId", "放弃修改已上架资源的 ID");
                 }}
                 onItemIdChange={(value) => {
                   handleItemIdChange(value);
-                  logFieldChange("itemId", "资源 ID", value);
+                  logFieldChange("itemId", t("资源 ID"), value);
                 }}
                 onItemIdBlur={() => {
                   const token = loadAccountState().github?.token;
@@ -4108,17 +4101,17 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 }}
                 onItemNameChange={(value) => {
                   setItemName(value);
-                  logFieldChange("itemName", "资源名称", value);
+                  logFieldChange("itemName", t("资源名称"), value);
                 }}
                 onDescriptionChange={(value) => {
                   setDescription(value);
-                  logFieldChange("description", "资源描述", value);
+                  logFieldChange("description", t("资源描述"), value);
                 }}
                 onAddTag={addTag}
                 onRemoveTag={removeTag}
                 onTagInputChange={(value) => {
                   setTagInput(value);
-                  logFieldChange("tagInput", "标签输入", value);
+                  logFieldChange("tagInput", t("标签输入"), value);
                 }}
                 onPaidTypeChange={(value) => {
                   setPaidType(value);
@@ -4135,7 +4128,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 issues={resourceI18n === undefined ? loadedI18n.issues : undefined}
                 onChange={(next) => {
                   setResourceI18n(next);
-                  invalidateUploadedAssets("资源多语言已变更");
+                  invalidateUploadedAssets(t("资源多语言已变更"));
                 }}
               />
 
@@ -4170,7 +4163,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 extRaw={extRaw}
                 onChange={(value) => {
                   setExtRaw(value);
-                  logFieldChange("extRaw", "插件接管安装", value, 1000);
+                  logFieldChange("extRaw", t("插件接管安装"), value, 1000);
                 }}
               />
               <DownloadsSection
@@ -4214,10 +4207,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 onPaidMappingStateChange={handlePaidMappingStateChange}
               />
               <DownloadsSection
-                title="试用版下载配置"
+                title={t("试用版下载配置")}
                 fieldKey="trialDownloads"
-                description="可选。结构与下载配置一致，但不允许加密上传。如不提供试用包，可保持为空。"
-                emptyMessage="还未添加任何试用下载设备"
+                description={t("可选。结构与下载配置一致，但不允许加密上传。如不提供试用包，可保持为空。")}
+                emptyMessage={t("还未添加任何试用下载设备")}
                 downloads={trialDownloads}
                 sortedDeviceOptions={sortedDeviceOptions}
                 isDeviceLoading={isDeviceLoading}
@@ -4251,7 +4244,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 onToggleBundledResourceMode={handleToggleBundledResourceMode}
                 onChange={(value) => {
                   setExtRaw(value);
-                  logFieldChange("extRaw", "扩展配置", value, 1000);
+                  logFieldChange("extRaw", t("扩展配置"), value, 1000);
                 }}
                 onToggleCreatorFeatures={(value) => {
                   setEnableAstroBoxCreatorFeatures(value);
@@ -4263,7 +4256,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                   extRaw={extRaw}
                   onChange={(value) => {
                     setExtRaw(value);
-                    logFieldChange("extRaw", "Canopus 管理器要求", value, 1000);
+                    logFieldChange("extRaw", t("Canopus 管理器要求"), value, 1000);
                   }}
                 />
               )}
@@ -4272,21 +4265,21 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 downloads={downloads}
                 onChange={(value) => {
                   setExtRaw(value);
-                  logFieldChange("extRaw", "强制更新", value, 1000);
+                  logFieldChange("extRaw", t("强制更新"), value, 1000);
                 }}
               />
               {resourceType === "watchface" && (
                 <SectionCard
-                  title="壁纸编辑器"
-                  description="为表盘配置可编辑壁纸（可选），配置会随资源一起发布。"
+                  title={t("壁纸编辑器")}
+                  description={t("为表盘配置可编辑壁纸（可选），配置会随资源一起发布。")}
                 >
                   <div className="flex items-center justify-between gap-3 px-2 pt-1">
                     <div className="flex flex-col gap-0.5">
-                      <p className="text-sm font-medium text-white">表盘壁纸配置</p>
+                      <p className="text-sm font-medium text-white">{t("表盘壁纸配置")}</p>
                       <p className="text-xs text-white/50">
                         {wallpaperTemplateCount > 0
-                          ? `已配置 ${wallpaperTemplateCount} 个设备模板`
-                          : "尚未配置，点击右侧按钮进入编辑器"}
+                          ? t("已配置 {1} 个设备模板", [wallpaperTemplateCount])
+                          : t("尚未配置，点击右侧按钮进入编辑器")}
                       </p>
                     </div>
                     <Button
@@ -4296,7 +4289,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                       onClick={() => void handleOpenWallpaperEditor()}
                     >
                       <PencilSimpleLineIcon size={16} weight="fill" />
-                      {wallpaperTemplateCount > 0 ? "编辑壁纸" : "配置壁纸"}
+                      {wallpaperTemplateCount > 0 ? t("编辑壁纸") : t("配置壁纸")}
                     </Button>
                   </div>
                 </SectionCard>
@@ -4309,8 +4302,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                   variant="soft"
                   onClick={handleNextFromDownloadConfig}
                 >
-                  下一步
-                </Button>
+                  {t("下一步")}</Button>
               </div>
             </div>
           )}
@@ -4342,14 +4334,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               <Callout.Text>
                 <div className="flex flex-col gap-2">
                   <Text size="2">
-                    该资源已有未处理的提交 PR #{pendingConflictPr.number}
+                    {t("该资源已有未处理的提交 PR #")}{pendingConflictPr.number}
                     {pendingConflictPr.title
                       ? `《${pendingConflictPr.title}》`
                       : ""}
                     。
                     {pendingConflictPr.samePath
-                      ? "你可以继续编辑该 PR，提交后会把最新修改更新到原 PR。"
-                      : "该 PR 可能由其他创作者提交，请等待审核处理完成后再编辑。"}
+                      ? t("你可以继续编辑该 PR，提交后会把最新修改更新到原 PR。")
+                      : t("该 PR 可能由其他创作者提交，请等待审核处理完成后再编辑。")}
                   </Text>
                   {pendingConflictPr.samePath && (
                     <div>
@@ -4358,7 +4350,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                         variant="soft"
                         onClick={() => void handleOpenPendingConflictPr()}
                       >
-                        继续编辑 PR #{pendingConflictPr.number}
+                        {t("继续编辑 PR #")}{pendingConflictPr.number}
                       </Button>
                     </div>
                   )}

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -46,12 +47,13 @@ function ReviewerRow({
   profile?: GithubUserProfile | null;
   statLabel: string;
 }) {
+  const { t } = useCcI18n();
   const displayName = profile?.name?.trim() || reviewer.login;
   return (
     <button
       type="button"
       onClick={() => openGithubProfile(reviewer.login)}
-      title={`打开 ${reviewer.login} 的 GitHub 主页`}
+      title={t("打开 {1} 的 GitHub 主页", [reviewer.login])}
       className="flex w-full items-center gap-3 rounded-[14px] border border-white/10 bg-white/[0.03] p-3 text-left transition-colors hover:border-white/20 hover:bg-white/[0.06]"
     >
       {reviewer.avatar_url ? (
@@ -77,7 +79,7 @@ function ReviewerRow({
           {reviewer.percent}%
         </div>
         <div className="text-[11px] text-white/45">
-          {reviewer.count} 条 {statLabel}
+          {reviewer.count} {t("条")} {statLabel}
         </div>
       </div>
       <ArrowSquareOut size={16} className="shrink-0 text-white/35" />
@@ -97,6 +99,7 @@ export default function ReviewersDrawer({
   reviewers: reviewersOverride,
   statLabel = "needfix",
 }: ReviewersDrawerProps) {
+  const { t } = useCcI18n();
   const reviewers = useMemo(
     () => reviewersOverride ?? (pull ? deriveNeedFixAuthors(comments) : []),
     [pull, comments, reviewersOverride],
@@ -138,16 +141,15 @@ export default function ReviewersDrawer({
     <FloatingDrawer
       open={open}
       onClose={onClose}
-      title="负责审核者"
-      description="查看该 PR 的负责审核者及 NEEDFIX 占比"
-      handleLabel="收起审核者"
+      title={t("负责审核者")}
+      description={t("查看该 PR 的负责审核者及 NEEDFIX 占比")}
+      handleLabel={t("收起审核者")}
       maxWidth={600}
     >
       <header className="flex items-center justify-between gap-3 px-5.5 pt-1.5">
         <div className="min-w-0 flex-1">
           <h1 className="text-[17px] font-[700] leading-none text-[color:var(--text-color)]">
-            负责审核者
-          </h1>
+            {t("负责审核者")}</h1>
           {pull ? (
             <p className="mt-1 truncate text-[12px] text-white/50">
               #{pull.number} {pull.title}
@@ -156,7 +158,7 @@ export default function ReviewersDrawer({
         </div>
         <button
           type="button"
-          aria-label="关闭审核者"
+          aria-label={t("关闭审核者")}
           onClick={onClose}
           className="flex size-8 shrink-0 items-center justify-center rounded-full text-[color:var(--text-color)] opacity-60 transition hover:bg-[var(--nav-btn-bg)] hover:opacity-100"
         >
@@ -170,13 +172,11 @@ export default function ReviewersDrawer({
       >
         {reviewers.length === 0 ? (
           <div className="py-16 text-center text-sm text-white/45">
-            暂无负责审核者
-          </div>
+            {t("暂无负责审核者")}</div>
         ) : (
           <>
             <p className="mb-2 px-1 text-xs text-white/45">
-              共 {totalNeedFix} 条 {statLabel}，由 {reviewers.length} 位审核者发送
-            </p>
+              {t("共")} {totalNeedFix} {t("条")} {statLabel}{t("，由")} {reviewers.length} {t("位审核者发送")}</p>
             <div className="flex flex-col gap-2">
               {reviewers.map((reviewer) => (
                 <ReviewerRow

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useMemo } from "react";
 import { TextField } from "~/components/ScaleAwareThemes";
 import {
@@ -19,6 +20,7 @@ interface CanopusManagerSectionProps {
  * 设备上的管理器低于它时，客户端会要求先更新管理器再安装模块；留空表示不限制。
  */
 export function CanopusManagerSection({ extRaw, onChange }: CanopusManagerSectionProps) {
+  const { t } = useCcI18n();
   const value = useMemo(() => readCanopusManagerMinVersion(extRaw), [extRaw]);
   const problems = useMemo(() => {
     let ext: unknown = null;
@@ -32,16 +34,16 @@ export function CanopusManagerSection({ extRaw, onChange }: CanopusManagerSectio
 
   return (
     <SectionCard
-      title="Canopus 管理器要求"
-      description="模块依赖 Canopus 管理器。填写后，设备上的管理器低于该版本时会先要求更新管理器；留空表示不限制。"
+      title={t("Canopus 管理器要求")}
+      description={t("模块依赖 Canopus 管理器。填写后，设备上的管理器低于该版本时会先要求更新管理器；留空表示不限制。")}
     >
       <div data-publish-field="canopusManager" className="flex flex-col gap-2">
         <div className="rounded-lg border border-white/10 bg-black/20 px-3 py-3">
-          <p className="pb-1.5 text-sm font-medium text-white">最低管理器版本</p>
+          <p className="pb-1.5 text-sm font-medium text-white">{t("最低管理器版本")}</p>
           <TextField.Root
             value={value}
             radius="large"
-            placeholder="例如 2.0.3（不限制则留空）"
+            placeholder={t("例如 2.0.3（不限制则留空）")}
             inputMode="decimal"
             spellCheck={false}
             autoComplete="off"

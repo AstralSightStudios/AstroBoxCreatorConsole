@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { isTauri } from "@tauri-apps/api/core";
 import {
     cursorPosition,
@@ -179,6 +180,7 @@ export function ScrubbableNumberField({
     showStepper = true,
     onScrubStateChange,
 }: ScrubbableNumberFieldProps) {
+  const { t } = useCcI18n();
     const normalizedStep = normalizeNumericStep(step);
     const normalizedValue = clampNumericValue(value, min, max);
     const rootRef = useRef<HTMLDivElement | null>(null);
@@ -728,7 +730,7 @@ export function ScrubbableNumberField({
                     <div className="scrubbable-number-stepper">
                         <button
                             type="button"
-                            aria-label="增加数值"
+                            aria-label={t("增加数值")}
                             data-enabled={canIncrease}
                             onPointerDown={(event) => beginScrub(event, 1)}
                             onLostPointerCapture={() => finishScrub(true)}
@@ -738,7 +740,7 @@ export function ScrubbableNumberField({
                         </button>
                         <button
                             type="button"
-                            aria-label="减少数值"
+                            aria-label={t("减少数值")}
                             data-enabled={canDecrease}
                             onPointerDown={(event) => beginScrub(event, -1)}
                             onLostPointerCapture={() => finishScrub(true)}

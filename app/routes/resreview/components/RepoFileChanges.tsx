@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useCallback, useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { GithubPullFile } from "~/api/github/pr-review";
@@ -39,6 +40,7 @@ export function RepoFileChanges({
   defaultExpanded = true,
   onFileComment,
 }: RepoFileChangesProps) {
+  const { t } = useCcI18n();
   const [diffFiles, setDiffFiles] = useState<GithubPullFile[] | null>(null);
   const [fileItems, setFileItems] = useState<RepoFileItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -101,15 +103,15 @@ export function RepoFileChanges({
   }, []);
 
   if (loading) {
-    return <LoadingIndicator text="加载仓库文件列表" className="py-4" />;
+    return <LoadingIndicator text={t("加载仓库文件列表")} className="py-4" />;
   }
 
   if (error) {
-    return <div className="py-4 text-sm text-red-400">加载失败: {error}</div>;
+    return <div className="py-4 text-sm text-red-400">{t("加载失败:")} {error}</div>;
   }
 
   if (fileItems.length === 0) {
-    return <p className="text-sm text-white/45">无文件变更</p>;
+    return <p className="text-sm text-white/45">{t("无文件变更")}</p>;
   }
 
   return (
@@ -156,6 +158,7 @@ function RepoFileRow({
   onToggle: (path: string) => void;
   onFileComment?: (path: string) => void;
 }) {
+  const { t } = useCcI18n();
   const [fileContent, setFileContent] = useState<string | null>(null);
   const [contentLoading, setContentLoading] = useState(false);
   const [contentError, setContentError] = useState("");
@@ -214,8 +217,7 @@ function RepoFileRow({
         </span>
         {showUnreferenced && !item.referenced && (
           <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-200/70">
-            未引用
-          </span>
+            {t("未引用")}</span>
         )}
         <div className="ml-auto flex items-center">
           <button
@@ -256,12 +258,12 @@ function RepoFileRow({
             ) : isText ? (
               <DiffBlock patch={fileContent || ""} />
             ) : (
-              <div className="p-3 text-xs text-white/45">不支持显示非文本及图片内容</div>
+              <div className="p-3 text-xs text-white/45">{t("不支持显示非文本及图片内容")}</div>
             )
           ) : diffFile ? (
             <FileEntry file={diffFile} />
           ) : (
-            <div className="p-3 text-xs text-white/45">文件未变更</div>
+            <div className="p-3 text-xs text-white/45">{t("文件未变更")}</div>
           )}
         </div>
       )}

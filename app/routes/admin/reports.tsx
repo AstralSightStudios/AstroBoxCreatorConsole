@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { Button, Dialog, IconButton, Spinner, Tooltip } from "~/components/ScaleAwareThemes";
 import { ScrollArea } from "~/components/scroll-area";
 import { CopyIcon } from "@phosphor-icons/react";
@@ -47,19 +48,20 @@ const STATUS_TONES: Record<ReportStatus, string> = {
 async function copyToClipboard(text: string) {
   try {
     await navigator.clipboard.writeText(text);
-    toast.success("已复制");
+    toast.success(ccT("已复制"));
   } catch (err) {
-    toast.error("复制失败：" + getErrorMessage(err));
+    toast.error(ccT("复制失败：") + getErrorMessage(err));
   }
 }
 
 function CopyButton({
   value,
-  label = "复制",
+  label = ccT("复制"),
 }: {
   value: string;
   label?: string;
 }) {
+  const { t } = useCcI18n();
   return (
     <Tooltip content={label}>
       <IconButton
@@ -86,16 +88,18 @@ function CopyableId({
   label?: string;
   mono?: boolean;
 }) {
+  const { t } = useCcI18n();
   if (!value) return <span className="text-white/40">--</span>;
   return (
     <span className="inline-flex max-w-full items-center gap-1">
       <span className={`min-w-0 truncate ${mono ? "font-mono-sarasa" : ""}`}>{value}</span>
-      <CopyButton value={value} label={label ? `复制 ${label}` : "复制"} />
+      <CopyButton value={value} label={label ? t("复制 {1}", [label]) : t("复制")} />
     </span>
   );
 }
 
 export default function AdminReportsPage() {
+  const { t } = useCcI18n();
   const accountState = useAccountState();
   const [status, setStatus] = useState<ReportStatus | "">("pending");
   const [reportType, setReportType] = useState<ReportType | "">("");
@@ -158,20 +162,20 @@ export default function AdminReportsPage() {
 
   return (
     <AdminPage
-      title="举报管理"
-      description="查看用户举报、记录处理结论，并可联动封禁。点击卡片在弹窗中查看上下文。"
+      title={t("举报管理")}
+      description={t("查看用户举报、记录处理结论，并可联动封禁。点击卡片在弹窗中查看上下文。")}
       loading={loading && reports.length === 0}
       error={error}
       onRetry={loadReports}
     >
-      <Panel title={`举报列表 (${reports.length})`}>
+      <Panel title={t("举报列表 ({1})", [reports.length])}>
         <div className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
           <select
             className={inputClass}
             value={status}
             onChange={(event) => setStatus(event.target.value as ReportStatus | "")}
           >
-            <option value="">全部状态</option>
+            <option value="">{t("全部状态")}</option>
             <option value="pending">pending</option>
             <option value="resolved">resolved</option>
             <option value="dismissed">dismissed</option>
@@ -181,20 +185,20 @@ export default function AdminReportsPage() {
             value={reportType}
             onChange={(event) => setReportType(event.target.value as ReportType | "")}
           >
-            <option value="">全部类型</option>
+            <option value="">{t("全部类型")}</option>
             <option value="comment">comment</option>
             <option value="resource">resource</option>
           </select>
           <input
             className={inputClass}
-            placeholder="举报人 userId"
+            placeholder={t("举报人 userId")}
             value={senderId}
             onChange={(event) => setSenderId(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") void loadReports();
             }}
           />
-          <Button onClick={loadReports}>查询</Button>
+          <Button onClick={loadReports}>{t("查询")}</Button>
         </div>
 
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -207,7 +211,7 @@ export default function AdminReportsPage() {
             >
               <div className="flex items-center gap-2">
                 <span className={`rounded-full px-2 py-0.5 text-xs ${STATUS_TONES[report.status]}`}>
-                  {STATUS_LABELS[report.status]}
+                  {t(STATUS_LABELS[report.status])}
                 </span>
                 <span className="rounded-full bg-blue-500/15 px-2 py-0.5 text-xs text-blue-100">
                   {report.reportType}
@@ -222,8 +226,7 @@ export default function AdminReportsPage() {
           ))}
           {reports.length === 0 && (
             <div className="col-span-full px-4 py-10 text-center text-sm text-white/50">
-              没有匹配举报
-            </div>
+              {t("没有匹配举报")}</div>
           )}
         </div>
       </Panel>
@@ -246,12 +249,11 @@ export default function AdminReportsPage() {
             />
           ) : (
             <div className="py-12 text-center text-sm text-white/55">
-              举报不存在或已被刷新。
-            </div>
+              {t("举报不存在或已被刷新。")}</div>
           )}
           <div className="mt-4 flex justify-end">
             <Dialog.Close>
-              <Button variant="soft">关闭</Button>
+              <Button variant="soft">{t("关闭")}</Button>
             </Dialog.Close>
           </div>
         </Dialog.Content>
@@ -269,28 +271,29 @@ function ReportDetail({
   catalogIndex: Map<string, CatalogEntry> | null;
   onChanged: () => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <>
       <Dialog.Title>
-        {report.reportType === "comment" ? "评论举报" : "资源举报"} · {report.id.slice(0, 8)}
+        {report.reportType === "comment" ? t("评论举报") : t("资源举报")} · {report.id.slice(0, 8)}
       </Dialog.Title>
       <Dialog.Description size="2" className="mb-2">
-        分类：{report.reasonCategory || "--"} · 创建于 {formatDateTime(report.createdAt)}
+        {t("分类：")}{report.reasonCategory || "--"} {t("· 创建于")} {formatDateTime(report.createdAt)}
       </Dialog.Description>
 
       <ScrollArea className="max-h-[var(--ui-viewport-height-78pct)]">
         <div className="flex flex-col gap-4 pr-1">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3 rounded-xl bg-black/20 p-3 text-sm">
-            <Info label="状态" value={STATUS_LABELS[report.status]} />
-            <Info label="类型" value={report.reportType} />
-            <Info label="举报人" value={<CopyableId value={report.senderId} label="举报人 userId" />} />
-            <Info label="评论 ID" value={<CopyableId value={report.commentId} label="评论 ID" />} />
-            <Info label="资源 ID" value={<CopyableId value={report.resourceId} label="资源 ID" />} />
-            <Info label="处理人" value={<CopyableId value={report.handledBy} label="处理人" />} />
+            <Info label={t("状态")} value={t(STATUS_LABELS[report.status])} />
+            <Info label={t("类型")} value={report.reportType} />
+            <Info label={t("举报人")} value={<CopyableId value={report.senderId} label={t("举报人 userId")} />} />
+            <Info label={t("评论 ID")} value={<CopyableId value={report.commentId} label={t("评论 ID")} />} />
+            <Info label={t("资源 ID")} value={<CopyableId value={report.resourceId} label={t("资源 ID")} />} />
+            <Info label={t("处理人")} value={<CopyableId value={report.handledBy} label={t("处理人")} />} />
           </div>
 
           <div className="rounded-xl bg-black/20 p-3">
-            <h3 className="mb-2 text-sm font-semibold text-white">举报理由</h3>
+            <h3 className="mb-2 text-sm font-semibold text-white">{t("举报理由")}</h3>
             <p className="whitespace-pre-wrap text-sm leading-6 text-white/75">{report.reason}</p>
             {report.evidence.length > 0 && (
               <div className="mt-3 flex flex-col gap-1 text-sm text-white/60">
@@ -334,6 +337,7 @@ function CommentContextSection({
   parentId: string | null;
   catalogIndex: Map<string, CatalogEntry> | null;
 }) {
+  const { t } = useCcI18n();
   const [comment, setComment] = useState<AdminCommentView | null>(null);
   const [parentComment, setParentComment] = useState<AdminCommentView | null>(null);
   const [reportedNode, setReportedNode] = useState<AdminCommentView | null>(null);
@@ -379,23 +383,23 @@ function CommentContextSection({
 
   return (
     <div className="rounded-xl bg-black/20 p-3">
-      <h3 className="mb-2 text-sm font-semibold text-white">被举报评论</h3>
+      <h3 className="mb-2 text-sm font-semibold text-white">{t("被举报评论")}</h3>
       {loading && (
         <div className="grid place-items-center py-6">
           <Spinner />
         </div>
       )}
       {!loading && error && (
-        <p className="text-xs text-red-200">无法加载评论：{error}</p>
+        <p className="text-xs text-red-200">{t("无法加载评论：")}{error}</p>
       )}
       {!loading && !error && !comment && (
-        <p className="text-sm text-white/45">评论已删除或无法访问。</p>
+        <p className="text-sm text-white/45">{t("评论已删除或无法访问。")}</p>
       )}
       {!loading && comment && (
         <div className="flex flex-col gap-3">
           {parentComment && reportedNode && reportedNode.id !== parentComment.id && (
             <div>
-              <p className="mb-1 text-xs text-white/45">父评论</p>
+              <p className="mb-1 text-xs text-white/45">{t("父评论")}</p>
               <CommentBubble comment={parentComment} dimmed />
             </div>
           )}
@@ -403,11 +407,11 @@ function CommentContextSection({
           <div>
             {reportedNode ? (
               <>
-                <p className="mb-1 text-xs text-amber-100">被举报内容</p>
+                <p className="mb-1 text-xs text-amber-100">{t("被举报内容")}</p>
                 <CommentBubble comment={reportedNode} highlighted />
               </>
             ) : (
-              <p className="text-sm text-white/45">在父评论里找不到被举报的子评论（可能已被删除）。</p>
+              <p className="text-sm text-white/45">{t("在父评论里找不到被举报的子评论（可能已被删除）。")}</p>
             )}
           </div>
 
@@ -438,24 +442,23 @@ function ChildrenList({
   children: AdminCommentView[];
   reportedId: string;
 }) {
+  const { t } = useCcI18n();
   const [expanded, setExpanded] = useState(children.length <= 5);
   const visible = expanded ? children : children.slice(0, 3);
   const more = children.length - visible.length;
   return (
     <div>
       <div className="mb-1 flex items-center gap-2 text-xs text-white/45">
-        <span>子评论</span>
+        <span>{t("子评论")}</span>
         <span>
-          {(parent.childrenTotal ?? children.length).toString()} 条
-        </span>
+          {(parent.childrenTotal ?? children.length).toString()} {t("条")}</span>
         {!expanded && more > 0 && (
           <button
             type="button"
             className="text-blue-200 hover:underline"
             onClick={() => setExpanded(true)}
           >
-            展开剩余 {more} 条
-          </button>
+            {t("展开剩余")} {more} {t("条")}</button>
         )}
         {expanded && children.length > 3 && (
           <button
@@ -463,8 +466,7 @@ function ChildrenList({
             className="text-blue-200 hover:underline"
             onClick={() => setExpanded(false)}
           >
-            收起
-          </button>
+            {t("收起")}</button>
         )}
       </div>
       <div className="flex flex-col gap-2">
@@ -489,6 +491,7 @@ function CommentBubble({
   highlighted?: boolean;
   dimmed?: boolean;
 }) {
+  const { t } = useCcI18n();
   const tone = highlighted
     ? "border-amber-300/40 bg-amber-400/5"
     : dimmed
@@ -503,7 +506,7 @@ function CommentBubble({
         <span className="text-white/80">
           {comment.senderDisplayName || comment.senderId}
         </span>
-        <CopyableId value={comment.senderId} label="评论作者 userId" />
+        <CopyableId value={comment.senderId} label={t("评论作者 userId")} />
         <span>{formatDateTime(comment.timestamp)}</span>
         {comment.replyTo && <span>{comment.replyTo}</span>}
       </div>
@@ -512,13 +515,13 @@ function CommentBubble({
         <span>👍 {comment.likes}</span>
         <span className="inline-flex items-center gap-1">
           ID
-          <CopyableId value={comment.id} label="评论 ID" />
+          <CopyableId value={comment.id} label={t("评论 ID")} />
         </span>
-        {comment.senderIpLocation && <span>地区: {comment.senderIpLocation}</span>}
+        {comment.senderIpLocation && <span>{t("地区:")} {comment.senderIpLocation}</span>}
         {comment.senderIpRaw && (
           <span className="inline-flex items-center gap-1">
             IP
-            <CopyableId value={comment.senderIpRaw} label="原始 IP" />
+            <CopyableId value={comment.senderIpRaw} label={t("原始 IP")} />
           </span>
         )}
       </div>
@@ -533,9 +536,10 @@ function CommentResourceSection({
   resourceId: string;
   catalogIndex: Map<string, CatalogEntry> | null;
 }) {
+  const { t } = useCcI18n();
   return (
     <div>
-      <p className="mb-1 text-xs text-white/45">所属资源</p>
+      <p className="mb-1 text-xs text-white/45">{t("所属资源")}</p>
       <ResourceContextSection
         resourceId={resourceId}
         catalogIndex={catalogIndex}
@@ -554,22 +558,20 @@ function ResourceContextSection({
   catalogIndex: Map<string, CatalogEntry> | null;
   compact?: boolean;
 }) {
+  const { t } = useCcI18n();
   const entry = catalogIndex?.get(resourceId);
   const wrapperClass = compact ? "" : "rounded-xl bg-black/20 p-3";
   const inner = (
     <>
-      {!compact && <h3 className="mb-2 text-sm font-semibold text-white">被举报资源</h3>}
+      {!compact && <h3 className="mb-2 text-sm font-semibold text-white">{t("被举报资源")}</h3>}
       {!catalogIndex ? (
         <div className="flex flex-wrap items-center gap-2 text-xs text-white/45">
-          登录 GitHub 后才能展示资源元数据。
-          <CopyableId value={resourceId} label="资源 ID" />
+          {t("登录 GitHub 后才能展示资源元数据。")}<CopyableId value={resourceId} label={t("资源 ID")} />
         </div>
       ) : !entry ? (
         <div className="flex flex-wrap items-center gap-2 text-sm text-white/45">
-          资源
-          <CopyableId value={resourceId} label="资源 ID" />
-          不在公开目录里（可能尚未过审）。
-        </div>
+          {t("资源")}<CopyableId value={resourceId} label={t("资源 ID")} />
+          {t("不在公开目录里（可能尚未过审）。")}</div>
       ) : (
         <div className="flex flex-wrap gap-3 rounded-lg border border-white/10 bg-white/[0.03] p-2">
           {entry.cover && (
@@ -593,10 +595,10 @@ function ResourceContextSection({
             </div>
             <p className="flex items-center gap-1 text-xs text-white/45">
               ID
-              <CopyableId value={entry.id} label="资源 ID" />
+              <CopyableId value={entry.id} label={t("资源 ID")} />
             </p>
             <p className="truncate text-xs text-white/55">
-              仓库 <span className="font-mono-sarasa">{entry.repo_owner}/{entry.repo_name}</span>
+              {t("仓库")} <span className="font-mono-sarasa">{entry.repo_owner}/{entry.repo_name}</span>
               @{entry.repo_commit_hash?.slice(0, 7)}
             </p>
             {entry.tags && <p className="text-xs text-white/45">tags: {entry.tags}</p>}
@@ -607,8 +609,7 @@ function ResourceContextSection({
               rel="noreferrer"
               className="text-xs text-blue-200 underline"
             >
-              在 GitHub 打开仓库
-            </a>
+              {t("在 GitHub 打开仓库")}</a>
           </div>
         </div>
       )}
@@ -645,6 +646,7 @@ function ResolutionForm({
   report: ReportItem;
   onChanged: () => void;
 }) {
+  const { t } = useCcI18n();
   const [resolutionStatus, setResolutionStatus] = useState<"resolved" | "dismissed">("resolved");
   const [resolution, setResolution] = useState(report.resolution ?? "");
   const [notifyReporter, setNotifyReporter] = useState(true);
@@ -664,11 +666,11 @@ function ResolutionForm({
 
   const submit = async () => {
     if (!resolution.trim()) {
-      toast.error("请填写处理说明");
+      toast.error(ccT("请填写处理说明"));
       return;
     }
     if (autoBanEnabled && (!targetUserId.trim() || !banReason.trim())) {
-      toast.error("联动封禁需要填写目标用户和原因");
+      toast.error(ccT("联动封禁需要填写目标用户和原因"));
       return;
     }
     try {
@@ -685,7 +687,7 @@ function ResolutionForm({
             }
           : undefined,
       });
-      toast.success("举报已处理");
+      toast.success(t("举报已处理"));
       onChanged();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -694,41 +696,38 @@ function ResolutionForm({
 
   return (
     <div className="rounded-xl bg-black/20 p-3">
-      <h3 className="mb-3 text-sm font-semibold text-white">处理</h3>
+      <h3 className="mb-3 text-sm font-semibold text-white">{t("处理")}</h3>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-2">
-        <Field label="处理状态">
+        <Field label={t("处理状态")}>
           <select className={inputClass} value={resolutionStatus} onChange={(event) => setResolutionStatus(event.target.value as typeof resolutionStatus)}>
             <option value="resolved">resolved</option>
             <option value="dismissed">dismissed</option>
           </select>
         </Field>
-        <Field label="处理说明">
+        <Field label={t("处理说明")}>
           <textarea className={textareaClass} value={resolution} onChange={(event) => setResolution(event.target.value)} />
         </Field>
       </div>
       <label className="mt-2 flex items-center gap-2 text-sm text-white/60">
         <input type="checkbox" checked={notifyReporter} onChange={(event) => setNotifyReporter(event.target.checked)} />
-        通知举报人
-      </label>
+        {t("通知举报人")}</label>
       <label className="mt-3 flex items-center gap-2 text-sm text-white/60">
         <input type="checkbox" checked={autoBanEnabled} onChange={(event) => setAutoBanEnabled(event.target.checked)} />
-        同时创建封禁
-      </label>
+        {t("同时创建封禁")}</label>
       {autoBanEnabled && (
         <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
-          <input className={inputClass} placeholder="目标用户 userId" value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} />
+          <input className={inputClass} placeholder={t("目标用户 userId")} value={targetUserId} onChange={(event) => setTargetUserId(event.target.value)} />
           <select className={inputClass} value={banKind} onChange={(event) => setBanKind(event.target.value as BanKind)}>
             <option value="social">social</option>
             <option value="platform">platform</option>
           </select>
-          <input className={inputClass} placeholder="封禁原因" value={banReason} onChange={(event) => setBanReason(event.target.value)} />
-          <input className={inputClass} placeholder="分钟，空=永久" value={durationMinutes} onChange={(event) => setDurationMinutes(event.target.value)} />
+          <input className={inputClass} placeholder={t("封禁原因")} value={banReason} onChange={(event) => setBanReason(event.target.value)} />
+          <input className={inputClass} placeholder={t("分钟，空=永久")} value={durationMinutes} onChange={(event) => setDurationMinutes(event.target.value)} />
         </div>
       )}
       <div className="mt-3 flex justify-end">
         <Button className="w-full sm:w-auto" onClick={submit} disabled={report.status !== "pending"}>
-          提交处理
-        </Button>
+          {t("提交处理")}</Button>
       </div>
     </div>
   );

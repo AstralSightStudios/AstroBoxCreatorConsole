@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowSquareOutIcon, EyeIcon, EyeSlashIcon, KeyIcon, UserCircleIcon } from "@phosphor-icons/react";
 import { Checkbox, Spinner } from "@radix-ui/themes";
@@ -33,6 +34,7 @@ async function openExternalForAuth(url: string) {
 }
 
 export default function LoginPage() {
+  const { t } = useCcI18n();
     const navigate = useNavigate();
     const [initialCredentials] = useState(loadSavedCredentials);
     const [username, setUsername] = useState(initialCredentials?.u ?? "");
@@ -51,18 +53,18 @@ export default function LoginPage() {
     const handlePasswordLogin = useCallback(async () => {
         if (busy || externalBusy) return;
         if (!username.trim() || !password) {
-            toast.error("请输入用户名和密码");
+            toast.error(ccT("请输入用户名和密码"));
             return;
         }
         setBusy(true);
         try {
             await nativeLoginWithPassword(username, password, savePassword);
             setBusy(false);
-            toast.success("登录成功");
+            toast.success(t("登录成功"));
             navigate(hasRequiredAccounts(loadAccountState()) ? "/" : "/welcome", { replace: true });
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
-            toast.error(message || "登录失败");
+            toast.error(message || ccT("登录失败"));
             setBusy(false);
         }
     }, [busy, externalBusy, username, password, savePassword, navigate]);
@@ -100,11 +102,9 @@ export default function LoginPage() {
             <div className="mx-auto flex w-full max-w-[424px] flex-col items-stretch gap-[20px] px-4 py-[39px]">
                 <div className="flex flex-col items-center gap-[8px] text-center">
                     <p className="text-[24px] font-[380] tracking-[0.4px] text-white">
-                        登录至 AstroBox 账户
-                    </p>
+                        {t("登录至 AstroBox 账户")}</p>
                     <p className="text-[13px] font-[450] text-white/75">
-                        登录账户以享受爱发电付费资源快速验证、赞助计划等特性
-                    </p>
+                        {t("登录账户以享受爱发电付费资源快速验证、赞助计划等特性")}</p>
                 </div>
 
                 <div className="flex flex-col gap-[33px]">
@@ -114,7 +114,7 @@ export default function LoginPage() {
                                 <UserCircleIcon size={18} className="shrink-0 text-white" />
                                 <input
                                     className={inputClass}
-                                    placeholder="用户名或邮箱"
+                                    placeholder={t("用户名或邮箱")}
                                     value={username}
                                     autoComplete="username"
                                     onChange={(event) => setUsername(event.target.value)}
@@ -124,7 +124,7 @@ export default function LoginPage() {
                                 <KeyIcon size={18} className="shrink-0 text-white" />
                                 <input
                                     className={inputClass}
-                                    placeholder="密码"
+                                    placeholder={t("密码")}
                                     type={showPassword ? "text" : "password"}
                                     value={password}
                                     autoComplete="current-password"
@@ -137,7 +137,7 @@ export default function LoginPage() {
                                     type="button"
                                     className={toggleClass}
                                     onClick={() => setShowPassword((value) => !value)}
-                                    aria-label="显示或隐藏密码"
+                                    aria-label={t("显示或隐藏密码")}
                                 >
                                     {showPassword ? (
                                         <EyeSlashIcon size={18} />
@@ -154,7 +154,7 @@ export default function LoginPage() {
                                 className="flex h-[44px] w-full max-w-[392px] items-center justify-center rounded-full bg-[#3e63dd]/15 text-[14px] leading-[24px] text-[#3e63dd] transition-colors hover:bg-[#3e63dd]/25 disabled:opacity-50"
                                 onClick={() => void handlePasswordLogin()}
                             >
-                                {busy ? <Spinner size="1" /> : "登录"}
+                                {busy ? <Spinner size="1" /> : t("登录")}
                             </button>
                         </div>
                         <div className="flex w-full items-start gap-[18px]">
@@ -170,23 +170,20 @@ export default function LoginPage() {
                                     style={{ borderColor: "rgba(255, 255, 255, 0.65)" }}
                                 />
                                 <span className="text-[14px] leading-[20px] text-white">
-                                    保存密码
-                                </span>
+                                    {t("保存密码")}</span>
                             </label>
                             <button
                                 type="button"
                                 className="text-[14px] leading-[20px] text-white transition-opacity hover:opacity-70"
                                 onClick={openAccountCenter}
                             >
-                                忘记密码?
-                            </button>
+                                {t("忘记密码?")}</button>
                             <button
                                 type="button"
                                 className="text-[14px] leading-[20px] text-white transition-opacity hover:opacity-70"
                                 onClick={openRegister}
                             >
-                                注册账户
-                            </button>
+                                {t("注册账户")}</button>
                         </div>
                     </div>
 
@@ -194,8 +191,7 @@ export default function LoginPage() {
                         <div className="flex w-full items-center gap-[10px]">
                             <div className="h-px flex-1 bg-white/20" />
                             <span className="text-[14px] leading-[20px] whitespace-nowrap text-white/40">
-                                或者
-                            </span>
+                                {t("或者")}</span>
                             <div className="h-px flex-1 bg-white/20" />
                         </div>
                     </div>
@@ -215,8 +211,7 @@ export default function LoginPage() {
                             )}
                         </span>
                         <span className="min-w-0 flex-1 px-[8px] text-center text-[14px] leading-[24px]">
-                            外部登录
-                        </span>
+                            {t("外部登录")}</span>
                         <span className="w-[26px]" />
                     </button>
                 </div>

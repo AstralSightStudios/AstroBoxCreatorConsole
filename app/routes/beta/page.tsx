@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { ChatsCircleIcon, FlaskIcon, PlusIcon, UsersThreeIcon, WarningOctagonIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
@@ -18,6 +19,7 @@ import { SectionCard } from "~/routes/resource/publish/components/shared";
 import { BETA_CARD_CLASS, describeBetaError, formatRelative, ProgramIcon } from "./components/shared";
 
 export default function BetaProgramsPage() {
+  const { t } = useCcI18n();
     const navigate = useNavigate();
     const account = useDisplayAccount();
     const [overview, setOverview] = useState<BetaOverview | null>(null);
@@ -30,7 +32,7 @@ export default function BetaProgramsPage() {
         try {
             setOverview(await BetaApi.overview());
         } catch (err) {
-            setError(describeBetaError(err, "加载失败"));
+            setError(describeBetaError(err, t("加载失败")));
         } finally {
             setLoading(false);
         }
@@ -53,34 +55,31 @@ export default function BetaProgramsPage() {
         <Page>
             <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
                 <PageHeader
-                    title="测试分发"
+                    title={t("测试分发")}
                     icon={<FlaskIcon size={25} className="text-purple-300" />}
                     action={
                         eligible ? (
                             <Button onClick={() => setCreating(true)} disabled={loading}>
                                 <PlusIcon size={15} />
-                                新建测试
-                            </Button>
+                                {t("新建测试")}</Button>
                         ) : undefined
                     }
                 />
 
                 <div className="mx-auto flex w-full max-w-6xl flex-col gap-3.5">
                     {!account.hasAstrobox ? (
-                        <SectionCard title="请先登录 AstroBox 账号" className={BETA_CARD_CLASS}>
+                        <SectionCard title={t("请先登录 AstroBox 账号")} className={BETA_CARD_CLASS}>
                             <span />
                         </SectionCard>
                     ) : loading ? (
                         <div className="flex items-center gap-2 py-10 text-sm text-white/60">
                             <Spinner size="2" />
-                            正在加载...
-                        </div>
+                            {t("正在加载...")}</div>
                     ) : error ? (
-                        <SectionCard title="加载失败" description={error} className={BETA_CARD_CLASS}>
+                        <SectionCard title={t("加载失败")} description={error} className={BETA_CARD_CLASS}>
                             <div className="px-1.5 pb-1.5">
                                 <Button size="1" variant="soft" onClick={() => void load()}>
-                                    重试
-                                </Button>
+                                    {t("重试")}</Button>
                             </div>
                         </SectionCard>
                     ) : (
@@ -88,20 +87,20 @@ export default function BetaProgramsPage() {
                             {!eligible && (
                                 <div className="flex items-center gap-2 rounded-[12px] bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
                                     <WarningOctagonIcon size={16} weight="fill" />
-                                    {programs.length > 0 ? "会员已过期，无法发布新版本或邀请测试者" : "需要 CreatorPlus 或更高会员"}
+                                    {programs.length > 0 ? t("会员已过期，无法发布新版本或邀请测试者") : t("需要 CreatorPlus 或更高会员")}
                                 </div>
                             )}
 
                             {limits && overview && (
                                 <div className="grid gap-2.5 sm:grid-cols-3">
-                                    <QuotaCard label="会员档位" value={overview.tier ?? "--"} hint={`测试者上限 ${limits.testersPerProgram}`} />
+                                    <QuotaCard label={t("会员档位")} value={overview.tier ?? "--"} hint={t("测试者上限 {1}", [limits.testersPerProgram])} />
                                     <QuotaCard
-                                        label="测试包存储"
+                                        label={t("测试包存储")}
                                         value={`${formatBytes(overview.storageUsedBytes)} / ${formatBytes(limits.storageBytes)}`}
                                         progress={overview.storageUsedBytes / limits.storageBytes}
-                                        hint={`版本保留 ${limits.buildTtlDays} 天`}
+                                        hint={t("版本保留 {1} 天", [limits.buildTtlDays])}
                                     />
-                                    <QuotaCard label="测试项目" value={`${programs.length} / ${limits.programs}`} hint={`单包上限 ${formatBytes(limits.packageBytes)}`} />
+                                    <QuotaCard label={t("测试项目")} value={`${programs.length} / ${limits.programs}`} hint={t("单包上限 {1}", [formatBytes(limits.packageBytes)])} />
                                 </div>
                             )}
 
@@ -109,11 +108,10 @@ export default function BetaProgramsPage() {
                                 eligible && (
                                     <div className="flex flex-col items-center gap-3 rounded-[14px] bg-nav-item px-6 py-14 text-center">
                                         <FlaskIcon size={36} weight="duotone" className="text-purple-200/80" />
-                                        <p className="text-base font-medium text-white">还没有测试项目</p>
+                                        <p className="text-base font-medium text-white">{t("还没有测试项目")}</p>
                                         <Button onClick={() => setCreating(true)}>
                                             <PlusIcon size={15} />
-                                            新建测试
-                                        </Button>
+                                            {t("新建测试")}</Button>
                                     </div>
                                 )
                             ) : (
@@ -135,15 +133,14 @@ export default function BetaProgramsPage() {
                                                         </Badge>
                                                         {program.status === "closed" && (
                                                             <Badge variant="soft" color="red" size="1">
-                                                                已关闭
-                                                            </Badge>
+                                                                {t("已关闭")}</Badge>
                                                         )}
                                                     </div>
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-3 text-xs text-white/55">
                                                 <span className="truncate">
-                                                    {program.latestBuild ? `最新 ${program.latestBuild.version}` : "尚未发布版本"}
+                                                    {program.latestBuild ? t("最新 {1}", [program.latestBuild.version]) : t("尚未发布版本")}
                                                 </span>
                                                 <span className="flex items-center gap-1">
                                                     <UsersThreeIcon size={13} />
@@ -201,6 +198,7 @@ function CreateProgramDialog({
     onOpenChange: (open: boolean) => void;
     onCreated: (programId: string) => void;
 }) {
+  const { t } = useCcI18n();
     const [name, setName] = useState("");
     const [restype, setRestype] = useState<BetaRestype>("quick_app");
     const [description, setDescription] = useState("");
@@ -228,7 +226,7 @@ function CreateProgramDialog({
                 watchfaceId: restype === "watchface" ? watchfaceId.trim() || null : null,
                 resourceId: resourceId.trim() || null,
             });
-            toast.success("测试已创建");
+            toast.success(t("测试已创建"));
             onOpenChange(false);
             onCreated(program.id);
         } catch (err) {
@@ -241,18 +239,16 @@ function CreateProgramDialog({
     return (
         <Dialog.Root open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
             <Dialog.Content maxWidth="520px" aria-describedby={undefined}>
-                <Dialog.Title>新建测试</Dialog.Title>
+                <Dialog.Title>{t("新建测试")}</Dialog.Title>
                 <div className="mt-4 flex flex-col gap-3">
                     <label className="flex flex-col gap-1.5">
                         <Text size="2" weight="medium">
-                            名称
-                        </Text>
-                        <TextField.Root value={name} maxLength={60} placeholder="资源名称" onChange={(event) => setName(event.target.value)} />
+                            {t("名称")}</Text>
+                        <TextField.Root value={name} maxLength={60} placeholder={t("资源名称")} onChange={(event) => setName(event.target.value)} />
                     </label>
                     <label className="flex flex-col gap-1.5">
                         <Text size="2" weight="medium">
-                            资源类型
-                        </Text>
+                            {t("资源类型")}</Text>
                         <Select.Root value={restype} onValueChange={(value) => setRestype(value as BetaRestype)}>
                             <Select.Trigger />
                             <Select.Content position="popper">
@@ -267,20 +263,18 @@ function CreateProgramDialog({
                     {restype === "watchface" && (
                         <label className="flex flex-col gap-1.5">
                             <Text size="2" weight="medium">
-                                表盘 ID（可选）
-                            </Text>
+                                {t("表盘 ID（可选）")}</Text>
                             <TextField.Root
                                 value={watchfaceId}
                                 maxLength={16}
-                                placeholder="留空使用包内 ID"
+                                placeholder={t("留空使用包内 ID")}
                                 onChange={(event) => setWatchfaceId(event.target.value)}
                             />
                         </label>
                     )}
                     <label className="flex flex-col gap-1.5">
                         <Text size="2" weight="medium">
-                            介绍（可选）
-                        </Text>
+                            {t("介绍（可选）")}</Text>
                         <TextArea
                             value={description}
                             rows={3}
@@ -290,18 +284,15 @@ function CreateProgramDialog({
                     </label>
                     <label className="flex flex-col gap-1.5">
                         <Text size="2" weight="medium">
-                            关联的已上架资源 ID（可选）
-                        </Text>
-                        <TextField.Root value={resourceId} placeholder="如 com.example.weather" onChange={(event) => setResourceId(event.target.value)} />
+                            {t("关联的已上架资源 ID（可选）")}</Text>
+                        <TextField.Root value={resourceId} placeholder={t("如 com.example.weather")} onChange={(event) => setResourceId(event.target.value)} />
                     </label>
                 </div>
                 <div className="mt-5 flex justify-end gap-2">
                     <Button variant="soft" color="gray" disabled={submitting} onClick={() => onOpenChange(false)}>
-                        取消
-                    </Button>
+                        {t("取消")}</Button>
                     <Button loading={submitting} disabled={!name.trim()} onClick={() => void submit()}>
-                        创建
-                    </Button>
+                        {t("创建")}</Button>
                 </div>
             </Dialog.Content>
         </Dialog.Root>

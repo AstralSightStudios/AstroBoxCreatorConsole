@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { LoadingIndicator } from "./LoadingIndicator";
 
 export function ReviewAccessMessage({ title, text }: { title: string; text: string }) {
@@ -12,11 +13,12 @@ export function ReviewAccessMessage({ title, text }: { title: string; text: stri
 }
 
 export function PRReviewPageSkeleton() {
+  const { t } = useCcI18n();
   return (
     <div className="grid h-full w-full place-items-center px-6">
       <LoadingIndicator
-        text="正在加载审核列表"
-        hint="正在从 GitHub 拉取 PR 与审核状态，请稍候"
+        text={t("正在加载审核列表")}
+        hint={t("正在从 GitHub 拉取 PR 与审核状态，请稍候")}
       />
     </div>
   );

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertDialog,
@@ -74,6 +75,7 @@ function PresetEditorDialog({
   initialBody,
   categories,
 }: PresetEditorDialogProps) {
+  const { t } = useCcI18n();
   const [draft, setDraft] = useState<ReviewPresetDraft>(EMPTY_DRAFT);
   const [error, setError] = useState("");
   const save = usePresetSave({
@@ -110,10 +112,9 @@ function PresetEditorDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Content className="flex max-h-[min(88vh,780px)] w-[calc(100vw-2rem)] max-w-[640px] flex-col">
-        <Dialog.Title>{preset ? "编辑预制回复" : "新建预制回复"}</Dialog.Title>
+        <Dialog.Title>{preset ? t("编辑预制回复") : t("新建预制回复")}</Dialog.Title>
         <Dialog.Description size="2" className="text-white/60">
-          预制回复由所有审核员共用，保存后大家立刻都能看到。
-        </Dialog.Description>
+          {t("预制回复由所有审核员共用，保存后大家立刻都能看到。")}</Dialog.Description>
 
         <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1">
           <PresetForm
@@ -128,10 +129,9 @@ function PresetEditorDialog({
 
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="soft" color="gray" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
+            {t("取消")}</Button>
           <Button disabled={save.isPending} onClick={submit}>
-            {save.isPending ? "保存中…" : "保存"}
+            {save.isPending ? t("保存中…") : t("保存")}
           </Button>
         </div>
       </Dialog.Content>
@@ -161,6 +161,7 @@ export function PresetPickerDialog({
   preferred,
   currentDraft,
 }: PresetPickerDialogProps) {
+  const { t } = useCcI18n();
   const presets = useReviewPresets(open);
   const guidelines = useReviewGuidelines(open);
   const [query, setQuery] = useState("");
@@ -197,9 +198,9 @@ export function PresetPickerDialog({
   const insert = (preset: ReviewPreset) => {
     const { text, missing } = composePresetReply(preset, guidelines.index);
     if (preset.rules.length > 0 && guidelines.index.size === 0) {
-      toast.warning("准则还没加载出来，这次只插入了正文，没有带准则引用。");
+      toast.warning(t("准则还没加载出来，这次只插入了正文，没有带准则引用。"));
     } else if (missing.length > 0) {
-      toast.warning(`这条回复引用的准则 ${missing.join("、")} 在当前文档里已经找不到，没有带上。`);
+      toast.warning(t("这条回复引用的准则 {1} 在当前文档里已经找不到，没有带上。", [missing.join("、")]));
     }
     onInsert(text, preset);
     onOpenChange(false);
@@ -211,10 +212,9 @@ export function PresetPickerDialog({
     <>
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Content className="flex max-h-[min(86vh,760px)] w-[calc(100vw-2rem)] max-w-[860px] flex-col">
-          <Dialog.Title>预制回复</Dialog.Title>
+          <Dialog.Title>{t("预制回复")}</Dialog.Title>
           <Dialog.Description size="2" className="text-white/60">
-            点选即插入评论。引用的准则原文取自文档当前版本，插入后可以再补充一两句。
-          </Dialog.Description>
+            {t("点选即插入评论。引用的准则原文取自文档当前版本，插入后可以再补充一两句。")}</Dialog.Description>
 
           <div className="mt-3 flex items-center gap-2">
             <TextField.Root
@@ -224,8 +224,8 @@ export function PresetPickerDialog({
               className="flex-1"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索标题、内容或准则编号"
-              aria-label="搜索预制回复"
+              placeholder={t("搜索标题、内容或准则编号")}
+              aria-label={t("搜索预制回复")}
             >
               <TextField.Slot>
                 <MagnifyingGlass size={14} />
@@ -234,24 +234,21 @@ export function PresetPickerDialog({
             <Button
               variant="soft"
               onClick={() => setEditor({ preset: null, body: currentDraft })}
-              title={currentDraft?.trim() ? "以编辑器里的内容新建" : "新建预制回复"}
+              title={currentDraft?.trim() ? t("以编辑器里的内容新建") : t("新建预制回复")}
             >
               <Plus size={14} weight="bold" />
-              新建
-            </Button>
+              {t("新建")}</Button>
           </div>
 
           <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
             <div className="min-h-[180px] flex-1 overflow-y-auto rounded-xl border border-white/10 bg-black/20 md:max-w-[340px]">
               {!presets.signedIn ? (
                 <p className="px-3 py-6 text-center text-sm text-amber-200">
-                  请先登录 AstroBox 账号。
-                </p>
+                  {t("请先登录 AstroBox 账号。")}</p>
               ) : presets.isLoading ? (
                 <div className="flex items-center justify-center gap-2 py-10 text-sm text-white/50">
                   <Spinner size="2" />
-                  正在读取…
-                </div>
+                  {t("正在读取…")}</div>
               ) : loadError ? (
                 <div className="flex items-start gap-2 px-3 py-4 text-sm text-red-200">
                   <WarningCircle size={16} weight="duotone" className="mt-0.5 shrink-0" />
@@ -259,10 +256,9 @@ export function PresetPickerDialog({
                 </div>
               ) : presets.presets.length === 0 ? (
                 <p className="px-3 py-6 text-center text-sm text-white/45">
-                  还没有预制回复，可以在「预制回复」管理页新建。
-                </p>
+                  {t("还没有预制回复，可以在「预制回复」管理页新建。")}</p>
               ) : groups.length === 0 ? (
-                <p className="px-3 py-6 text-center text-sm text-white/40">没有匹配的预制回复</p>
+                <p className="px-3 py-6 text-center text-sm text-white/40">{t("没有匹配的预制回复")}</p>
               ) : (
                 groups.map((group) => (
                   <div key={group.category}>
@@ -290,7 +286,7 @@ export function PresetPickerDialog({
                           type="button"
                           className="text-white/35 opacity-0 transition hover:text-red-300 focus:opacity-100 group-hover:opacity-100"
                           onClick={() => setDeleting(preset)}
-                          aria-label={`删除「${preset.title}」`}
+                          aria-label={t("删除「{1}」", [preset.title])}
                         >
                           <Trash size={14} />
                         </button>
@@ -309,8 +305,7 @@ export function PresetPickerDialog({
                       {active.title}
                     </span>
                     <Button size="1" onClick={() => insert(active)}>
-                      插入
-                    </Button>
+                      {t("插入")}</Button>
                   </div>
                   <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
                     {expanded.text ? (
@@ -321,27 +316,24 @@ export function PresetPickerDialog({
                         }}
                       />
                     ) : (
-                      <p className="text-sm text-white/35">（空）</p>
+                      <p className="text-sm text-white/35">{t("（空）")}</p>
                     )}
                     {expanded.missing.length > 0 && guidelines.index.size > 0 && (
                       <p className="mt-2 text-xs text-amber-300">
-                        引用的准则 {expanded.missing.join("、")} 在当前文档里已经找不到，请编辑这条预制回复。
-                      </p>
+                        {t("引用的准则")} {expanded.missing.join("、")} {t("在当前文档里已经找不到，请编辑这条预制回复。")}</p>
                     )}
                   </div>
                 </>
               ) : (
                 <p className="m-auto px-4 text-center text-sm text-white/35">
-                  把鼠标移到左侧的一条上预览，点击即插入
-                </p>
+                  {t("把鼠标移到左侧的一条上预览，点击即插入")}</p>
               )}
             </div>
           </div>
 
           <div className="mt-4 flex justify-end">
             <Button variant="soft" color="gray" onClick={() => onOpenChange(false)}>
-              关闭
-            </Button>
+              {t("关闭")}</Button>
           </div>
         </Dialog.Content>
       </Dialog.Root>
@@ -363,22 +355,20 @@ export function PresetPickerDialog({
         }}
       >
         <AlertDialog.Content className="max-w-[420px]">
-          <AlertDialog.Title>删除预制回复</AlertDialog.Title>
+          <AlertDialog.Title>{t("删除预制回复")}</AlertDialog.Title>
           <AlertDialog.Description size="2">
-            「{deleting?.title}」会从所有审核员的列表里消失，无法恢复。
-          </AlertDialog.Description>
+            「{deleting?.title}{t("」会从所有审核员的列表里消失，无法恢复。")}</AlertDialog.Description>
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Cancel>
               <Button variant="soft" color="gray">
-                取消
-              </Button>
+                {t("取消")}</Button>
             </AlertDialog.Cancel>
             <Button
               color="red"
               disabled={remove.isPending}
               onClick={() => deleting && remove.mutate(deleting.id)}
             >
-              {remove.isPending ? "删除中…" : "删除"}
+              {remove.isPending ? t("删除中…") : t("删除")}
             </Button>
           </div>
         </AlertDialog.Content>

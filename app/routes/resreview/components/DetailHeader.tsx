@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useRepoEnv } from "~/config/repoEnv";
 import type { GithubPullRequest } from "~/api/github/pr-review";
 import { formatTime } from "../utils";
@@ -8,6 +9,7 @@ interface DetailHeaderProps {
 }
 
 export function DetailHeader({ scrollProgress, openPull }: DetailHeaderProps) {
+  const { t } = useCcI18n();
   const env = useRepoEnv();
 
   const fullOpacity = 1 - scrollProgress;
@@ -29,7 +31,7 @@ export function DetailHeader({ scrollProgress, openPull }: DetailHeaderProps) {
           className="absolute inset-0 flex flex-col justify-center"
         >
           <h1 className="truncate text-lg font-semibold leading-tight text-white">
-            {openPull?.title ?? "PR 详情"}
+            {openPull?.title ?? t("PR 详情")}
           </h1>
           {openPull ? (
             <div className="flex min-w-0 items-center gap-1.5 text-sm text-white/60">
@@ -42,7 +44,7 @@ export function DetailHeader({ scrollProgress, openPull }: DetailHeaderProps) {
                 />
               ) : null}
               <span className="truncate">
-                {openPull.user?.login ?? "-"} · 更新于 {formatTime(openPull.updated_at)}
+                {openPull.user?.login ?? "-"} {t("· 更新于")} {formatTime(openPull.updated_at)}
               </span>
             </div>
           ) : (

@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
   Avatar,
   Badge,
@@ -95,25 +96,25 @@ function formatDateTime(value?: string | null) {
 }
 
 function LoadingState() {
+  const { t } = useCcI18n();
   return (
     <div className="flex items-center justify-center gap-2 py-16 text-sm text-white/55">
       <Spinner size="2" />
-      正在加载
-    </div>
+      {t("正在加载")}</div>
   );
 }
 
 function ErrorState({ error, retry }: { error: unknown; retry: () => void }) {
+  const { t } = useCcI18n();
   useAfdianSessionDropPrompt(error, true);
   return (
     <div className="flex flex-col items-center gap-3 py-16 text-center">
       <p className="text-sm text-white/55">
-        {getAfdianErrorMessage(error, "爱发电数据暂时无法加载")}
+        {getAfdianErrorMessage(error, t("爱发电数据暂时无法加载"))}
       </p>
       <Button variant="soft" onClick={retry}>
         <ArrowClockwiseIcon size={15} />
-        重试
-      </Button>
+        {t("重试")}</Button>
     </div>
   );
 }
@@ -158,6 +159,7 @@ function OverviewSection({ enabled }: { enabled: boolean }) {
 }
 
 function IncomeStatsSection({ enabled }: { enabled: boolean }) {
+  const { t } = useCcI18n();
   const query = useInfiniteQuery({
     queryKey: ["afdian", "income-stats"],
     queryFn: ({ pageParam }) => getAfdianIncomeStats(pageParam),
@@ -180,12 +182,12 @@ function IncomeStatsSection({ enabled }: { enabled: boolean }) {
         <Table.Root variant="surface">
           <Table.Header>
             <Table.Row>
-              <Table.ColumnHeaderCell>日期</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>收入</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>订单</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>赞助者</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>老赞助者</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>访问人数</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>{t("日期")}</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>{t("收入")}</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>{t("订单")}</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>{t("赞助者")}</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>{t("老赞助者")}</Table.ColumnHeaderCell>
+              <Table.ColumnHeaderCell>{t("访问人数")}</Table.ColumnHeaderCell>
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -203,7 +205,7 @@ function IncomeStatsSection({ enabled }: { enabled: boolean }) {
         </Table.Root>
       </div>
       {items.length === 0 && (
-        <p className="py-10 text-center text-sm text-white/50">暂无收入统计</p>
+        <p className="py-10 text-center text-sm text-white/50">{t("暂无收入统计")}</p>
       )}
       {query.hasNextPage && (
         <Button
@@ -211,7 +213,7 @@ function IncomeStatsSection({ enabled }: { enabled: boolean }) {
           disabled={query.isFetchingNextPage}
           onClick={() => void query.fetchNextPage()}
         >
-          {query.isFetchingNextPage ? <Spinner size="1" /> : "加载更多"}
+          {query.isFetchingNextPage ? <Spinner size="1" /> : t("加载更多")}
         </Button>
       )}
     </div>
@@ -221,19 +223,20 @@ function IncomeStatsSection({ enabled }: { enabled: boolean }) {
 function orderStatus(order: AfdianReceivedOrder) {
   switch (order.status) {
     case 1:
-      return { label: "待支付", color: "amber" as const };
+      return { label: ccT("待支付"), color: "amber" as const };
     case 2:
-      return { label: "已支付", color: "green" as const };
+      return { label: ccT("已支付"), color: "green" as const };
     case 8:
-      return { label: "待发货", color: "blue" as const };
+      return { label: ccT("待发货"), color: "blue" as const };
     case 9:
-      return { label: "已收货", color: "gray" as const };
+      return { label: ccT("已收货"), color: "gray" as const };
     default:
-      return { label: "未知状态", color: "gray" as const };
+      return { label: ccT("未知状态"), color: "gray" as const };
   }
 }
 
 function ReceivedOrdersSection({ enabled }: { enabled: boolean }) {
+  const { t } = useCcI18n();
   const query = useInfiniteQuery({
     queryKey: ["afdian", "received-orders"],
     queryFn: ({ pageParam }) => getAfdianReceivedOrders(pageParam),
@@ -270,7 +273,7 @@ function ReceivedOrdersSection({ enabled }: { enabled: boolean }) {
               <Avatar
                 size="3"
                 src={order.sponsorAvatar ?? undefined}
-                fallback={order.sponsorName.slice(0, 1) || "爱"}
+                fallback={order.sponsorName.slice(0, 1) || t("爱")}
               />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -279,7 +282,7 @@ function ReceivedOrdersSection({ enabled }: { enabled: boolean }) {
                     {status.label}
                   </Badge>
                   <Badge color="gray" variant="soft">
-                    {order.productType === 1 ? "商品" : "方案"}
+                    {order.productType === 1 ? t("商品") : t("方案")}
                   </Badge>
                 </div>
                 <p className="mt-1 text-sm text-white/55">
@@ -290,7 +293,7 @@ function ReceivedOrdersSection({ enabled }: { enabled: boolean }) {
                   {formatDateTime(order.createdAt)} · {order.id}
                 </p>
                 {order.remark && (
-                  <p className="mt-2 text-sm text-white/70">留言：{order.remark}</p>
+                  <p className="mt-2 text-sm text-white/70">{t("留言：")}{order.remark}</p>
                 )}
               </div>
               <p className="shrink-0 text-lg font-medium text-white">
@@ -301,7 +304,7 @@ function ReceivedOrdersSection({ enabled }: { enabled: boolean }) {
         );
       })}
       {orders.length === 0 && (
-        <p className="py-10 text-center text-sm text-white/50">暂无收到的发电</p>
+        <p className="py-10 text-center text-sm text-white/50">{t("暂无收到的发电")}</p>
       )}
       {query.hasNextPage && (
         <Button
@@ -309,7 +312,7 @@ function ReceivedOrdersSection({ enabled }: { enabled: boolean }) {
           disabled={query.isFetchingNextPage}
           onClick={() => void query.fetchNextPage()}
         >
-          {query.isFetchingNextPage ? <Spinner size="1" /> : "加载更多"}
+          {query.isFetchingNextPage ? <Spinner size="1" /> : t("加载更多")}
         </Button>
       )}
     </div>
@@ -317,6 +320,7 @@ function ReceivedOrdersSection({ enabled }: { enabled: boolean }) {
 }
 
 function SponsorsSection({ enabled }: { enabled: boolean }) {
+  const { t } = useCcI18n();
   const query = useInfiniteQuery({
     queryKey: ["afdian", "sponsors"],
     queryFn: ({ pageParam }) => getAfdianSponsors(pageParam),
@@ -337,8 +341,7 @@ function SponsorsSection({ enabled }: { enabled: boolean }) {
   return (
     <div className="flex flex-col gap-2.5">
       <p className="px-1 text-sm text-white/50">
-        共 {renderInteger(totalCount)} 位赞助者
-      </p>
+        {t("共")} {renderInteger(totalCount)} {t("位赞助者")}</p>
       <div className="grid gap-2.5 lg:grid-cols-2">
         {sponsors.map((sponsor) => (
           <article key={sponsor.id} className="rounded-xl bg-nav-item p-4">
@@ -346,15 +349,15 @@ function SponsorsSection({ enabled }: { enabled: boolean }) {
               <Avatar
                 size="3"
                 src={sponsor.avatar ?? undefined}
-                fallback={sponsor.name.slice(0, 1) || "爱"}
+                fallback={sponsor.name.slice(0, 1) || t("爱")}
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-white">{sponsor.name}</p>
                 <p className="mt-1 text-sm text-white/55">
-                  累计发电 {renderCurrency(sponsor.totalAmount)}
+                  {t("累计发电")} {renderCurrency(sponsor.totalAmount)}
                 </p>
                 <p className="mt-1 text-xs text-white/40">
-                  首次 {formatDateTime(sponsor.firstSponsoredAt)} · 最近{" "}
+                  {t("首次")} {formatDateTime(sponsor.firstSponsoredAt)} {t("· 最近")}{" "}
                   {formatDateTime(sponsor.lastSponsoredAt)}
                 </p>
                 {sponsor.planNames.length > 0 && (
@@ -372,7 +375,7 @@ function SponsorsSection({ enabled }: { enabled: boolean }) {
         ))}
       </div>
       {sponsors.length === 0 && (
-        <p className="py-10 text-center text-sm text-white/50">暂无赞助者</p>
+        <p className="py-10 text-center text-sm text-white/50">{t("暂无赞助者")}</p>
       )}
       {query.hasNextPage && (
         <Button
@@ -380,7 +383,7 @@ function SponsorsSection({ enabled }: { enabled: boolean }) {
           disabled={query.isFetchingNextPage}
           onClick={() => void query.fetchNextPage()}
         >
-          {query.isFetchingNextPage ? <Spinner size="1" /> : "加载更多"}
+          {query.isFetchingNextPage ? <Spinner size="1" /> : t("加载更多")}
         </Button>
       )}
     </div>
@@ -388,6 +391,7 @@ function SponsorsSection({ enabled }: { enabled: boolean }) {
 }
 
 export default function AfdianIncomePage() {
+  const { t } = useCcI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const nativeAvailable = isAfdianNativeAvailable();
@@ -409,21 +413,19 @@ export default function AfdianIncomePage() {
     <Page>
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
-          title="爱发电收入"
-          description="收入、订单与赞助者数据"
+          title={t("爱发电收入")}
+          description={t("收入、订单与赞助者数据")}
           icon={<CurrencyCircleDollarIcon size={25} className="text-purple-300" />}
           action={connected ? (
             <Button variant="soft" onClick={() => void refresh()}>
               <ArrowClockwiseIcon size={15} />
-              刷新
-            </Button>
+              {t("刷新")}</Button>
           ) : undefined}
         />
 
         {!nativeAvailable ? (
           <div className="rounded-xl bg-nav-item px-5 py-12 text-center text-sm text-white/55">
-            爱发电收入管理仅支持客户端。
-          </div>
+            {t("爱发电收入管理仅支持客户端。")}</div>
         ) : sessionQuery.isLoading ? (
           <LoadingState />
         ) : sessionQuery.isError ? (
@@ -433,9 +435,9 @@ export default function AfdianIncomePage() {
           />
         ) : !connected ? (
           <div className="flex flex-col items-center gap-3 rounded-xl bg-nav-item px-5 py-12 text-center">
-            <p className="text-white/80">尚未登录爱发电</p>
-            <p className="text-sm text-white/50">登录后即可查看收入与赞助者数据。</p>
-            <Button onClick={() => navigate("/settings")}>登录爱发电</Button>
+            <p className="text-white/80">{t("尚未登录爱发电")}</p>
+            <p className="text-sm text-white/50">{t("登录后即可查看收入与赞助者数据。")}</p>
+            <Button onClick={() => navigate("/settings")}>{t("登录爱发电")}</Button>
           </div>
         ) : (
           <>
@@ -443,10 +445,10 @@ export default function AfdianIncomePage() {
             <Tabs.Root value={tab} onValueChange={(value) => setTab(value as ManagementTab)}>
               <div className="overflow-x-auto">
                 <Tabs.List>
-                  <Tabs.Trigger value="overview">整体概况</Tabs.Trigger>
-                  <Tabs.Trigger value="stats">收入统计</Tabs.Trigger>
-                  <Tabs.Trigger value="orders">收到发电</Tabs.Trigger>
-                  <Tabs.Trigger value="sponsors">赞助者管理</Tabs.Trigger>
+                  <Tabs.Trigger value="overview">{t("整体概况")}</Tabs.Trigger>
+                  <Tabs.Trigger value="stats">{t("收入统计")}</Tabs.Trigger>
+                  <Tabs.Trigger value="orders">{t("收到发电")}</Tabs.Trigger>
+                  <Tabs.Trigger value="sponsors">{t("赞助者管理")}</Tabs.Trigger>
                 </Tabs.List>
               </div>
               <div className="pt-4">

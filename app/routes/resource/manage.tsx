@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
   ArchiveIcon,
   CopyIcon,
@@ -38,6 +39,7 @@ import { useEffect, useState } from "react";
 import { formatResourceType } from "~/logic/publish/resource-type";
 
 export default function ResourceManage() {
+  const { t } = useCcI18n();
   const navigate = useNavigate();
   const [items, setItems] = useState<ResourceCatalogContext[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,7 +60,7 @@ export default function ResourceManage() {
         const data = await loadOwnedCatalogResourcesForCurrentUser();
         if (active) setItems(data);
       } catch (err) {
-        if (active) setError((err as Error).message || "加载失败");
+        if (active) setError((err as Error).message || t("加载失败"));
       } finally {
         if (active) setLoading(false);
       }
@@ -81,7 +83,7 @@ export default function ResourceManage() {
     const startedAt = performance.now();
     setSelectError("");
     if (isLegacyItemId(catalog.entry.id)) {
-      setSelectError("旧版资源（LegacyItem）暂不支持在控制台编辑。");
+      setSelectError(t("旧版资源（LegacyItem）暂不支持在控制台编辑。"));
       return;
     }
     if (selectingId) return;
@@ -90,7 +92,7 @@ export default function ResourceManage() {
       catalog,
     };
     setSelectingId(catalog.entry.id);
-    setSelectProgress("正在检查进行中的提交…");
+    setSelectProgress(t("正在检查进行中的提交…"));
     try {
       const token = loadAccountState().github?.token;
       if (token) {
@@ -103,7 +105,7 @@ export default function ResourceManage() {
             scannedPulls = total;
             if (total > 0) {
               setSelectProgress(
-                `正在检查进行中的提交（${done}/${total}）…`,
+                t("正在检查进行中的提交（{1}/{2}）…", [done, total]),
               );
             }
           },
@@ -120,11 +122,11 @@ export default function ResourceManage() {
         if (open) {
           if (open.mode === "delete") {
             toast.warning(
-              `资源「${catalog.entry.name}」已有进行中的删除申请 PR #${open.prNumber}，处理进度请前往审核列表查看。`,
+              t("资源「{1}」已有进行中的删除申请 PR #{2}，处理进度请前往审核列表查看。", [catalog.entry.name, open.prNumber]),
             );
             return;
           }
-          setSelectProgress("正在载入提交信息…");
+          setSelectProgress(t("正在载入提交信息…"));
           try {
             const username = loadAccountState().github?.username
               ?.trim()
@@ -138,14 +140,14 @@ export default function ResourceManage() {
               opened.authorLogin?.trim().toLowerCase() === username;
             if (!isOwn) {
               toast.warning(
-                `资源「${catalog.entry.name}」已有他人进行中的提交 PR #${open.prNumber}《${open.prTitle}》，请等待其处理完成后再编辑。`,
+                t("资源「{1}」已有他人进行中的提交 PR #{2}《{3}》，请等待其处理完成后再编辑。", [catalog.entry.name, open.prNumber, open.prTitle]),
               );
               return;
             }
             toast.warning(
-              `资源「${catalog.entry.name}」已有进行中的提交 PR #${open.prNumber}《${open.prTitle}》，已为你打开该提交继续编辑。`,
+              t("资源「{1}」已有进行中的提交 PR #{2}《{3}》，已为你打开该提交继续编辑。", [catalog.entry.name, open.prNumber, open.prTitle]),
             );
-            setSelectProgress("正在打开编辑器…");
+            setSelectProgress(t("正在打开编辑器…"));
             navigate("/publish/edit", {
               state: { editContext: opened },
             });
@@ -153,7 +155,7 @@ export default function ResourceManage() {
           } catch (err) {
             toast.error(
               `资源「${catalog.entry.name}」存在进行中的提交 PR #${open.prNumber}，但载入其编辑信息失败：${
-                (err as Error).message || "未知错误"
+                (err as Error).message || ccT("未知错误")
               }`,
             );
             return;
@@ -177,11 +179,11 @@ export default function ResourceManage() {
           onEscapeKeyDown={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
         >
-          <Dialog.Title className="sr-only">正在处理</Dialog.Title>
+          <Dialog.Title className="sr-only">{t("正在处理")}</Dialog.Title>
           <div className="flex flex-col items-center gap-3 py-1">
             <Spinner size="3" />
             <Dialog.Description className="text-sm font-medium text-white/70">
-              {selectProgress || "正在载入..."}
+              {selectProgress || t("正在载入...")}
             </Dialog.Description>
           </div>
         </Dialog.Content>
@@ -195,8 +197,8 @@ export default function ResourceManage() {
       />
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
-          title="已发布资源"
-          description="管理已通过审核的资源"
+          title={t("已发布资源")}
+          description={t("管理已通过审核的资源")}
           icon={<ArchiveIcon size={25} className="text-purple-300" />}
           action={
             viewMode.mobile ? undefined : (
@@ -213,14 +215,12 @@ export default function ResourceManage() {
                   value="table"
                   className="cursor-pointer px-3 py-1.5 text-xs"
                 >
-                  表格
-                </SegmentedControl.Item>
+                  {t("表格")}</SegmentedControl.Item>
                 <SegmentedControl.Item
                   value="card"
                   className="cursor-pointer px-3 py-1.5 text-xs"
                 >
-                  卡片
-                </SegmentedControl.Item>
+                  {t("卡片")}</SegmentedControl.Item>
               </SegmentedControl.Root>
             )
           }
@@ -245,8 +245,7 @@ export default function ResourceManage() {
             >
               <Spinner size="2" />
               <span className="text-sm font-semibold text-white/45">
-                正在载入资源目录...
-              </span>
+                {t("正在载入资源目录...")}</span>
             </div>
           )}
           {error && (
@@ -255,7 +254,7 @@ export default function ResourceManage() {
                 <WarningOctagonIcon size={16} weight="fill" />
               </Callout.Icon>
               <Callout.Text className="font-semibold">
-                <p>加载失败：{error}</p>
+                <p>{t("加载失败：")}{error}</p>
               </Callout.Text>
             </Callout.Root>
           )}
@@ -265,7 +264,7 @@ export default function ResourceManage() {
                 <TrayIcon size={16} weight="fill" />
               </Callout.Icon>
               <Callout.Text className="font-semibold">
-                <p>暂无已发布的资源</p>
+                <p>{t("暂无已发布的资源")}</p>
               </Callout.Text>
             </Callout.Root>
           )}
@@ -274,11 +273,11 @@ export default function ResourceManage() {
               <Table.Root className="min-w-max pt-1.5">
                 <Table.Header>
                   <Table.Row>
-                    <Table.ColumnHeaderCell>唯一标识</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>名称</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>类型</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>仓库</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>操作</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("唯一标识")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("名称")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("类型")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("仓库")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("操作")}</Table.ColumnHeaderCell>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
@@ -332,9 +331,7 @@ export default function ResourceManage() {
             !error &&
             items.some((item) => isLegacyItemId(item.entry.id)) && (
               <p className="px-3.5 pt-1.5 text-xs text-white/60">
-                旧版资源（LegacyItem）暂不支持在控制台编辑，您仍需要按照 v1
-                操作方式修改它们。
-              </p>
+                {t("旧版资源（LegacyItem）暂不支持在控制台编辑，您仍需要按照 v1 操作方式修改它们。")}</p>
             )}
         </div>
       </div>
@@ -350,7 +347,7 @@ const PAID_TYPE_LABELS: Record<string, string> = {
 
 function paidTypeLabel(paidType: string): string {
   const normalized = paidType.trim() || "free";
-  return PAID_TYPE_LABELS[normalized] ?? normalized;
+  return ccT(PAID_TYPE_LABELS[normalized] ?? normalized);
 }
 
 /**
@@ -368,6 +365,7 @@ function ManageResourceCard({
   onSelect: () => void;
   onDelete: () => void;
 }) {
+  const { t } = useCcI18n();
   const entry = item.entry;
 
   return (
@@ -423,14 +421,14 @@ function ManageResourceCard({
             </span>
             <button
               type="button"
-              aria-label="复制资源 ID"
-              title="复制资源 ID"
+              aria-label={t("复制资源 ID")}
+              title={t("复制资源 ID")}
               className="shrink-0 rounded p-0.5 text-white/35 transition-colors hover:bg-white/10 hover:text-white/70"
               onClick={(event) => {
                 event.stopPropagation();
                 void navigator.clipboard.writeText(entry.id).then(
-                  () => toast.success("已复制"),
-                  () => toast.error("复制失败"),
+                  () => toast.success(t("已复制")),
+                  () => toast.error(ccT("复制失败")),
                 );
               }}
             >

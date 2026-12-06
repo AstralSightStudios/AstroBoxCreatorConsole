@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertDialog,
@@ -49,6 +50,7 @@ function PresetRow({
   onEdit: (preset: ReviewPreset) => void;
   onDelete: (preset: ReviewPreset) => void;
 }) {
+  const { t } = useCcI18n();
   return (
     <div
       role="button"
@@ -70,16 +72,15 @@ function PresetRow({
           <ActionBadge action={preset.action} />
           {preset.rules.length > 0 && (
             <span className="text-[11px] text-sky-200/70">
-              引用 {preset.rules.length} 条准则
-            </span>
+              {t("引用")} {preset.rules.length} {t("条准则")}</span>
           )}
         </div>
         <p className="mt-1 line-clamp-2 text-xs leading-5 text-white/50">
-          {preset.body.trim() || "（仅引用准则，没有正文）"}
+          {preset.body.trim() || t("（仅引用准则，没有正文）")}
         </p>
       </div>
       <div className="flex shrink-0 items-center">
-        <Tooltip content="删除">
+        <Tooltip content={t("删除")}>
           <IconButton
             size="1"
             variant="ghost"
@@ -110,6 +111,7 @@ function PresetEditorDrawer({
   onClose: () => void;
   onRequestDelete: (preset: ReviewPreset) => void;
 }) {
+  const { t } = useCcI18n();
   const [draft, setDraft] = useState<ReviewPresetDraft>(EMPTY_DRAFT);
   const [error, setError] = useState("");
   const save = usePresetSave({
@@ -147,22 +149,21 @@ function PresetEditorDrawer({
     <FloatingDrawer
       open={open}
       onClose={onClose}
-      title={preset ? `编辑「${preset.title}」` : "新建预制回复"}
-      description="预制回复由所有审核员共用，保存后立刻生效"
+      title={preset ? t("编辑「{1}」", [preset.title]) : t("新建预制回复")}
+      description={t("预制回复由所有审核员共用，保存后立刻生效")}
       sideOnDesktop
     >
       <header className="flex items-center justify-between gap-3 px-5 pt-1.5">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[17px] font-[700] leading-none text-[color:var(--text-color)]">
-            {preset ? "编辑预制回复" : "新建预制回复"}
+            {preset ? t("编辑预制回复") : t("新建预制回复")}
           </h1>
           <p className="mt-1 truncate text-[12px] text-white/50">
-            保存后所有审核员立刻生效
-          </p>
+            {t("保存后所有审核员立刻生效")}</p>
         </div>
         <button
           type="button"
-          aria-label="关闭"
+          aria-label={t("关闭")}
           onClick={onClose}
           className="flex size-8 shrink-0 items-center justify-center rounded-full text-[color:var(--text-color)] opacity-60 transition hover:bg-[var(--nav-btn-bg)] hover:opacity-100"
         >
@@ -189,16 +190,14 @@ function PresetEditorDrawer({
               variant="soft"
               onClick={() => onRequestDelete(preset)}
             >
-              删除
-            </Button>
+              {t("删除")}</Button>
           )}
         </div>
         <div className="flex shrink-0 gap-2">
           <Button variant="soft" color="gray" onClick={onClose}>
-            取消
-          </Button>
+            {t("取消")}</Button>
           <Button disabled={save.isPending} onClick={submit}>
-            {save.isPending ? "保存中…" : "保存"}
+            {save.isPending ? t("保存中…") : t("保存")}
           </Button>
         </div>
       </footer>
@@ -211,6 +210,7 @@ function PresetEditorDrawer({
  * 数据与服务端 `/admin/review/presets` 同步，和审核工作台里的弹窗共用一份。
  */
 export default function ReviewPresetsPage() {
+  const { t } = useCcI18n();
   const presets = useReviewPresets();
   const [deleting, setDeleting] = useState<ReviewPreset | null>(null);
   const remove = usePresetRemove({ onSuccess: () => setDeleting(null) });
@@ -239,8 +239,8 @@ export default function ReviewPresetsPage() {
 
   return (
     <AdminPage
-      title="预制回复"
-      description="审核员共用的预设回复。点任意一条即可编辑，保存后所有审核员立刻生效。"
+      title={t("预制回复")}
+      description={t("审核员共用的预设回复。点任意一条即可编辑，保存后所有审核员立刻生效。")}
       requiredRoles={PRESET_ROLES}
       loading={presets.isLoading}
       error={loadError}
@@ -253,8 +253,8 @@ export default function ReviewPresetsPage() {
           className="min-w-[200px] flex-1"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索标题、内容或准则编号"
-          aria-label="搜索预制回复"
+          placeholder={t("搜索标题、内容或准则编号")}
+          aria-label={t("搜索预制回复")}
         >
           <TextField.Slot>
             <MagnifyingGlass size={14} />
@@ -262,19 +262,17 @@ export default function ReviewPresetsPage() {
         </TextField.Root>
         <Button onClick={() => setEditor({ preset: null })}>
           <Plus size={14} weight="bold" />
-          新建
-        </Button>
+          {t("新建")}</Button>
       </div>
 
       {presets.presets.length === 0 ? (
-        <Panel title="还没有预制回复">
+        <Panel title={t("还没有预制回复")}>
           <p className="py-2 text-sm text-white/45">
-            服务端同步到内容后会自动显示在这里，也可以点「新建」自行添加。
-          </p>
+            {t("服务端同步到内容后会自动显示在这里，也可以点「新建」自行添加。")}</p>
         </Panel>
       ) : groups.length === 0 ? (
-        <Panel title="没有匹配的预制回复">
-          <p className="py-2 text-sm text-white/45">换个关键词试试。</p>
+        <Panel title={t("没有匹配的预制回复")}>
+          <p className="py-2 text-sm text-white/45">{t("换个关键词试试。")}</p>
         </Panel>
       ) : (
         groups.map((group) => (
@@ -311,22 +309,20 @@ export default function ReviewPresetsPage() {
         }}
       >
         <AlertDialog.Content className="max-w-[420px]">
-          <AlertDialog.Title>删除预制回复</AlertDialog.Title>
+          <AlertDialog.Title>{t("删除预制回复")}</AlertDialog.Title>
           <AlertDialog.Description size="2">
-            「{deleting?.title}」会从所有审核员的列表里消失，无法恢复。
-          </AlertDialog.Description>
+            「{deleting?.title}{t("」会从所有审核员的列表里消失，无法恢复。")}</AlertDialog.Description>
           <div className="mt-4 flex justify-end gap-2">
             <AlertDialog.Cancel>
               <Button variant="soft" color="gray">
-                取消
-              </Button>
+                {t("取消")}</Button>
             </AlertDialog.Cancel>
             <Button
               color="red"
               disabled={remove.isPending}
               onClick={() => deleting && remove.mutate(deleting.id)}
             >
-              {remove.isPending ? "删除中…" : "删除"}
+              {remove.isPending ? t("删除中…") : t("删除")}
             </Button>
           </div>
         </AlertDialog.Content>

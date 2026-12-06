@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { ArrowClockwiseIcon, UserCircle, TextOutdent, TextIndent } from "@phosphor-icons/react";
 import { Button } from "@radix-ui/themes";
 import { motion } from "framer-motion";
@@ -29,6 +30,7 @@ export function PullRequestSwitcher({
   onSelect,
   onRefresh,
 }: PullRequestSwitcherProps) {
+  const { t } = useCcI18n();
   return (
     <aside
       className={`flex shrink-0 flex-col overflow-hidden rounded-[14px] border border-white/10 bg-nav-item shadow-sm transition-[width] duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
@@ -44,8 +46,8 @@ export function PullRequestSwitcher({
         {isCollapsed ? (
           <button
             type="button"
-            title="展开边栏"
-            aria-label="展开 PR 切换器"
+            title={t("展开边栏")}
+            aria-label={t("展开 PR 切换器")}
             onClick={onToggle}
             className="inline-flex h-9 w-4 cursor-pointer items-center justify-center rounded-lg text-white/60"
           >
@@ -71,12 +73,11 @@ export function PullRequestSwitcher({
               >
                 <ArrowClockwiseIcon size={16} />
               </motion.div>
-              刷新
-            </Button>
+              {t("刷新")}</Button>
             <button
               type="button"
-              title="收起边栏"
-              aria-label="收起 PR 切换器"
+              title={t("收起边栏")}
+              aria-label={t("收起 PR 切换器")}
               onClick={onToggle}
               className="inline-flex h-9 w-4 cursor-pointer items-center justify-center rounded-lg text-white/60"
             >
@@ -90,8 +91,7 @@ export function PullRequestSwitcher({
       <div className="flex-1 space-y-2 overflow-y-auto no-scrollbar">
         {pulls.length === 0 && !loadingPulls && (
           <div className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-center text-xs text-white/40">
-            暂无可审核 PR
-          </div>
+            {t("暂无可审核 PR")}</div>
         )}
         {pulls.map((pull) => {
           const key = reviewPullKey(pull);
@@ -144,8 +144,7 @@ export function PullRequestSwitcher({
                     <span className="inline-flex shrink-0 items-center gap-1.5">
                       {pull.source === "plugin" && (
                         <span className="rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[10px] text-violet-100">
-                          插件
-                        </span>
+                          {t("插件")}</span>
                       )}
                       {pull.state === "closed" && (
                         <span

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useMemo, useRef, useState } from "react";
 import {
     ArrowLeftIcon,
@@ -89,6 +90,7 @@ export function Sidebar({
     onDuplicateLayer,
     onMoveLayerTo,
 }: SidebarProps) {
+  const { t } = useCcI18n();
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const rowElsRef = useRef<Map<string, HTMLElement | null>>(new Map());
@@ -213,8 +215,8 @@ export function Sidebar({
                 <button
                     type="button"
                     onClick={onBack}
-                    title="返回发布页"
-                    aria-label="返回发布页"
+                    title={t("返回发布页")}
+                    aria-label={t("返回发布页")}
                     className="grid shrink-0 place-items-center rounded text-white/70 transition hover:bg-white/10 hover:text-white"
                     style={{ width: 34, height: 34 }}
                 >
@@ -222,21 +224,20 @@ export function Sidebar({
                 </button>
                 <div className="flex min-w-0 flex-1 flex-col gap-px">
                     <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium leading-[18px] text-white">
-                        <span className="truncate">壁纸编辑器</span>
+                        <span className="truncate">{t("壁纸编辑器")}</span>
                         <span className="shrink-0 text-[11px] font-normal text-[var(--color-editor-blue-fg)]">
-                            已保存
-                        </span>
+                            {t("已保存")}</span>
                     </span>
                     <span className="truncate text-[13px] leading-[18px] text-white/75">
-                        {title || "未命名壁纸"}
+                        {title || t("未命名壁纸")}
                     </span>
                 </div>
                 <button
                     type="button"
                     onClick={onUndo}
                     disabled={!canUndo}
-                    title="撤销"
-                    aria-label="撤销"
+                    title={t("撤销")}
+                    aria-label={t("撤销")}
                     className="grid shrink-0 place-items-center rounded text-white/45 transition hover:bg-white/10 hover:text-white disabled:opacity-25"
                     style={{ width: 28, height: 34 }}
                 >
@@ -246,8 +247,8 @@ export function Sidebar({
                     type="button"
                     onClick={onRedo}
                     disabled={!canRedo}
-                    title="重做"
-                    aria-label="重做"
+                    title={t("重做")}
+                    aria-label={t("重做")}
                     className="grid shrink-0 place-items-center rounded text-white/45 transition hover:bg-white/10 hover:text-white disabled:opacity-25"
                     style={{ width: 28, height: 34 }}
                 >
@@ -256,8 +257,8 @@ export function Sidebar({
                 <button
                     type="button"
                     onClick={onOpenJson}
-                    title="编辑 JSON"
-                    aria-label="编辑壁纸配置 JSON"
+                    title={t("编辑 JSON")}
+                    aria-label={t("编辑壁纸配置 JSON")}
                     className="grid shrink-0 place-items-center rounded text-white/45 transition hover:bg-white/10 hover:text-white"
                     style={{ width: 34, height: 34 }}
                 >
@@ -273,15 +274,13 @@ export function Sidebar({
                     selected
                     onClick={() => fileInputRef.current?.click()}
                 >
-                    上传测试壁纸
-                </EditorActionButton>
+                    {t("上传测试壁纸")}</EditorActionButton>
                 <EditorActionButton
                     icon={<DownloadSimpleIcon size={15} weight="regular" />}
                     disabled={!hasConfig}
                     onClick={onExport}
                 >
-                    导出全部设备壁纸
-                </EditorActionButton>
+                    {t("导出全部设备壁纸")}</EditorActionButton>
                 <input
                     ref={fileInputRef}
                     type="file"
@@ -302,16 +301,14 @@ export function Sidebar({
                         onClick={onSelectCanvas}
                         className="text-left text-[13px] font-medium leading-[18px] text-white/40 transition hover:text-white/75"
                     >
-                        画布属性
-                    </button>
+                        {t("画布属性")}</button>
                     <button
                         type="button"
                         onClick={onAddCanvas}
                         className="mt-2 flex h-[var(--editor-control-height)] items-center justify-center gap-1.5 rounded-md border border-white/10 text-[13px] text-white/65 transition hover:border-white/25 hover:text-white"
                     >
                         <PlusIcon size={14} weight="regular" />
-                        新建画布
-                    </button>
+                        {t("新建画布")}</button>
                 </div>
             )}
 
@@ -324,8 +321,7 @@ export function Sidebar({
                             className="pt-[9px] text-[13px] font-medium leading-[18px] text-white/40"
                             style={{ paddingLeft: 16 }}
                         >
-                            新建图层
-                        </h3>
+                            {t("新建图层")}</h3>
                         <div
                             className="grid w-full px-[9px] py-2"
                             style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}
@@ -333,12 +329,12 @@ export function Sidebar({
                             {LAYER_ADD_ITEMS.map((item) => (
                                 <EditorIconButton
                                     key={item.kind}
-                                    title={item.label}
+                                    title={t(item.label)}
                                     onClick={() => onAddLayer(item.kind)}
                                     style={{ height: 48, borderRadius: 8, flexDirection: "column", gap: 3 }}
                                 >
                                     {item.icon}
-                                    <span className="text-[11px] leading-[14px]">{item.label}</span>
+                                    <span className="text-[11px] leading-[14px]">{t(item.label)}</span>
                                 </EditorIconButton>
                             ))}
                         </div>
@@ -354,8 +350,7 @@ export function Sidebar({
                         className="pt-[9px] text-[13px] font-medium leading-[18px] text-white/40"
                         style={{ paddingLeft: 16 }}
                     >
-                        图层
-                    </h3>
+                        {t("图层")}</h3>
                     <div
                         ref={scrollRef}
                         className="wallpaper-layer-scroll relative min-h-0 flex-1 overflow-y-auto px-[9px] pt-[9px] pb-2"
@@ -396,8 +391,8 @@ export function Sidebar({
                                     >
                                         <span
                                             className="grid shrink-0 place-items-center text-white/35"
-                                            title="拖拽调整层级"
-                                            aria-label="拖拽调整层级"
+                                            title={t("拖拽调整层级")}
+                                            aria-label={t("拖拽调整层级")}
                                         >
                                             <DotsSixVerticalIcon size={14} weight="regular" />
                                         </span>
@@ -411,15 +406,14 @@ export function Sidebar({
                                             <span
                                                 className="mr-1 shrink-0 rounded-full px-1.5 text-[10px] leading-4 text-[var(--color-editor-blue-fg)]"
                                                 style={{ background: "var(--color-editor-blue-bg)" }}
-                                                title="该图层多设备同步已开启"
+                                                title={t("该图层多设备同步已开启")}
                                             >
-                                                同步
-                                            </span>
+                                                {t("同步")}</span>
                                         )}
                                         <button
                                             type="button"
-                                            title="复制图层"
-                                            aria-label={`复制图层 ${layer.name || layer.id}`}
+                                            title={t("复制图层")}
+                                            aria-label={t("复制图层 {1}", [layer.name || layer.id])}
                                             onPointerDown={(event) => event.stopPropagation()}
                                             onClick={(event) => {
                                                 event.stopPropagation();
@@ -432,8 +426,8 @@ export function Sidebar({
                                         </button>
                                         <button
                                             type="button"
-                                            title="删除图层"
-                                            aria-label={`删除图层 ${layer.name || layer.id}`}
+                                            title={t("删除图层")}
+                                            aria-label={t("删除图层 {1}", [layer.name || layer.id])}
                                             onPointerDown={(event) => event.stopPropagation()}
                                             onClick={(event) => {
                                                 event.stopPropagation();
@@ -449,8 +443,7 @@ export function Sidebar({
                             })}
                             {layers.length === 0 && (
                                 <p className="px-2 py-2 text-xs text-white/40">
-                                    暂无图层，点击上方按钮新建。
-                                </p>
+                                    {t("暂无图层，点击上方按钮新建。")}</p>
                             )}
                         </div>
 
@@ -495,8 +488,7 @@ export function Sidebar({
                                 className="flex items-center gap-2 px-3 py-1.5 text-left text-[13px] text-white/75 transition hover:bg-white/10"
                             >
                                 <CopyIcon size={14} weight="regular" />
-                                复制图层
-                            </button>
+                                {t("复制图层")}</button>
                             <button
                                 type="button"
                                 onClick={() => {
@@ -506,8 +498,7 @@ export function Sidebar({
                                 className="flex items-center gap-2 px-3 py-1.5 text-left text-[13px] text-red-300 transition hover:bg-white/10"
                             >
                                 <TrashIcon size={14} weight="regular" />
-                                删除图层
-                            </button>
+                                {t("删除图层")}</button>
                         </div>
                     )}
                 </div>
@@ -515,8 +506,7 @@ export function Sidebar({
 
             {!hasConfig && (
                 <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-white/40">
-                    从预设或导入配置开始
-                </div>
+                    {t("从预设或导入配置开始")}</div>
             )}
         </aside>
     );

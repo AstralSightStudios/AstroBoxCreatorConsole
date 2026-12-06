@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { Button, Dialog } from "~/components/ScaleAwareThemes";
 import { ScrollArea } from "~/components/scroll-area";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -54,6 +55,7 @@ function parsePayload(jsonText: string): ExplorePayload | null {
 }
 
 export default function ExplorePageManager() {
+  const { t } = useCcI18n();
   const accountState = useAccountState();
   const env = useRepoEnv();
   const [jsonText, setJsonText] = useState("");
@@ -82,7 +84,7 @@ export default function ExplorePageManager() {
       const formatted = prettyJson(text);
       setJsonText(formatted);
       localStorage.setItem(DRAFT_KEY, formatted);
-      toast.success(`已加载 ${env.repoName} 的 explore_v2.json`);
+      toast.success(t("已加载 {1} 的 explore_v2.json", [env.repoName]));
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -123,11 +125,11 @@ export default function ExplorePageManager() {
 
   const submit = async () => {
     if (!accountState.github?.token) {
-      toast.error("请先登录 GitHub 账号");
+      toast.error(ccT("请先登录 GitHub 账号"));
       return;
     }
     if (!jsonValid) {
-      toast.error("JSON 格式不正确");
+      toast.error(ccT("JSON 格式不正确"));
       return;
     }
     setSubmitting(true);
@@ -139,7 +141,7 @@ export default function ExplorePageManager() {
         newFolders: managerState.newFolders,
         branch,
       });
-      toast.success("探索页 PR 已创建");
+      toast.success(t("探索页 PR 已创建"));
       setManagerState(EMPTY_MANAGER_STATE);
       openUrl(result.htmlUrl);
     } catch (err) {
@@ -153,7 +155,7 @@ export default function ExplorePageManager() {
     <div className="flex h-full flex-col gap-2 overflow-hidden px-2 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/55">
         <span>
-          目标仓库{" "}
+          {t("目标仓库")}{" "}
           <span className="font-mono-sarasa text-white/80">
             {env.owner}/{env.repoName}
           </span>
@@ -161,15 +163,14 @@ export default function ExplorePageManager() {
         </span>
         <span className="text-white/30">·</span>
         <span>
-          素材路径相对于{" "}
+          {t("素材路径相对于")}{" "}
           <span className="font-mono-sarasa text-white/75">blogs/</span>
-          ，预览时自动补全前缀并经 Tauri 后端代理避免 CORS
-        </span>
+          {t("，预览时自动补全前缀并经 Tauri 后端代理避免 CORS")}</span>
       </div>
 
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex min-w-[260px] flex-1 flex-col gap-1 text-xs text-white/60">
-          <span>PR 分支</span>
+          <span>{t("PR 分支")}</span>
           <input
             value={branch}
             onChange={(event) => setBranch(event.target.value)}
@@ -178,23 +179,20 @@ export default function ExplorePageManager() {
         </label>
         <div className="flex flex-wrap items-center gap-1.5">
           <Button size="2" variant="soft" onClick={loadRemote} disabled={loading}>
-            从 main 载入
-          </Button>
-          <Button size="2" variant="soft" onClick={resetDraft}>重置草稿</Button>
-          <Button size="2" variant="soft" onClick={formatCurrentJson}>格式化</Button>
+            {t("从 main 载入")}</Button>
+          <Button size="2" variant="soft" onClick={resetDraft}>{t("重置草稿")}</Button>
+          <Button size="2" variant="soft" onClick={formatCurrentJson}>{t("格式化")}</Button>
           <Button size="2" variant="soft" onClick={() => setManagerOpen(true)}>
-            素材管理
-            {pendingChanges > 0 && (
+            {t("素材管理")}{pendingChanges > 0 && (
               <span className="ml-1 rounded-full bg-emerald-500/25 px-1.5 text-[10px] text-emerald-100">
                 {pendingChanges}
               </span>
             )}
           </Button>
           <Button size="2" variant="soft" onClick={() => setPreviewOpen(true)} disabled={!jsonValid}>
-            预览
-          </Button>
+            {t("预览")}</Button>
           <Button size="2" onClick={submit} disabled={submitting || !jsonValid}>
-            {submitting ? "提交中" : "提交 PR"}
+            {submitting ? t("提交中") : t("提交 PR")}
           </Button>
         </div>
       </div>
@@ -212,7 +210,7 @@ export default function ExplorePageManager() {
         />
       </div>
       {!jsonValid && (
-        <p className="text-xs text-red-200">JSON 解析失败，预览和提交都不会生效。</p>
+        <p className="text-xs text-red-200">{t("JSON 解析失败，预览和提交都不会生效。")}</p>
       )}
 
       <BlogsManagerDialog
@@ -227,7 +225,7 @@ export default function ExplorePageManager() {
           maxWidth="var(--ui-viewport-width)"
           className="!w-[min(calc(var(--ui-viewport-width)-2rem),1600px)] !max-w-none !p-3"
         >
-          <Dialog.Title>探索页预览</Dialog.Title>
+          <Dialog.Title>{t("探索页预览")}</Dialog.Title>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
             <div className="flex gap-2">
               {[1440, 1280, 1024, 768].map((width) => (
@@ -242,7 +240,7 @@ export default function ExplorePageManager() {
               ))}
             </div>
             <Dialog.Close>
-              <Button size="1" variant="soft">关闭</Button>
+              <Button size="1" variant="soft">{t("关闭")}</Button>
             </Dialog.Close>
           </div>
           <ScrollArea
@@ -258,8 +256,7 @@ export default function ExplorePageManager() {
               />
             ) : (
               <div className="grid min-h-[300px] place-items-center text-sm text-red-100">
-                JSON 无法解析
-              </div>
+                {t("JSON 无法解析")}</div>
             )}
           </ScrollArea>
         </Dialog.Content>

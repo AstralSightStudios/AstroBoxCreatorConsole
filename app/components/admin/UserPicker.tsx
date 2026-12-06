@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, Spinner } from "~/components/ScaleAwareThemes";
@@ -33,9 +34,10 @@ function userSubtitle(user: AdminUserSummary) {
 }
 
 function BanPill({ kind }: { kind: string }) {
+  const { t } = useCcI18n();
     return (
         <Badge color="red" variant="soft">
-            {kind === "platform" ? "平台封" : "社交封"}
+            {kind === "platform" ? t("平台封") : t("社交封")}
         </Badge>
     );
 }
@@ -55,6 +57,7 @@ export function UserPicker({
     onChange: (next: AdminUserSummary[]) => void;
     disabled?: boolean;
 }) {
+  const { t } = useCcI18n();
     const [search, setSearch] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
 
@@ -106,7 +109,7 @@ export function UserPicker({
                     value={search}
                     disabled={disabled}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="搜索昵称 / 用户名 / 邮箱 / userId"
+                    placeholder={t("搜索昵称 / 用户名 / 邮箱 / userId")}
                 />
             </div>
 
@@ -115,8 +118,7 @@ export function UserPicker({
                     {pending || usersQuery.isFetching ? (
                         <div className="flex items-center justify-center gap-2 px-3 py-6 text-sm text-white/50">
                             <Spinner size="2" />
-                            搜索中
-                        </div>
+                            {t("搜索中")}</div>
                     ) : usersQuery.isError ? (
                         <div className="flex flex-col items-center gap-2 px-3 py-5 text-sm text-red-100">
                             <span className="break-all text-center">
@@ -128,13 +130,11 @@ export function UserPicker({
                                 color="red"
                                 onClick={() => void usersQuery.refetch()}
                             >
-                                重试
-                            </Button>
+                                {t("重试")}</Button>
                         </div>
                     ) : candidates.length === 0 ? (
                         <p className="px-3 py-6 text-center text-sm text-white/50">
-                            没有匹配的账号
-                        </p>
+                            {t("没有匹配的账号")}</p>
                     ) : (
                         <div className="flex max-h-64 min-w-0 flex-col divide-y divide-white/5 overflow-y-auto">
                             {candidates.map((user) => {
@@ -179,8 +179,8 @@ export function UserPicker({
                                                         color="gray"
                                                         variant="soft"
                                                     >
-                                                        {ROLE_LABELS[role] ??
-                                                            role}
+                                                        {t(ROLE_LABELS[role] ??
+                                                            role)}
                                                     </Badge>
                                                 ))}
                                                 {user.activeBans.map((ban) => (
@@ -196,8 +196,7 @@ export function UserPicker({
                                         </span>
                                         {added ? (
                                             <span className="shrink-0 text-xs text-emerald-200/80">
-                                                已添加
-                                            </span>
+                                                {t("已添加")}</span>
                                         ) : (
                                             <UserPlusIcon
                                                 size={16}
@@ -215,8 +214,7 @@ export function UserPicker({
             <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
                     <span className="text-xs text-white/50">
-                        已选 {selected.length} 位收件人
-                    </span>
+                        {t("已选")} {selected.length} {t("位收件人")}</span>
                     {selected.length > 0 && (
                         <button
                             type="button"
@@ -224,14 +222,12 @@ export function UserPicker({
                             onClick={() => onChange([])}
                             className="text-xs text-white/45 transition enabled:hover:text-white"
                         >
-                            清空
-                        </button>
+                            {t("清空")}</button>
                     )}
                 </div>
                 {selected.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-white/15 px-3 py-4 text-center text-sm text-white/40">
-                        还没有选择收件人
-                    </p>
+                        {t("还没有选择收件人")}</p>
                 ) : (
                     <ul className="flex max-h-56 min-w-0 flex-col divide-y divide-white/5 overflow-y-auto rounded-xl border border-white/10 bg-black/15">
                         {selected.map((user) => {
@@ -264,8 +260,8 @@ export function UserPicker({
                                     <button
                                         type="button"
                                         disabled={disabled}
-                                        aria-label={`移除收件人 ${name}`}
-                                        title={`移除 ${name}`}
+                                        aria-label={t("移除收件人 {1}", [name])}
+                                        title={t("移除 {1}", [name])}
                                         onClick={() => removeUser(user.userId)}
                                         className="grid size-6 shrink-0 place-items-center rounded-full text-white/45 transition enabled:hover:bg-red-400/20 enabled:hover:text-red-100"
                                     >

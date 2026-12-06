@@ -1,3 +1,4 @@
+import { ccT, useCcI18n } from "~/i18n/core";
 import { Spinner } from "@radix-ui/themes";
 
 /**
@@ -5,7 +6,7 @@ import { Spinner } from "@radix-ui/themes";
  * className 用于按场景微调内边距（默认 py-10）。
  */
 export function LoadingIndicator({
-  text = "加载中",
+  text = ccT("加载中"),
   hint,
   className = "py-10",
 }: {
@@ -13,6 +14,7 @@ export function LoadingIndicator({
   hint?: string;
   className?: string;
 }) {
+  const { t } = useCcI18n();
   return (
     <div
       className={`flex flex-col items-center justify-center gap-2 text-sm text-white/50 ${className}`}

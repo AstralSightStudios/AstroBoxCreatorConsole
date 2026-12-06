@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { Button, Dialog, Flex } from "~/components/ScaleAwareThemes";
 import { ScrollArea } from "~/components/scroll-area";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +15,7 @@ const FETCH_DELAY_MS = 4_500;
 
 /** 启动后拉取官网公告并逐条弹窗展示；看过的内容不再重复弹出。 */
 export default function BroadcastDialogHost() {
+  const { t } = useCcI18n();
   const [queue, setQueue] = useState<BroadcastItem[]>([]);
   const startedRef = useRef(false);
 
@@ -65,13 +67,13 @@ export default function BroadcastDialogHost() {
             {contentHtml ? (
               <div dangerouslySetInnerHTML={{ __html: contentHtml }} />
             ) : (
-              <p className="text-white/40">（无正文）</p>
+              <p className="text-white/40">{t("（无正文）")}</p>
             )}
           </div>
         </ScrollArea>
 
         <Flex justify="end" gap="3">
-          <Button onClick={dismissCurrent}>知道了</Button>
+          <Button onClick={dismissCurrent}>{t("知道了")}</Button>
         </Flex>
       </Dialog.Content>
     </Dialog.Root>

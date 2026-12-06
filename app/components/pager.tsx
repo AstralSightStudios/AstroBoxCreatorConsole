@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useCallback, useMemo, useState } from "react";
 import { Button, Select } from "~/components/ScaleAwareThemes";
@@ -93,6 +94,7 @@ export function Pager({
   disabled = false,
   className = "",
 }: PagerProps) {
+  const { t } = useCcI18n();
   const smallestOption = pageSizeOptions[0] ?? slice.pageSize;
   const canResize = Boolean(onPageSizeChange);
   if (slice.total === 0) return null;
@@ -106,16 +108,16 @@ export function Pager({
 
   return (
     <nav
-      aria-label="分页"
+      aria-label={t("分页")}
       className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-white/55 ${className}`}
     >
       <span>
-        显示 {slice.from}–{slice.to} / {slice.total}
+        {t("显示")} {slice.from}–{slice.to} / {slice.total}
       </span>
       <div className="flex flex-wrap items-center gap-2">
         {onPageSizeChange && (
           <div className="flex items-center gap-1.5">
-            <span className="text-xs">每页</span>
+            <span className="text-xs">{t("每页")}</span>
             <Select.Root
               size="1"
               value={String(slice.pageSize)}
@@ -126,8 +128,7 @@ export function Pager({
               <Select.Content position="popper">
                 {sizes.map((size) => (
                   <Select.Item key={size} value={String(size)}>
-                    {size} 条
-                  </Select.Item>
+                    {size} {t("条")}</Select.Item>
                 ))}
               </Select.Content>
             </Select.Root>
@@ -140,7 +141,7 @@ export function Pager({
               size="1"
               variant="soft"
               color="gray"
-              aria-label="上一页"
+              aria-label={t("上一页")}
               disabled={disabled || slice.page <= 1}
               onClick={() => onPageChange(slice.page - 1)}
             >
@@ -157,7 +158,7 @@ export function Pager({
                   size="1"
                   variant={item === slice.page ? "solid" : "soft"}
                   color={item === slice.page ? undefined : "gray"}
-                  aria-label={`第 ${item} 页`}
+                  aria-label={t("第 {1} 页", [item])}
                   aria-current={item === slice.page ? "page" : undefined}
                   disabled={disabled}
                   onClick={() => onPageChange(item)}
@@ -171,7 +172,7 @@ export function Pager({
               size="1"
               variant="soft"
               color="gray"
-              aria-label="下一页"
+              aria-label={t("下一页")}
               disabled={disabled || slice.page >= slice.pageCount}
               onClick={() => onPageChange(slice.page + 1)}
             >

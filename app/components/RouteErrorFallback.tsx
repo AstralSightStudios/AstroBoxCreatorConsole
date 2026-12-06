@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { ArrowCounterClockwiseIcon, HouseIcon } from "@phosphor-icons/react";
 import { Button } from "@radix-ui/themes";
 import { useNavigate, useRouteError } from "react-router";
@@ -17,7 +18,7 @@ function errorMessage(error: unknown): string {
       return String(error);
     }
   }
-  return String(error ?? "未知错误");
+  return String(error ?? ccT("未知错误"));
 }
 
 /**
@@ -25,6 +26,7 @@ function errorMessage(error: unknown): string {
  * 避免整个应用白屏、用户无法返回。
  */
 export default function RouteErrorFallback() {
+  const { t } = useCcI18n();
   const error = useRouteError();
   const navigate = useNavigate();
   const message = errorMessage(error).slice(0, 300);
@@ -32,10 +34,9 @@ export default function RouteErrorFallback() {
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-bg p-4">
       <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-center">
-        <p className="text-lg font-semibold text-white">页面出现异常</p>
+        <p className="text-lg font-semibold text-white">{t("页面出现异常")}</p>
         <p className="mt-2 text-sm leading-6 text-white/55">
-          当前页面渲染出错，已被错误边界拦截。你可以返回上一页或回到首页继续操作。
-        </p>
+          {t("当前页面渲染出错，已被错误边界拦截。你可以返回上一页或回到首页继续操作。")}</p>
         {message && (
           <p className="mt-3 break-all rounded-lg border border-amber-400/20 bg-amber-400/5 px-3 py-2 font-mono text-xs leading-5 text-amber-200/80">
             {message}
@@ -59,12 +60,10 @@ export default function RouteErrorFallback() {
             }}
           >
             <ArrowCounterClockwiseIcon size={15} />
-            返回上一页
-          </Button>
+            {t("返回上一页")}</Button>
           <Button variant="solid" onClick={() => navigate("/", { replace: true })}>
             <HouseIcon size={15} />
-            回到首页
-          </Button>
+            {t("回到首页")}</Button>
         </div>
       </div>
     </div>

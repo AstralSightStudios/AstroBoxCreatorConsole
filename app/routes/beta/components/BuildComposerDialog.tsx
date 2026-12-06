@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import {
     CheckCircleIcon,
     FileArrowUpIcon,
@@ -90,6 +91,7 @@ export default function BuildComposerDialog({
     maxPackageBytes: number;
     onCreated: (build: BetaBuild) => void;
 }) {
+  const { t } = useCcI18n();
     const [version, setVersion] = useState("");
     const [versionEdited, setVersionEdited] = useState(false);
     // 包里读不出 versionCode 时才手填
@@ -141,7 +143,7 @@ export default function BuildComposerDialog({
         const map = new Map<string, string>();
         rows.forEach((row, index) => {
             if (row.key === key) return;
-            const label = row.file?.name || `包体 ${index + 1}`;
+            const label = row.file?.name || t("包体 {1}", [index + 1]);
             row.devices.forEach((device) => map.set(device, label));
         });
         return map;
@@ -152,7 +154,7 @@ export default function BuildComposerDialog({
     };
 
     const pickFor = async (key: string) => {
-        const [file] = await pickFiles({ accept: PACKAGE_ACCEPT[restype], title: "选择测试包" });
+        const [file] = await pickFiles({ accept: PACKAGE_ACCEPT[restype], title: t("选择测试包") });
         if (!file) return;
         if (file.size > maxPackageBytes) {
             toast.error(`包体不能超过 ${formatBytes(maxPackageBytes)}`);
@@ -174,18 +176,18 @@ export default function BuildComposerDialog({
 
     const problems = useMemo(() => {
         const list: string[] = [];
-        if (!version.trim()) list.push("填写版本号");
-        if (reading) list.push("正在读取包体版本");
-        else if (packageCodes.length > 1) list.push(`各包体的 versionCode 不一致（${packageCodes.join(" / ")}）`);
-        else if (versionCode === undefined || versionCode < 1) list.push("填写 versionCode");
-        else if (versionCode <= topVersionCode) list.push(`versionCode 需大于 ${topVersionCode}`);
-        if (rows.length === 0) list.push("至少添加一个包体");
+        if (!version.trim()) list.push(t("填写版本号"));
+        if (reading) list.push(t("正在读取包体版本"));
+        else if (packageCodes.length > 1) list.push(t("各包体的 versionCode 不一致（{1}）", [packageCodes.join(" / ")]));
+        else if (versionCode === undefined || versionCode < 1) list.push(t("填写 versionCode"));
+        else if (versionCode <= topVersionCode) list.push(t("versionCode 需大于 {1}", [topVersionCode]));
+        if (rows.length === 0) list.push(t("至少添加一个包体"));
         rows.forEach((row, index) => {
-            if (!row.file) list.push(`包体 ${index + 1} 还没选择文件`);
-            if (row.devices.length === 0) list.push(`包体 ${index + 1} 还没选择设备`);
+            if (!row.file) list.push(t("包体 {1} 还没选择文件", [index + 1]));
+            if (row.devices.length === 0) list.push(t("包体 {1} 还没选择设备", [index + 1]));
             const unsupported = row.devices.filter((id) => !allowedDeviceIds.has(id));
             if (unsupported.length > 0) {
-                list.push(`包体 ${index + 1} 含不支持的设备：${unsupported.join("、")}`);
+                list.push(t("包体 {1} 含不支持的设备：{2}", [index + 1, unsupported.join("、")]));
             }
         });
         return list;
@@ -207,7 +209,7 @@ export default function BuildComposerDialog({
                         fileId = result.id;
                         updateRow(row.key, { uploadedId: fileId, progress: 1, error: "" });
                     } catch (error) {
-                        updateRow(row.key, { error: describeBetaError(error, "上传失败") });
+                        updateRow(row.key, { error: describeBetaError(error, t("上传失败")) });
                         throw error;
                     }
                 }
@@ -227,8 +229,8 @@ export default function BuildComposerDialog({
                 files: uploaded,
                 notify,
             });
-            toast.success(`版本 ${build.version} 已发布`, {
-                description: notify ? "已通知所有测试者" : undefined,
+            toast.success(t("版本 {1} 已发布", [build.version]), {
+                description: notify ? t("已通知所有测试者") : undefined,
             });
             onCreated(build);
             onOpenChange(false);
@@ -243,18 +245,17 @@ export default function BuildComposerDialog({
     return (
         <Dialog.Root open={open} onOpenChange={handleOpenChange}>
             <Dialog.Content maxWidth="640px" aria-describedby={undefined}>
-                <Dialog.Title>发布测试版本</Dialog.Title>
+                <Dialog.Title>{t("发布测试版本")}</Dialog.Title>
 
                 <div className="mt-4 flex flex-col gap-4">
                     <div className="grid gap-3 sm:grid-cols-[200px_1fr]">
                         <div className="flex flex-col gap-3">
                             <label className="flex flex-col gap-1.5">
                                 <Text size="2" weight="medium">
-                                    版本号
-                                </Text>
+                                    {t("版本号")}</Text>
                                 <TextField.Root
                                     value={version}
-                                    placeholder="如 1.2.0-beta.1"
+                                    placeholder={t("如 1.2.0-beta.1")}
                                     maxLength={40}
                                     disabled={submitting}
                                     onChange={(event) => {
@@ -278,8 +279,7 @@ export default function BuildComposerDialog({
                         </div>
                         <label className="flex flex-col gap-1.5">
                             <Text size="2" weight="medium">
-                                测试说明
-                            </Text>
+                                {t("测试说明")}</Text>
                             <TextArea
                                 value={changelog}
                                 maxLength={4000}
@@ -293,8 +293,7 @@ export default function BuildComposerDialog({
                     <div className="flex flex-col gap-2">
                         <div className="flex items-center justify-between">
                             <Text size="2" weight="medium">
-                                包体与设备
-                            </Text>
+                                {t("包体与设备")}</Text>
                             <Button
                                 size="1"
                                 variant="soft"
@@ -303,8 +302,7 @@ export default function BuildComposerDialog({
                                 onClick={() => setRows((current) => [...current, newRow()])}
                             >
                                 <PlusIcon size={14} />
-                                添加包体
-                            </Button>
+                                {t("添加包体")}</Button>
                         </div>
                         {rows.map((row, index) => (
                             <div
@@ -324,7 +322,7 @@ export default function BuildComposerDialog({
                                             <FileArrowUpIcon size={18} className="shrink-0 text-white/60" />
                                         )}
                                         <span className="min-w-0 flex-1 truncate">
-                                            {row.file ? row.file.name : `选择包体文件 ${index + 1}`}
+                                            {row.file ? row.file.name : t("选择包体文件 {1}", [index + 1])}
                                         </span>
                                         {row.file && (
                                             <span className="shrink-0 text-xs text-white/45">{formatBytes(row.file.size)}</span>
@@ -351,8 +349,8 @@ export default function BuildComposerDialog({
                                         {row.info.versionCode !== undefined
                                             ? formatPackageVersion(row.info)
                                             : row.info.readable
-                                              ? "包内没有 versionCode"
-                                              : (row.info.reason ?? "无法读取版本")}
+                                              ? t("包内没有 versionCode")
+                                              : (row.info.reason ?? t("无法读取版本"))}
                                         {row.info.identity ? ` · ${row.info.identity}` : ""}
                                     </Text>
                                 )}
@@ -378,21 +376,19 @@ export default function BuildComposerDialog({
 
                     <label className="flex items-center gap-2">
                         <Checkbox checked={notify} disabled={submitting} onCheckedChange={(value) => setNotify(value === true)} />
-                        <Text size="2">通知测试者</Text>
+                        <Text size="2">{t("通知测试者")}</Text>
                     </label>
                 </div>
 
                 <div className="mt-5 flex items-center justify-between gap-3">
                     <Text size="1" color={problems.length > 0 ? "amber" : "gray"} className="min-w-0 truncate">
-                        {problems[0] ?? "准备就绪"}
+                        {problems[0] ?? t("准备就绪")}
                     </Text>
                     <div className="flex shrink-0 gap-2">
                         <Button variant="soft" color="gray" disabled={submitting} onClick={() => handleOpenChange(false)}>
-                            取消
-                        </Button>
+                            {t("取消")}</Button>
                         <Button loading={submitting} disabled={problems.length > 0} onClick={() => void submit()}>
-                            上传并发布
-                        </Button>
+                            {t("上传并发布")}</Button>
                     </div>
                 </div>
             </Dialog.Content>

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { XIcon } from "@phosphor-icons/react";
 import FloatingDrawer from "~/components/drawer/FloatingDrawer";
 import { Button } from "~/components/ScaleAwareThemes";
@@ -56,13 +57,14 @@ export default function ReviewFilterDrawer({
   onStateFilterChange,
   onSourceFilterChange,
 }: ReviewFilterDrawerProps) {
+  const { t } = useCcI18n();
   const sourceOptions: Array<{ value: ReviewSource | "all"; label: string }> = [
-    { value: "all", label: "全部来源" },
+    { value: "all", label: t("全部来源") },
     ...(canReviewResource
-      ? [{ value: "resource" as const, label: "资源 PR" }]
+      ? [{ value: "resource" as const, label: t("资源 PR") }]
       : []),
     ...(canReviewPlugin
-      ? [{ value: "plugin" as const, label: "插件 PR" }]
+      ? [{ value: "plugin" as const, label: t("插件 PR") }]
       : []),
   ];
 
@@ -75,23 +77,21 @@ export default function ReviewFilterDrawer({
     <FloatingDrawer
       open={open}
       onClose={onClose}
-      title="筛选"
-      description="按审核状态与 PR 来源筛选审核列表"
+      title={t("筛选")}
+      description={t("按审核状态与 PR 来源筛选审核列表")}
       sideOnDesktop
-      handleLabel="收起筛选"
+      handleLabel={t("收起筛选")}
     >
       <header className="flex items-center justify-between gap-3 px-5.5 pt-1.5">
         <div className="min-w-0 flex-1">
           <h1 className="text-[17px] font-[700] leading-none text-[color:var(--text-color)]">
-            筛选
-          </h1>
+            {t("筛选")}</h1>
           <p className="mt-1 truncate text-[12px] text-white/50">
-            按审核状态与 PR 来源筛选
-          </p>
+            {t("按审核状态与 PR 来源筛选")}</p>
         </div>
         <button
           type="button"
-          aria-label="关闭筛选"
+          aria-label={t("关闭筛选")}
           onClick={onClose}
           className="flex size-8 shrink-0 items-center justify-center rounded-full text-[color:var(--text-color)] opacity-60 transition hover:bg-[var(--nav-btn-bg)] hover:opacity-100"
         >
@@ -101,7 +101,7 @@ export default function ReviewFilterDrawer({
 
       <div className="mt-4 flex-1 overflow-y-auto px-5.5 pb-5">
         <section>
-          <h2 className="text-sm font-medium text-white/70">审核状态</h2>
+          <h2 className="text-sm font-medium text-white/70">{t("审核状态")}</h2>
           <div className="mt-2 flex flex-wrap gap-2">
             {STATE_OPTIONS.map((option) => (
               <FilterOption
@@ -109,14 +109,14 @@ export default function ReviewFilterDrawer({
                 active={stateFilter === option.value}
                 onClick={() => onStateFilterChange(option.value)}
               >
-                {option.label}
+                {t(option.label)}
               </FilterOption>
             ))}
           </div>
         </section>
 
         <section className="mt-5">
-          <h2 className="text-sm font-medium text-white/70">来源</h2>
+          <h2 className="text-sm font-medium text-white/70">{t("来源")}</h2>
           <div className="mt-2 flex flex-wrap gap-2">
             {sourceOptions.map((option) => (
               <FilterOption
@@ -124,7 +124,7 @@ export default function ReviewFilterDrawer({
                 active={sourceFilter === option.value}
                 onClick={() => onSourceFilterChange(option.value)}
               >
-                {option.label}
+                {t(option.label)}
               </FilterOption>
             ))}
           </div>
@@ -133,9 +133,8 @@ export default function ReviewFilterDrawer({
 
       <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-white/10 px-5.5 py-3">
         <Button variant="soft" color="gray" onClick={reset}>
-          重置
-        </Button>
-        <Button onClick={onClose}>完成</Button>
+          {t("重置")}</Button>
+        <Button onClick={onClose}>{t("完成")}</Button>
       </footer>
     </FloatingDrawer>
   );

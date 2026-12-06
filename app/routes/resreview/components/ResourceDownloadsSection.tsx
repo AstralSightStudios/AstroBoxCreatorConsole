@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLineDown,
@@ -80,8 +81,9 @@ function UpdateLogCard({
   expanded: boolean;
   onToggle: () => void;
 }) {
+  const { t } = useCcI18n();
   const { log, duplicate } = folded;
-  const version = log.version || "未填写版本";
+  const version = log.version || t("未填写版本");
 
   // 箭头固定占据行首位置：折叠与展开两种状态下坐标一致，切换时不会位移。
   // 非重复日志没有折叠概念，用同尺寸占位块保持纵向对齐。
@@ -110,8 +112,8 @@ function UpdateLogCard({
           <button
             type="button"
             onClick={onToggle}
-            title="收起"
-            aria-label={`收起 ${version} 的更新日志`}
+            title={t("收起")}
+            aria-label={t("收起 {1} 的更新日志", [version])}
             className={`${toggleSize} grid place-items-center rounded text-white/40 transition hover:bg-white/15 hover:text-white`}
           >
             <CaretUpIcon size={12} />
@@ -131,20 +133,20 @@ function UpdateLogCard({
     <button
       type="button"
       onClick={onToggle}
-      title="展开完整更新日志"
+      title={t("展开完整更新日志")}
       className="flex w-full min-w-0 items-center gap-1.5 rounded-md border border-dashed border-white/10 bg-white/[0.02] px-2 py-1.5 text-left transition hover:border-white/25 hover:bg-white/[0.05]"
     >
       <span className={`${toggleSize} grid place-items-center text-white/40`}>
         <CaretDownIcon size={12} />
       </span>
       <span className="min-w-0 flex-1 truncate text-xs text-white/55">
-        {version} · 内容与上方日志相同
-      </span>
+        {version} {t("· 内容与上方日志相同")}</span>
     </button>
   );
 }
 
 function KindBadge({ kind }: { kind: DownloadGroup["kind"] }) {
+  const { t } = useCcI18n();
   const trial = kind === "试用包";
   return (
     <span
@@ -154,12 +156,13 @@ function KindBadge({ kind }: { kind: DownloadGroup["kind"] }) {
           : "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
       }`}
     >
-      {trial ? "试用版" : "正式版"}
+      {trial ? t("试用版") : t("正式版")}
     </span>
   );
 }
 
 export function ResourceDownloadsSection({ resource }: { resource: PrResourcePreview }) {
+  const { t } = useCcI18n();
   const [deviceNameMap, setDeviceNameMap] = useState<Map<string, string>>(new Map());
   const [downloadingAll, setDownloadingAll] = useState(false);
   /** 用户手动展开的重复日志，key = `${分组下标}:${日志下标}`。 */
@@ -216,11 +219,11 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
         buildDecryptOptions(),
       );
       if (!result) return;
-      const target = isAndroidRuntime() ? "到系统下载目录" : "";
+      const target = isAndroidRuntime() ? t("到系统下载目录") : "";
       toast.success(
         result.decrypted
-          ? `已保存${target}，包体已解密`
-          : `已保存${target}`,
+          ? t("已保存{1}，包体已解密", [target])
+          : t("已保存{1}", [target]),
       );
     } catch (err) {
       toast.error(
@@ -256,18 +259,18 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
         } catch (err) {
           failed += 1;
           toast.error(
-            `${group.file || "文件"} 下载失败：${
+            `${group.file || ccT("文件")} 下载失败：${
               err instanceof Error ? err.message : String(err)
             }`,
           );
         }
       }
       if (failed === 0) {
-        const decryptedHint = decrypted > 0 ? `，其中 ${decrypted} 个已解密` : "";
+        const decryptedHint = decrypted > 0 ? t("，其中 {1} 个已解密", [decrypted]) : "";
         toast.success(
           isAndroidRuntime()
-            ? `已保存 ${downloadableGroups.length} 个包到系统下载目录${decryptedHint}`
-            : `已下载 ${downloadableGroups.length} 个包${decryptedHint}`,
+            ? t("已保存 {1} 个包到系统下载目录{2}", [downloadableGroups.length, decryptedHint])
+            : t("已下载 {1} 个包{2}", [downloadableGroups.length, decryptedHint]),
         );
       }
     } finally {
@@ -287,26 +290,24 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
       <div className="flex items-start gap-2">
         <KindBadge kind={group.kind} />
         <div className="min-w-0 flex-1 text-xs text-white/55">
-          支持设备：
-          {group.devices.map((device) => {
+          {t("支持设备：")}{group.devices.map((device) => {
             const name = deviceNameMap.get(device);
             return name ? `${device}（${name}）` : device;
           }).join(" / ") || "-"}
         </div>
       </div>
-      <div className="mt-1 text-xs text-white/55">版本：{group.version || "-"}</div>
+      <div className="mt-1 text-xs text-white/55">{t("版本：")}{group.version || "-"}</div>
       <div className="mt-1 text-xs text-white/55">
         versionCode：
-        {group.versionCode !== undefined ? group.versionCode : "未填写（无法检测更新）"}
+        {group.versionCode !== undefined ? group.versionCode : t("未填写（无法检测更新）")}
       </div>
       {isResPack && (
         <div className="mt-1 text-[11px] text-white/40">
-          以上为 manifest 记录的版本；资源包的包内版本（corona.json）与 themeId 见「规则检查 · 包体内容校验」。
-        </div>
+          {t("以上为 manifest 记录的版本；资源包的包内版本（corona.json）与 themeId 见「规则检查 · 包体内容校验」。")}</div>
       )}
       {foldedLogs.length > 0 && (
         <div className="mt-2 flex min-w-0 flex-col gap-1.5">
-          <div className="text-xs font-medium text-white/55">更新日志</div>
+          <div className="text-xs font-medium text-white/55">{t("更新日志")}</div>
           {foldedLogs.map((folded, logIndex) => {
             const key = `${groupIndex}:${logIndex}`;
             return (
@@ -321,8 +322,7 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
         </div>
       )}
       <div className="mt-1 break-all text-xs text-white/55">
-        文件：
-        <a
+        {t("文件：")}<a
           href={`https://github.com/${resource.entry.repo_owner}/${resource.entry.repo_name}/blob/${resource.ref}/${group.file}`}
           target="_blank"
           rel="noopener noreferrer"
@@ -338,10 +338,9 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
             className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-xs text-white hover:bg-white/20 transition"
           >
             <Download size={12} />
-            下载包
-          </button>
+            {t("下载包")}</button>
         ) : (
-          <span className="text-xs text-white/45">下载包</span>
+          <span className="text-xs text-white/45">{t("下载包")}</span>
         )}
       </div>
     </div>
@@ -351,7 +350,7 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
   return (
     <div className="relative min-w-0 rounded-lg border border-white/10 bg-black/20 p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-white/55">支持设备</span>
+        <span className="text-xs font-semibold text-white/55">{t("支持设备")}</span>
         {downloadableGroups.length > 0 && (
           <button
             onClick={() => void handleDownloadAll()}
@@ -359,14 +358,14 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
             className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-xs text-white hover:bg-white/20 transition disabled:opacity-50"
           >
             <ArrowLineDown size={12} />
-            {downloadingAll ? "下载中…" : "下载所有包"}
+            {downloadingAll ? t("下载中…") : t("下载所有包")}
           </button>
         )}
       </div>
       <div className="flex min-w-0 flex-col gap-2">
         {groupedDownloads.map(renderGroup)}
         {groupedDownloads.length === 0 && (
-          <div className="text-sm text-white/45">无包体配置</div>
+          <div className="text-sm text-white/45">{t("无包体配置")}</div>
         )}
       </div>
     </div>

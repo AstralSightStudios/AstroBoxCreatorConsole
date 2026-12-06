@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
     CopyIcon,
     EnvelopeSimpleIcon,
@@ -55,9 +56,9 @@ const RESULT_LABEL: Record<BetaInviteResultStatus, string> = {
 async function copy(text: string, label: string) {
     try {
         await navigator.clipboard.writeText(text);
-        toast.success(`已复制${label}`);
+        toast.success(ccT("已复制{1}", [label]));
     } catch {
-        toast.error("复制失败，请手动复制");
+        toast.error(ccT("复制失败，请手动复制"));
     }
 }
 
@@ -70,6 +71,7 @@ export default function TestersPanel({
     closed: boolean;
     onSeatsChanged?: (used: number) => void;
 }) {
+  const { t } = useCcI18n();
     const [testers, setTesters] = useState<BetaTester[]>([]);
     const [limit, setLimit] = useState(0);
     const [used, setUsed] = useState(0);
@@ -98,7 +100,7 @@ export default function TestersPanel({
             setLinks(linkData.links);
             onSeatsChanged?.(testerData.used);
         } catch (err) {
-            setError(describeBetaError(err, "加载测试者失败"));
+            setError(describeBetaError(err, t("加载测试者失败")));
         } finally {
             setLoading(false);
         }
@@ -117,8 +119,8 @@ export default function TestersPanel({
             const { results } = await BetaApi.inviteTesters(programId, userIds, inviteNote.trim() || undefined);
             setInviteResults(results);
             const sent = results.filter((item) => item.status === "invited").length;
-            if (sent > 0) toast.success(`已向 ${sent} 位用户发送邀请`);
-            else toast.warning("没有发出新的邀请");
+            if (sent > 0) toast.success(t("已向 {1} 位用户发送邀请", [sent]));
+            else toast.warning(t("没有发出新的邀请"));
             setInviteInput(
                 results
                     .filter((item) => item.status === "limit" || item.status === "not_found")
@@ -146,7 +148,7 @@ export default function TestersPanel({
             setLinks((current) => [link, ...current]);
             setLinkMaxUses("");
             setLinkDays("");
-            void copy(link.url, "邀请链接");
+            void copy(link.url, t("邀请链接"));
         } catch (err) {
             toast.error(`创建失败：${describeBetaError(err)}`);
         } finally {
@@ -158,7 +160,7 @@ export default function TestersPanel({
         try {
             await BetaApi.revokeLink(programId, code);
             setLinks((current) => current.map((link) => (link.code === code ? { ...link, revoked: true } : link)));
-            toast.success("链接已作废");
+            toast.success(t("链接已作废"));
         } catch (err) {
             toast.error(`作废失败：${describeBetaError(err)}`);
         }
@@ -170,7 +172,7 @@ export default function TestersPanel({
         setRemoving(null);
         try {
             await BetaApi.removeTester(programId, target.userId);
-            toast.success(`已移出 ${displayNameOf(target)}`);
+            toast.success(t("已移出 {1}", [displayNameOf(target)]));
             await load();
         } catch (err) {
             toast.error(`移出失败：${describeBetaError(err)}`);
@@ -181,8 +183,7 @@ export default function TestersPanel({
         return (
             <div className="flex items-center gap-2 py-8 text-sm text-white/60">
                 <Spinner size="2" />
-                正在加载...
-            </div>
+                {t("正在加载...")}</div>
         );
     }
 
@@ -191,8 +192,7 @@ export default function TestersPanel({
             <div className="flex items-center gap-3 py-6 text-sm text-red-300">
                 {error}
                 <Button size="1" variant="soft" onClick={() => void load()}>
-                    重试
-                </Button>
+                    {t("重试")}</Button>
             </div>
         );
     }
@@ -202,14 +202,14 @@ export default function TestersPanel({
 
     return (
         <div className="flex flex-col gap-3.5">
-            <SectionCard title="测试名额" className={BETA_CARD_CLASS}>
+            <SectionCard title={t("测试名额")} className={BETA_CARD_CLASS}>
                 <div className="flex flex-col gap-2 px-1.5 pb-1.5">
                     <div className="flex items-baseline justify-between">
                         <span className="text-2xl font-semibold text-white">
                             {used}
                             <span className="text-base font-normal text-white/45"> / {limit}</span>
                         </span>
-                        {limit === 0 && <Text size="1" color="amber">会员已过期，暂时无法邀请</Text>}
+                        {limit === 0 && <Text size="1" color="amber">{t("会员已过期，暂时无法邀请")}</Text>}
                     </div>
                     <Progress value={limit > 0 ? Math.min(100, (used / limit) * 100) : 0} color={used >= limit ? "amber" : undefined} />
                 </div>
@@ -220,8 +220,7 @@ export default function TestersPanel({
                     title={
                         <span className="flex items-center gap-2">
                             <EnvelopeSimpleIcon size={18} />
-                            按用户 ID 邀请
-                        </span>
+                            {t("按用户 ID 邀请")}</span>
                     }
                     className={BETA_CARD_CLASS}
                 >
@@ -230,14 +229,14 @@ export default function TestersPanel({
                             value={inviteInput}
                             rows={3}
                             disabled={closed || inviting}
-                            placeholder="用户 ID，逗号或换行分隔"
+                            placeholder={t("用户 ID，逗号或换行分隔")}
                             onChange={(event) => setInviteInput(event.target.value)}
                         />
                         <TextField.Root
                             value={inviteNote}
                             maxLength={300}
                             disabled={closed || inviting}
-                            placeholder="附言（可选）"
+                            placeholder={t("附言（可选）")}
                             onChange={(event) => setInviteNote(event.target.value)}
                         />
                         <div className="flex justify-end">
@@ -247,8 +246,7 @@ export default function TestersPanel({
                                 onClick={() => void invite()}
                             >
                                 <PaperPlaneRightIcon size={15} />
-                                发送邀请
-                            </Button>
+                                {t("发送邀请")}</Button>
                         </div>
                         {inviteResults.length > 0 && (
                             <div className="flex flex-col gap-1 rounded-[10px] bg-black/20 p-2">
@@ -269,8 +267,7 @@ export default function TestersPanel({
                     title={
                         <span className="flex items-center gap-2">
                             <LinkIcon size={18} />
-                            公开邀请链接
-                        </span>
+                            {t("公开邀请链接")}</span>
                     }
                     className={BETA_CARD_CLASS}
                 >
@@ -279,20 +276,19 @@ export default function TestersPanel({
                             <TextField.Root
                                 value={linkMaxUses}
                                 inputMode="numeric"
-                                placeholder="可用次数（不限）"
+                                placeholder={t("可用次数（不限）")}
                                 disabled={closed || creatingLink}
                                 onChange={(event) => setLinkMaxUses(event.target.value.replace(/\D/g, ""))}
                             />
                             <TextField.Root
                                 value={linkDays}
                                 inputMode="numeric"
-                                placeholder="有效天数（永久）"
+                                placeholder={t("有效天数（永久）")}
                                 disabled={closed || creatingLink}
                                 onChange={(event) => setLinkDays(event.target.value.replace(/\D/g, ""))}
                             />
                             <Button loading={creatingLink} disabled={closed} onClick={() => void createLink()}>
-                                生成
-                            </Button>
+                                {t("生成")}</Button>
                         </div>
                         {activeLinks.map((link) => (
                             <div
@@ -302,15 +298,14 @@ export default function TestersPanel({
                                 <div className="min-w-0 flex-1">
                                     <p className="font-mono text-sm tracking-wider text-white">{link.code}</p>
                                     <p className="text-[11px] text-white/45">
-                                        已使用 {link.uses}
-                                        {link.maxUses ? ` / ${link.maxUses}` : ""} 次 ·{" "}
-                                        {link.expiresAt ? `${formatDateTime(link.expiresAt)} 过期` : "永久有效"}
+                                        {t("已使用")} {link.uses}
+                                        {link.maxUses ? ` / ${link.maxUses}` : ""} {t("次 ·")}{" "}
+                                        {link.expiresAt ? t("{1} 过期", [formatDateTime(link.expiresAt)]) : t("永久有效")}
                                     </p>
                                 </div>
-                                <Button size="1" variant="soft" color="gray" onClick={() => void copy(link.url, "邀请链接")}>
+                                <Button size="1" variant="soft" color="gray" onClick={() => void copy(link.url, t("邀请链接"))}>
                                     <CopyIcon size={14} />
-                                    复制链接
-                                </Button>
+                                    {t("复制链接")}</Button>
                                 <Button size="1" variant="ghost" color="red" onClick={() => void revokeLink(link.code)}>
                                     <XCircleIcon size={14} />
                                 </Button>
@@ -318,19 +313,17 @@ export default function TestersPanel({
                         ))}
                         {inactiveLinks.length > 0 && (
                             <Text size="1" color="gray" className="px-1">
-                                另有 {inactiveLinks.length} 条已作废或过期的链接
-                            </Text>
+                                {t("另有")} {inactiveLinks.length} {t("条已作废或过期的链接")}</Text>
                         )}
                     </div>
                 </SectionCard>
             </div>
 
-            <SectionCard title={`测试者（${testers.length}）`} className={BETA_CARD_CLASS}>
+            <SectionCard title={t("测试者（{1}）", [testers.length])} className={BETA_CARD_CLASS}>
                 <div className="flex flex-col px-1 pb-1">
                     {testers.length === 0 && (
                         <Text size="2" color="gray" className="px-1.5 py-6 text-center">
-                            暂无测试者
-                        </Text>
+                            {t("暂无测试者")}</Text>
                     )}
                     {testers.map((tester) => {
                         const status = STATUS_LABEL[tester.status];
@@ -345,26 +338,25 @@ export default function TestersPanel({
                                     <div className="flex items-center gap-2">
                                         <span className="truncate text-sm font-medium text-white">{displayNameOf(tester)}</span>
                                         <Badge color={status.color} variant="soft" size="1">
-                                            {status.label}
+                                            {t(status.label)}
                                         </Badge>
-                                        <span className="text-[11px] text-white/40">{tester.source === "link" ? "链接加入" : "信箱邀请"}</span>
+                                        <span className="text-[11px] text-white/40">{tester.source === "link" ? t("链接加入") : t("信箱邀请")}</span>
                                     </div>
                                     <p className="truncate text-[11px] text-white/45">
                                         {tester.userId}
-                                        {tester.joinedAt ? ` · ${formatRelative(tester.joinedAt)}加入` : ""}
+                                        {tester.joinedAt ? t(" · {1}加入", [formatRelative(tester.joinedAt)]) : ""}
                                         {tester.lastDownloadedVersion
-                                            ? ` · 最近安装 ${tester.lastDownloadedVersion}`
+                                            ? t(" · 最近安装 {1}", [tester.lastDownloadedVersion])
                                             : tester.status === "active"
-                                              ? " · 尚未安装"
+                                              ? t(" · 尚未安装")
                                               : ""}
-                                        {tester.feedbackCount > 0 ? ` · ${tester.feedbackCount} 条反馈` : ""}
+                                        {tester.feedbackCount > 0 ? t(" · {1} 条反馈", [tester.feedbackCount]) : ""}
                                     </p>
                                 </div>
                                 {removable && (
                                     <Button size="1" variant="ghost" color="red" onClick={() => setRemoving(tester)}>
                                         <UserMinusIcon size={15} />
-                                        移出
-                                    </Button>
+                                        {t("移出")}</Button>
                                 )}
                             </div>
                         );
@@ -374,20 +366,18 @@ export default function TestersPanel({
 
             <AlertDialog.Root open={Boolean(removing)} onOpenChange={(open) => !open && setRemoving(null)}>
                 <AlertDialog.Content maxWidth="420px">
-                    <AlertDialog.Title>移出测试者</AlertDialog.Title>
+                    <AlertDialog.Title>{t("移出测试者")}</AlertDialog.Title>
                     <AlertDialog.Description size="2">
                         {removing ? displayNameOf(removing) : ""}
                     </AlertDialog.Description>
                     <div className="mt-4 flex justify-end gap-2">
                         <AlertDialog.Cancel>
                             <Button variant="soft" color="gray">
-                                取消
-                            </Button>
+                                {t("取消")}</Button>
                         </AlertDialog.Cancel>
                         <AlertDialog.Action>
                             <Button color="red" onClick={() => void removeTester()}>
-                                移出
-                            </Button>
+                                {t("移出")}</Button>
                         </AlertDialog.Action>
                     </div>
                 </AlertDialog.Content>

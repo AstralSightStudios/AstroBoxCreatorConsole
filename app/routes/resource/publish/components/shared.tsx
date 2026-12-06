@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { UploadSimpleIcon, XCircleIcon } from "@phosphor-icons/react";
 import type { ImageMeta } from "~/logic/publish/image-meta";
 import type { PublishFieldKey } from "~/logic/publish/validation";
@@ -115,6 +116,7 @@ export function UploadSlot({
   recommendedMaxSize?: number;
   onDimensions?: (width: number, height: number) => void;
 }) {
+  const { t } = useCcI18n();
   const ratio = media?.width && media.height ? media.width / media.height : null;
   // 与提交校验共用同一判定（宽/高四舍五入到两位小数需为 1.50）：这里曾是
   // 写死的 0.02 容差，会出现红框没亮、点下一步却被拦下的情况。
@@ -159,12 +161,12 @@ export function UploadSlot({
             <span className="text-sm font-medium text-white">{media.name}</span>
             <span className={`text-xs ${warning ? "text-red-400" : "text-white/60"}`}>
               {sizeWarning
-                ? `建议不超过 ${recommendedMaxSize}×${recommendedMaxSize}，当前 ${media.width}×${media.height}；不影响提交`
+                ? t("建议不超过 {1}×{2}，当前 {3}×{4}；不影响提交", [recommendedMaxSize, recommendedMaxSize, media.width, media.height])
                 : ratio !== null
                   ? ratioWarning
-                    ? `宽高比需为 3:2（保留两位小数为 ${COVER_RATIO_TEXT}），当前 ${media.width}×${media.height}；不满足将无法提交`
-                    : `${media.width}×${media.height} · 比例 ${ratio.toFixed(2)}`
-                  : "已就绪"}
+                    ? t("宽高比需为 3:2（保留两位小数为 {1}），当前 {2}×{3}；不满足将无法提交", [COVER_RATIO_TEXT, media.width, media.height])
+                    : t("{1}×{2} · 比例 {3}", [media.width, media.height, ratio.toFixed(2)])
+                  : t("已就绪")}
             </span>
           </div>
           <button
@@ -181,9 +183,8 @@ export function UploadSlot({
         >
           <p className="flex items-center gap-1">
             <UploadSimpleIcon size={16} />
-            上传图片文件
-          </p>
-          <p className="text-xs text-white/50">支持上传 PNG/JPG/WebP 文件</p>
+            {t("上传图片文件")}</p>
+          <p className="text-xs text-white/50">{t("支持上传 PNG/JPG/WebP 文件")}</p>
         </div>
       )}
     </div>

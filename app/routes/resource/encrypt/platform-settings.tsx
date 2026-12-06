@@ -88,7 +88,7 @@ useEffect(() => {
       setPersistedPlatforms(new Set(data.map((item) => item.platform)));
     } catch (err) {
       if (active) {
-        setLoadError((err as Error).message || "加载失败");
+        setLoadError((err as Error).message || t("加载失败"));
       }
     } finally {
       if (active) setLoading(false);
@@ -143,14 +143,13 @@ const handleRemove = async (platform: CommercePlatform) => {
     loading: (
       <span className="inline-flex items-center gap-2">
         <Spinner size="1" />
-        正在删除 {PLATFORM_META[platform].name} 配置...
-      </span>
+        {t("正在删除")} {PLATFORM_META[platform].name} {t("配置...")}</span>
     ),
-    success: `${PLATFORM_META[platform].name} 配置已删除`,
+    success: t("{1} 配置已删除", [PLATFORM_META[platform].name]),
     error: (err) =>
       (err as any)?.response?.data?.message ||
       (err as Error)?.message ||
-      `${PLATFORM_META[platform].name} 删除失败`,
+      t("{1} 删除失败", [PLATFORM_META[platform].name]),
   });
 
   try {
@@ -165,7 +164,7 @@ const handleRemove = async (platform: CommercePlatform) => {
     const msg =
       (err as any)?.response?.data?.message ||
       (err as Error).message ||
-      "删除失败";
+      t("删除失败");
     setSaveErrorMap((prev) => ({ ...prev, [platform]: msg }));
   } finally {
     setSavingMap((prev) => ({ ...prev, [platform]: false }));
@@ -180,7 +179,7 @@ const handleSave = async (platform: CommercePlatform) => {
   const config = configs.find((c) => c.platform === platform);
   if (!config) {
     setSavingMap((prev) => ({ ...prev, [platform]: false }));
-    setSaveErrorMap((prev) => ({ ...prev, [platform]: "配置不存在" }));
+    setSaveErrorMap((prev) => ({ ...prev, [platform]: t("配置不存在") }));
     return;
   }
 
@@ -194,14 +193,13 @@ const handleSave = async (platform: CommercePlatform) => {
     loading: (
       <span className="inline-flex items-center gap-2">
         <Spinner size="1" />
-        正在保存 {PLATFORM_META[platform].name} 配置...
-      </span>
+        {t("正在保存")} {PLATFORM_META[platform].name} {t("配置...")}</span>
     ),
-    success: `${PLATFORM_META[platform].name} 配置已保存`,
+    success: t("{1} 配置已保存", [PLATFORM_META[platform].name]),
     error: (err) =>
       (err as any)?.response?.data?.message ||
       (err as Error)?.message ||
-      `${PLATFORM_META[platform].name} 保存失败`,
+      t("{1} 保存失败", [PLATFORM_META[platform].name]),
   });
 
   try {
@@ -211,7 +209,7 @@ const handleSave = async (platform: CommercePlatform) => {
     const msg =
       (err as any)?.response?.data?.message ||
       (err as Error).message ||
-      "保存失败";
+      t("保存失败");
     setSaveErrorMap((prev) => ({ ...prev, [platform]: msg }));
   } finally {
     setSavingMap((prev) => ({ ...prev, [platform]: false }));
@@ -246,7 +244,7 @@ const handleSave = async (platform: CommercePlatform) => {
         <WarningOctagonIcon size={16} weight="fill" />
       </Callout.Icon>
       <Callout.Text className="font-semibold">
-        加载失败：{loadError}
+        {t("加载失败：")}{loadError}
       </Callout.Text>
     </Callout.Root>
   )}
@@ -256,7 +254,7 @@ const handleSave = async (platform: CommercePlatform) => {
       {loading && (
         <div className="flex items-center gap-2 px-1 py-4 text-white/60">
           <Spinner size="2" />
-          <span className="text-sm">正在加载配置...</span>
+          <span className="text-sm">{t("正在加载配置...")}</span>
         </div>
       )}
 
@@ -341,18 +339,14 @@ const handleSave = async (platform: CommercePlatform) => {
                         </AlertDialog.Trigger>
                         <AlertDialog.Content maxWidth="420px">
                           <AlertDialog.Title>
-                            删除平台配置
-                          </AlertDialog.Title>
+                            {t("删除平台配置")}</AlertDialog.Title>
                           <AlertDialog.Description size="2">
-                            确定要删除「
-                            {PLATFORM_META[config.platform].name}
-                            」平台配置吗？删除后可重新添加。
-                          </AlertDialog.Description>
+                            {t("确定要删除「")}{PLATFORM_META[config.platform].name}
+                            {t("」平台配置吗？删除后可重新添加。")}</AlertDialog.Description>
                           <div className="mt-4 flex justify-end gap-2">
                             <AlertDialog.Cancel>
                               <Button variant="soft" color="gray">
-                                取消
-                              </Button>
+                                {t("取消")}</Button>
                             </AlertDialog.Cancel>
                             <AlertDialog.Action>
                               <Button
@@ -361,8 +355,7 @@ const handleSave = async (platform: CommercePlatform) => {
                                   void handleRemove(config.platform)
                                 }
                               >
-                                确认删除
-                              </Button>
+                                {t("确认删除")}</Button>
                             </AlertDialog.Action>
                           </div>
                         </AlertDialog.Content>

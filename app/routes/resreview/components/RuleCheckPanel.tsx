@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
   ArrowDownIcon,
@@ -53,7 +54,7 @@ function useResourceRuleChecks(
 ): CheckState {
   const [state, setState] = useState<CheckState>(() => {
     if (!resource) return { loading: false };
-    if (!token) return { loading: false, error: "未登录 GitHub" };
+    if (!token) return { loading: false, error: ccT("未登录 GitHub") };
     const cached = readRuleCheckCache(
       buildRuleCheckCacheKey(resource, prFiles, token, astroboxToken),
     );
@@ -68,7 +69,7 @@ function useResourceRuleChecks(
       return;
     }
     if (!token) {
-      setState({ loading: false, error: "未登录 GitHub" });
+      setState({ loading: false, error: ccT("未登录 GitHub") });
       return;
     }
 
@@ -128,6 +129,7 @@ const STATUS_META: Record<
 };
 
 export function RuleCheckPanel({ resources, prFiles, onJumpToResourceImage }: RuleCheckPanelProps) {
+  const { t } = useCcI18n();
   const accountState = useAccountState();
   const [activeIdx, setActiveIdx] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
@@ -157,7 +159,7 @@ export function RuleCheckPanel({ resources, prFiles, onJumpToResourceImage }: Ru
   }, []);
 
   if (resources.length === 0) {
-    return <p className="text-sm text-white/45">没有从目录 diff 中识别到资源条目。</p>;
+    return <p className="text-sm text-white/45">{t("没有从目录 diff 中识别到资源条目。")}</p>;
   }
 
   return (
@@ -182,15 +184,15 @@ export function RuleCheckPanel({ resources, prFiles, onJumpToResourceImage }: Ru
 
       {loading && !result && (
         <LoadingIndicator
-          text="正在执行自动检查"
-          hint="拉取仓库文件树、图片体积、包体内容…"
+          text={t("正在执行自动检查")}
+          hint={t("拉取仓库文件树、图片体积、包体内容…")}
           className="py-6"
         />
       )}
 
       {error && (
         <div className="rounded-lg border border-red-400/20 bg-red-500/10 px-3 py-2 text-xs text-red-100">
-          检查失败：{error}
+          {t("检查失败：")}{error}
         </div>
       )}
 
@@ -232,6 +234,7 @@ function RuleCheckResultView({
   showPassed: boolean;
   onTogglePassed: () => void;
 }) {
+  const { t } = useCcI18n();
   const { checks, packageChecks, imageSizes, repoTruncated, paidRatioChecks } = result;
 
   // 只有真正列出资源清单或判定为 Creator Pro 时才值得展示容器；
@@ -287,19 +290,18 @@ function RuleCheckResultView({
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
         <div className="flex items-center gap-3 text-xs">
           <span className="inline-flex items-center gap-1 text-emerald-400">
-            <Check size={14} weight="bold" /> 通过 {counts.pass}
+            <Check size={14} weight="bold" /> {t("通过")} {counts.pass}
           </span>
           <span className="inline-flex items-center gap-1 text-red-400">
-            <X size={14} weight="bold" /> 失败 {counts.fail}
+            <X size={14} weight="bold" /> {t("失败")} {counts.fail}
           </span>
           <span className="inline-flex items-center gap-1 text-amber-400">
-            <Warning size={14} weight="bold" /> 警告 {counts.warn}
+            <Warning size={14} weight="bold" /> {t("警告")} {counts.warn}
           </span>
         </div>
         {repoTruncated && (
           <span className="text-xs text-amber-300/80">
-            仓库文件过多，文件树被截断，部分文件存在性/体积可能不准
-          </span>
+            {t("仓库文件过多，文件树被截断，部分文件存在性/体积可能不准")}</span>
         )}
         <div className="ml-auto flex items-center gap-2">
           {counts.pass > 0 && (
@@ -307,7 +309,7 @@ function RuleCheckResultView({
               onClick={onTogglePassed}
               className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 py-1 text-xs text-white/60 transition hover:bg-white/10 hover:text-white"
             >
-              {showPassed ? "隐藏通过项" : `显示通过项 ${counts.pass}`}
+              {showPassed ? t("隐藏通过项") : t("显示通过项 {1}", [counts.pass])}
             </button>
           )}
           <button
@@ -316,15 +318,14 @@ function RuleCheckResultView({
             className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-xs text-white hover:bg-white/20 disabled:opacity-50 transition"
           >
             <ArrowsClockwise size={12} />
-            {loading ? "检查中..." : "重新检查"}
+            {loading ? t("检查中...") : t("重新检查")}
           </button>
         </div>
       </div>
 
       {hasFail && (
         <div className="rounded-lg border border-red-400/20 bg-red-500/10 px-3 py-2 text-xs text-red-100">
-          存在 {counts.fail} 项未通过检查，建议要求创作者修改后再合并。
-        </div>
+          {t("存在")} {counts.fail} {t("项未通过检查，建议要求创作者修改后再合并。")}</div>
       )}
 
       {/* 检查清单：默认只展示非通过项，通过项折叠成一行提示 */}
@@ -332,8 +333,7 @@ function RuleCheckResultView({
         {allPassed && (
           <div className="flex items-center gap-2 rounded-lg border border-emerald-400/20 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100">
             <Check size={14} weight="bold" className="shrink-0 text-emerald-400" />
-            全部 {counts.pass} 项自动检查通过
-          </div>
+            {t("全部")} {counts.pass} {t("项自动检查通过")}</div>
         )}
         {visibleChecks.map((check, index) => (
           <CheckRow
@@ -349,8 +349,7 @@ function RuleCheckResultView({
             onClick={onTogglePassed}
             className="rounded-lg border border-dashed border-white/10 px-3 py-2 text-left text-xs text-white/40 transition hover:border-white/20 hover:text-white/70"
           >
-            已折叠 {hiddenPassCount} 项通过检查，点击展开
-          </button>
+            {t("已折叠")} {hiddenPassCount} {t("项通过检查，点击展开")}</button>
         )}
       </div>
 
@@ -388,6 +387,7 @@ function CheckRow({
   onJump: (anchor: AnchorKind, label?: string) => void;
   canJump: boolean;
 }) {
+  const { t } = useCcI18n();
   const meta = STATUS_META[check.status];
   const Icon = meta.icon;
   return (
@@ -405,22 +405,22 @@ function CheckRow({
         <button
           type="button"
           onClick={() => onJump(check.anchor!, check.anchorLabel)}
-          title={`跳转到${ANCHOR_LABELS[check.anchor]}查看明细`}
-          aria-label={`跳转到${ANCHOR_LABELS[check.anchor]}查看明细`}
+          title={t("跳转到{1}查看明细", [t(ANCHOR_LABELS[check.anchor])])}
+          aria-label={t("跳转到{1}查看明细", [t(ANCHOR_LABELS[check.anchor])])}
           className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-1 text-[11px] text-white/55 transition hover:bg-white/10 hover:text-white"
         >
           <ArrowDownIcon size={11} weight="bold" />
-          明细
-        </button>
+          {t("明细")}</button>
       )}
     </div>
   );
 }
 
 function PackageChecksBlock({ packageChecks }: { packageChecks: PackageCheckResult[] }) {
+  const { t } = useCcI18n();
   return (
     <div className="rounded-lg border border-white/10 bg-black/20 p-3">
-      <div className="mb-2 text-xs font-semibold text-white/55">包体内容校验</div>
+      <div className="mb-2 text-xs font-semibold text-white/55">{t("包体内容校验")}</div>
       <div className="flex flex-col gap-2">
         {packageChecks.map((pkg, i) => (
           <PackageCheckRow key={i} pkg={pkg} />
@@ -431,54 +431,52 @@ function PackageChecksBlock({ packageChecks }: { packageChecks: PackageCheckResu
 }
 
 function PackageCheckRow({ pkg }: { pkg: PackageCheckResult }) {
+  const { t } = useCcI18n();
   return (
     <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="break-all font-medium text-white">{pkg.fileName}</span>
         <span className="text-white/45">{formatBytes(pkg.sizeBytes)}</span>
         <span className="text-white/45">
-          {pkg.kind} · 设备：{pkg.devices.join(" / ") || "-"}
+          {pkg.kind} {t("· 设备：")}{pkg.devices.join(" / ") || "-"}
         </span>
         {(pkg.version || pkg.versionCode) && (
           <span className="text-white/45">
-            版本：{pkg.version || "-"}
+            {t("版本：")}{pkg.version || "-"}
             {pkg.versionCode ? `（${pkg.versionCode}）` : ""}
           </span>
         )}
       </div>
       <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-white/60">
         <span>
-          类型：
-          {pkg.encrypted ? (
-            <span className="ml-1 text-sky-300">已加密</span>
+          {t("类型：")}{pkg.encrypted ? (
+            <span className="ml-1 text-sky-300">{t("已加密")}</span>
           ) : (
             <>
               <MatchBadge ok={pkg.typeMatch === "match"} warn={pkg.typeMatch === "inconclusive"} />
               <span className="ml-1 text-white/45">
-                {pkg.detectedType === "canopus" ? "Canopus 模块" : pkg.detectedType}（{pkg.effectiveCategory === "watchface" ? "表盘" : pkg.effectiveCategory === "quick_app" ? "快应用" : pkg.effectiveCategory === "canopus" ? "模块" : "其他"}）
+                {pkg.detectedType === "canopus" ? t("Canopus 模块") : pkg.detectedType}（{pkg.effectiveCategory === "watchface" ? t("表盘") : pkg.effectiveCategory === "quick_app" ? t("快应用") : pkg.effectiveCategory === "canopus" ? t("模块") : t("其他")}）
               </span>
-              {pkg.decrypted && <span className="ml-1 text-sky-300">已解密</span>}
+              {pkg.decrypted && <span className="ml-1 text-sky-300">{t("已解密")}</span>}
             </>
           )}
         </span>
         <span>
-          内嵌 ID：
-          <MatchBadge
+          {t("内嵌 ID：")}<MatchBadge
             ok={pkg.idMatch === "match"}
             warn={pkg.idMatch === "skipped"}
             fail={pkg.idMatch === "mismatch"}
           />
-          {pkg.detectedId && <span className="ml-1 text-white/45">检测到 {pkg.detectedId}</span>}
+          {pkg.detectedId && <span className="ml-1 text-white/45">{t("检测到")} {pkg.detectedId}</span>}
         </span>
         {pkg.nameMatch && (
           <span>
-            包内名称：
-            {pkg.nameMatch === "match" && <span className="ml-1 text-emerald-400">一致</span>}
-            {pkg.nameMatch === "mismatch" && <span className="ml-1 text-amber-400">不一致</span>}
-            {pkg.nameMatch === "skipped" && <span className="ml-1 text-white/45">未读取</span>}
+            {t("包内名称：")}{pkg.nameMatch === "match" && <span className="ml-1 text-emerald-400">{t("一致")}</span>}
+            {pkg.nameMatch === "mismatch" && <span className="ml-1 text-amber-400">{t("不一致")}</span>}
+            {pkg.nameMatch === "skipped" && <span className="ml-1 text-white/45">{t("未读取")}</span>}
             {pkg.contentName && (
               <span className="ml-1 text-white/45">
-                检测到 {pkg.contentName}
+                {t("检测到")} {pkg.contentName}
                 {pkg.contentNameSource ? `（${pkg.contentNameSource}）` : ""}
               </span>
             )}
@@ -489,31 +487,29 @@ function PackageCheckRow({ pkg }: { pkg: PackageCheckResult }) {
         )}
         {pkg.debugVerdict && (
           <span>
-            签名/构建：
-            <DebugBadge level={pkg.debugVerdict.level} />
+            {t("签名/构建：")}<DebugBadge level={pkg.debugVerdict.level} />
             <span className="ml-1 text-white/45">
               {describeRpkDebug(pkg.debugVerdict)}
               {pkg.debugVerdict.certificates[0]?.subjectCn
-                ? ` · 证书 CN=${pkg.debugVerdict.certificates[0].subjectCn}`
+                ? t(" · 证书 CN={1}", [pkg.debugVerdict.certificates[0].subjectCn])
                 : ""}
               {pkg.debugVerdict.certificates[0]?.fingerprintSha256
-                ? ` · 指纹 ${pkg.debugVerdict.certificates[0].fingerprintSha256
+                ? t(" · 指纹 {1}", [pkg.debugVerdict.certificates[0].fingerprintSha256
                     .split(":")
                     .slice(0, 4)
-                    .join(":")}`
+                    .join(":")])
                 : ""}
             </span>
           </span>
         )}
         {pkg.encrypted ? (
           <span className="text-sky-300/80">
-            已加密，跳过内容校验
-            {pkg.decryptError ? `（无法解密：${pkg.decryptError}）` : ""}
+            {t("已加密，跳过内容校验")}{pkg.decryptError ? t("（无法解密：{1}）", [pkg.decryptError]) : ""}
           </span>
         ) : pkg.skipped ? (
-          <span className="text-amber-300/80">包体过大，已跳过内容校验</span>
+          <span className="text-amber-300/80">{t("包体过大，已跳过内容校验")}</span>
         ) : null}
-        {pkg.error && <span className="text-red-400">[错误：{pkg.error}]</span>}
+        {pkg.error && <span className="text-red-400">{t("[错误：")}{pkg.error}]</span>}
       </div>
       {pkg.versionCodeNotes && pkg.versionCodeNotes.length > 0 && (
         <ul className="mt-1 list-disc pl-4 text-[11px] text-amber-300/90">
@@ -535,7 +531,7 @@ function PackageCheckRow({ pkg }: { pkg: PackageCheckResult }) {
             <li key={e} className="break-all">{e}</li>
           ))}
           {pkg.resPackErrors.length > 20 && (
-            <li>另有 {pkg.resPackErrors.length - 20} 项校验未通过</li>
+            <li>{t("另有")} {pkg.resPackErrors.length - 20} {t("项校验未通过")}</li>
           )}
         </ul>
       )}
@@ -551,10 +547,11 @@ function PackageCheckRow({ pkg }: { pkg: PackageCheckResult }) {
 }
 
 function DebugBadge({ level }: { level: RpkDebugLevel }) {
-  if (level === "pass") return <span className="ml-1 text-emerald-400">正式包</span>;
-  if (level === "fail") return <span className="ml-1 text-red-400">调试包</span>;
-  if (level === "warn") return <span className="ml-1 text-amber-400">疑似调试包</span>;
-  return <span className="ml-1 text-white/45">无法验签</span>;
+  const { t } = useCcI18n();
+  if (level === "pass") return <span className="ml-1 text-emerald-400">{t("正式包")}</span>;
+  if (level === "fail") return <span className="ml-1 text-red-400">{t("调试包")}</span>;
+  if (level === "warn") return <span className="ml-1 text-amber-400">{t("疑似调试包")}</span>;
+  return <span className="ml-1 text-white/45">{t("无法验签")}</span>;
 }
 
 function MatchBadge({
@@ -566,14 +563,15 @@ function MatchBadge({
   warn?: boolean;
   fail?: boolean;
 }) {
-  if (ok) return <span className="ml-1 text-emerald-400">匹配</span>;
-  if (fail) return <span className="ml-1 text-red-400">不匹配</span>;
-  if (warn) return <span className="ml-1 text-amber-400">跳过</span>;
-  return <span className="ml-1 text-white/45">未知</span>;
+  const { t } = useCcI18n();
+  if (ok) return <span className="ml-1 text-emerald-400">{t("匹配")}</span>;
+  if (fail) return <span className="ml-1 text-red-400">{t("不匹配")}</span>;
+  if (warn) return <span className="ml-1 text-amber-400">{t("跳过")}</span>;
+  return <span className="ml-1 text-white/45">{t("未知")}</span>;
 }
 
 function formatDurationMs(durationMs?: number): string {
-  if (durationMs == null) return "时长未知";
+  if (durationMs == null) return ccT("时长未知");
   return `${(durationMs / 1000).toFixed(2)}s`;
 }
 
@@ -582,7 +580,7 @@ function imageFormatLabel(img: {
   animated?: boolean;
 }): string {
   if (img.animated && img.format === "png") return "APNG";
-  if (!img.format) return "未知";
+  if (!img.format) return ccT("未知");
   return img.format.toUpperCase();
 }
 
@@ -612,6 +610,7 @@ function ImageSizesBlock({
   }>;
   onLocate: (label: string) => void;
 }) {
+  const { t } = useCcI18n();
   const problemCount = imageSizes.filter(
     (img) =>
       img.overLimit ||
@@ -622,11 +621,10 @@ function ImageSizesBlock({
   return (
     <div className="rounded-lg border border-white/10 bg-black/20 p-3">
       <div className="mb-2 flex flex-wrap items-center gap-x-2 text-xs font-semibold text-white/55">
-        <span>图片体积、格式与宽高比</span>
+        <span>{t("图片体积、格式与宽高比")}</span>
         {problemCount > 0 && (
           <span className="font-normal text-white/40">
-            {problemCount} 张有问题，点击可定位到资源信息
-          </span>
+            {problemCount} {t("张有问题，点击可定位到资源信息")}</span>
         )}
       </div>
       <div className="flex flex-col gap-1">
@@ -643,7 +641,7 @@ function ImageSizesBlock({
               type="button"
               disabled={!hasProblem}
               onClick={() => onLocate(img.label)}
-              title={hasProblem ? "跳转到资源信息并高亮该图片" : undefined}
+              title={hasProblem ? t("跳转到资源信息并高亮该图片") : undefined}
               className={`flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-1.5 py-1 text-left text-xs transition ${
                 hasProblem
                   ? "cursor-pointer hover:bg-white/[0.07]"
@@ -663,28 +661,27 @@ function ImageSizesBlock({
               >
                 {formatBytes(img.sizeBytes)}
               </span>
-              {img.overLimit === "fail" && <span className="text-red-400">过大</span>}
-              {img.overLimit === "warn" && <span className="text-amber-400">偏大</span>}
-              {img.sizeBytes == null && <span className="text-white/35">未取到体积</span>}
+              {img.overLimit === "fail" && <span className="text-red-400">{t("过大")}</span>}
+              {img.overLimit === "warn" && <span className="text-amber-400">{t("偏大")}</span>}
+              {img.sizeBytes == null && <span className="text-white/35">{t("未取到体积")}</span>}
               {img.animated && (
                 <span className="rounded border border-sky-400/30 bg-sky-400/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
-                  动图
-                </span>
+                  {t("动图")}</span>
               )}
               {img.animated && (
                 <span className="text-sky-300/80">
                   {imageFormatLabel(img)}
                   {img.partial
-                    ? " · 文件较大，帧率/帧数未完整解析"
-                    : ` · 峰值 ${img.peakFps != null ? `${img.peakFps.toFixed(1)}fps` : "未知"} · ${img.frames != null ? `${img.frames} 帧` : "帧数未知"} · ${formatDurationMs(img.durationMs)}`}
+                    ? t(" · 文件较大，帧率/帧数未完整解析")
+                    : ` · 峰值 ${img.peakFps != null ? `${img.peakFps.toFixed(1)}fps` : t("未知")} · ${img.frames != null ? t("{1} 帧", [img.frames]) : t("帧数未知")} · ${formatDurationMs(img.durationMs)}`}
                 </span>
               )}
               {img.formatMismatch && (
-                <span className="text-red-400">后缀/内容不一致</span>
+                <span className="text-red-400">{t("后缀/内容不一致")}</span>
               )}
               {img.timingLimit && (
                 <span className={img.timingLimit === "fail" ? "text-red-400" : "text-amber-400"}>
-                  {img.timingLimit === "fail" ? "帧率/帧数超限" : "帧率/帧数偏高"}
+                  {img.timingLimit === "fail" ? t("帧率/帧数超限") : t("帧率/帧数偏高")}
                 </span>
               )}
               {(img.label === "icon" || img.label === "cover") && (
@@ -697,10 +694,10 @@ function ImageSizesBlock({
                         : "text-white/70"
                   }
                 >
-                  像素 {img.width ? `${img.width}×${img.height}` : "-"}
-                  {img.ratio != null ? ` · 比例 ${img.ratio.toFixed(2)}` : ""}
-                  {img.ratioValid === false && `（应为 ${img.label === "icon" ? "1:1" : "1.50"}）`}
-                  {img.width == null && " · 未取到尺寸"}
+                  {t("像素")} {img.width ? `${img.width}×${img.height}` : "-"}
+                  {img.ratio != null ? t(" · 比例 {1}", [img.ratio.toFixed(2)]) : ""}
+                  {img.ratioValid === false && t("（应为 {1}）", [img.label === "icon" ? "1:1" : "1.50"])}
+                  {img.width == null && t(" · 未取到尺寸")}
                 </span>
               )}
               {hasProblem && <ArrowSquareOutIcon size={11} className="ml-auto shrink-0 text-white/35" />}
@@ -713,11 +710,11 @@ function ImageSizesBlock({
 }
 
 function PaidRatioBlock({ results }: { results: PaidRatioResult[] }) {
+  const { t } = useCcI18n();
   return (
     <div className="rounded-lg border border-white/10 bg-black/20 p-3">
       <div className="mb-2 text-xs font-semibold text-white/55">
-        作者已发布资源及付费/免费比例
-      </div>
+        {t("作者已发布资源及付费/免费比例")}</div>
       <div className="flex flex-col gap-3">
         {results.map((r, i) => (
           <PaidRatioAuthorRow key={i} result={r} />
@@ -728,16 +725,17 @@ function PaidRatioBlock({ results }: { results: PaidRatioResult[] }) {
 }
 
 function PaidRatioAuthorRow({ result }: { result: PaidRatioResult }) {
+  const { t } = useCcI18n();
   return (
     <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span className="font-medium text-white">{result.authorName}</span>
         {result.status === "pro" ? (
-          <span className="text-emerald-400">Creator Pro，不受比例限制</span>
+          <span className="text-emerald-400">{t("Creator Pro，不受比例限制")}</span>
         ) : result.status === "checked" ? (
           <>
             <span className="text-white/60">
-              免费 {result.ratio.freeCount} / 付费 {result.ratio.paidCount}
+              {t("免费")} {result.ratio.freeCount} {t("/ 付费")} {result.ratio.paidCount}
             </span>
             <span
               className={
@@ -746,7 +744,7 @@ function PaidRatioAuthorRow({ result }: { result: PaidRatioResult }) {
                   : "text-amber-400 font-semibold"
               }
             >
-              {result.ratio.compliant ? "合规" : "不合规"}
+              {result.ratio.compliant ? t("合规") : t("不合规")}
             </span>
           </>
         ) : (
@@ -767,7 +765,7 @@ function PaidRatioAuthorRow({ result }: { result: PaidRatioResult }) {
                     : "text-emerald-400"
                 }
               >
-                {res.paidKind === "paid" ? "付费" : "免费"}
+                {res.paidKind === "paid" ? t("付费") : t("免费")}
               </span>
               <span className="text-white/70">{res.name}</span>
               <span className="text-white/35">{res.id}</span>

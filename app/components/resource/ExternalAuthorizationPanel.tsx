@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -164,9 +165,9 @@ function isHttpsUrl(value: string) {
 async function copyText(text: string, label: string) {
   try {
     await navigator.clipboard.writeText(text);
-    toast.success(`已复制${label}`);
+    toast.success(ccT("已复制{1}", [label]));
   } catch {
-    toast.error("复制失败，请手动选择复制");
+    toast.error(ccT("复制失败，请手动选择复制"));
   }
 }
 
@@ -182,6 +183,7 @@ export function ExternalAuthorizationPanel({
   repoProof,
   allowDraftFallback = false,
 }: ExternalAuthorizationPanelProps) {
+  const { t } = useCcI18n();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
 
@@ -246,13 +248,13 @@ export function ExternalAuthorizationPanel({
       }),
     onSuccess: () => {
       clearExternalAuthorizationDraft(resourceId, deviceId);
-      toast.success("自有网站授权已保存并生效");
+      toast.success(t("自有网站授权已保存并生效"));
       queryClient.invalidateQueries({
         queryKey: externalAuthorizationQueryKey(resourceId),
       });
     },
     onError: (err) => {
-      const message = (err as Error)?.message || "保存失败";
+      const message = (err as Error)?.message || t("保存失败");
       const shouldStageDraft =
         message === EXTERNAL_AUTHORIZATION_PROOF_REQUIRED ||
         (allowDraftFallback && message === EXTERNAL_AUTHORIZATION_DEVICE_NOT_DECLARED);
@@ -270,8 +272,8 @@ export function ExternalAuthorizationPanel({
         });
         toast.info(
           message === EXTERNAL_AUTHORIZATION_DEVICE_NOT_DECLARED
-            ? "该设备尚未合入目录，配置将在本次发布提交后自动登记"
-            : "资源尚未上架，配置将在发布提交加密密钥后自动登记",
+            ? ccT("该设备尚未合入目录，配置将在本次发布提交后自动登记")
+            : ccT("资源尚未上架，配置将在发布提交加密密钥后自动登记"),
         );
         return;
       }
@@ -282,7 +284,7 @@ export function ExternalAuthorizationPanel({
   const disableMutation = useMutation({
     mutationFn: () => disableExternalAuthorization({ resourceId, deviceId }),
     onSuccess: () => {
-      toast.success("已停用自有网站授权，该设备仍保持受保护");
+      toast.success(t("已停用自有网站授权，该设备仍保持受保护"));
       queryClient.invalidateQueries({
         queryKey: externalAuthorizationQueryKey(resourceId),
       });
@@ -291,19 +293,19 @@ export function ExternalAuthorizationPanel({
   });
 
   const validationError = (() => {
-    if (!isHttpsUrl(form.authorizationUrl.trim())) return "授权 API 必须是 HTTPS 地址";
-    if (form.buyUrl.trim() && !isHttpsUrl(form.buyUrl.trim())) return "购买页必须是 HTTPS 地址";
-    if (!form.issuer.trim()) return "请填写签发者（issuer）";
-    if (/PRIVATE KEY/i.test(form.publicKey)) return "这里只能填写公钥，切勿粘贴私钥";
-    if (!/BEGIN (RSA )?PUBLIC KEY/.test(form.publicKey)) return "请粘贴 PEM 格式的 RSA 公钥";
+    if (!isHttpsUrl(form.authorizationUrl.trim())) return t("授权 API 必须是 HTTPS 地址");
+    if (form.buyUrl.trim() && !isHttpsUrl(form.buyUrl.trim())) return t("购买页必须是 HTTPS 地址");
+    if (!form.issuer.trim()) return t("请填写签发者（issuer）");
+    if (/PRIVATE KEY/i.test(form.publicKey)) return t("这里只能填写公钥，切勿粘贴私钥");
+    if (!/BEGIN (RSA )?PUBLIC KEY/.test(form.publicKey)) return t("请粘贴 PEM 格式的 RSA 公钥");
     const seenNames = new Set<string>();
     for (const item of serializedBuyUrlParams) {
       if (!BUY_URL_PARAM_NAME_PATTERN.test(item.paramName)) {
-        return `购买页 URL 参数名「${item.paramName || "(空)"}」仅支持字母、数字、_、-、.`;
+        return `购买页 URL 参数名「${item.paramName || t("(空)")}」仅支持字母、数字、_、-、.`;
       }
       const lower = item.paramName.toLowerCase();
       if (seenNames.has(lower)) {
-        return `购买页 URL 参数名「${item.paramName}」重复`;
+        return t("购买页 URL 参数名「{1}」重复", [item.paramName]);
       }
       seenNames.add(lower);
     }
@@ -331,36 +333,31 @@ export function ExternalAuthorizationPanel({
   if (!resourceId) {
     return (
       <div className="rounded-lg border border-dashed border-white/10 px-4 py-4 text-sm text-white/55">
-        请先填写资源 ID
-      </div>
+        {t("请先填写资源 ID")}</div>
     );
   }
 
   return (
     <div className="flex flex-col gap-3">
       <p className="text-xs leading-relaxed text-white/55">
-        用户在你的网站购买后，AstroBox 会把一份平台签名的一次性凭证发送到你的授权 API；
-        你的服务器核对该 AstroBox 用户的订单后，用自己的私钥签发授权，AstroBox 验证通过才会解密安装。
-        私钥只保存在你的服务器上，这里只登记公钥。
-      </p>
+        {t("用户在你的网站购买后，AstroBox 会把一份平台签名的一次性凭证发送到你的授权 API； 你的服务器核对该 AstroBox 用户的订单后，用自己的私钥签发授权，AstroBox 验证通过才会解密安装。 私钥只保存在你的服务器上，这里只登记公钥。")}</p>
 
       {data?.platform && (
         <div className="rounded-xl border border-white/10 bg-black/20 p-3 text-xs text-white/60">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span>
-              平台 issuer：<code className="text-white/80">{data.platform.issuer}</code>
+              {t("平台 issuer：")}<code className="text-white/80">{data.platform.issuer}</code>
             </span>
             <span className="break-all">
-              平台 kid：<code className="text-white/80">{data.platform.kid}</code>
+              {t("平台 kid：")}<code className="text-white/80">{data.platform.kid}</code>
             </span>
             <Button
               size="1"
               variant="ghost"
-              onClick={() => copyText(data.platform.publicKey, "平台公钥")}
+              onClick={() => copyText(data.platform.publicKey, t("平台公钥"))}
             >
               <CopyIcon size={13} />
-              复制平台公钥
-            </Button>
+              {t("复制平台公钥")}</Button>
           </div>
         </div>
       )}
@@ -368,7 +365,7 @@ export function ExternalAuthorizationPanel({
       {isLoading && (
         <div className="flex items-center gap-2 text-white/60">
           <Spinner size="2" />
-          <span className="text-sm">正在加载...</span>
+          <span className="text-sm">{t("正在加载...")}</span>
         </div>
       )}
 
@@ -377,18 +374,18 @@ export function ExternalAuthorizationPanel({
           <Callout.Icon>
             <WarningOctagonIcon size={16} weight="fill" />
           </Callout.Icon>
-          <Callout.Text>加载失败：{(error as Error).message}</Callout.Text>
+          <Callout.Text>{t("加载失败：")}{(error as Error).message}</Callout.Text>
         </Callout.Root>
       )}
 
       {config && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-white/60">
           <Badge color={config.enabled ? "green" : "gray"} variant="soft">
-            {config.enabled ? "已启用" : "已停用"}
+            {config.enabled ? t("已启用") : t("已停用")}
           </Badge>
-          <span>版本 {config.revision}</span>
+          <span>{t("版本")} {config.revision}</span>
           <span className="break-all">
-            公钥 kid：<code className="text-white/80">{config.kid}</code>
+            {t("公钥 kid：")}<code className="text-white/80">{config.kid}</code>
           </span>
           <Button size="1" variant="ghost" onClick={() => copyText(config.kid, "kid")}>
             <CopyIcon size={13} />
@@ -402,8 +399,7 @@ export function ExternalAuthorizationPanel({
             <GlobeHemisphereEastIcon size={16} />
           </Callout.Icon>
           <Callout.Text>
-            资源尚未上架：该配置尚未生效，将在本次发布提交加密密钥后自动登记。发布结果会提示登记成功或失败。
-          </Callout.Text>
+            {t("资源尚未上架：该配置尚未生效，将在本次发布提交加密密钥后自动登记。发布结果会提示登记成功或失败。")}</Callout.Text>
         </Callout.Root>
       )}
 
@@ -411,28 +407,28 @@ export function ExternalAuthorizationPanel({
         <div className="grid gap-2 sm:grid-cols-2">
           <TextField.Root
             size="2"
-            placeholder="网站名称（显示给用户，可选）"
+            placeholder={t("网站名称（显示给用户，可选）")}
             value={form.displayName}
             onChange={(event) => update({ displayName: event.target.value })}
             radius="large"
           />
           <TextField.Root
             size="2"
-            placeholder="签发者 issuer，例如 https://shop.example.com"
+            placeholder={t("签发者 issuer，例如 https://shop.example.com")}
             value={form.issuer}
             onChange={(event) => update({ issuer: event.target.value })}
             radius="large"
           />
           <TextField.Root
             size="2"
-            placeholder="授权 API（HTTPS，不带查询参数）"
+            placeholder={t("授权 API（HTTPS，不带查询参数）")}
             value={form.authorizationUrl}
             onChange={(event) => update({ authorizationUrl: event.target.value })}
             radius="large"
           />
           <TextField.Root
             size="2"
-            placeholder="购买页链接（HTTPS，可选）"
+            placeholder={t("购买页链接（HTTPS，可选）")}
             value={form.buyUrl}
             onChange={(event) => update({ buyUrl: event.target.value })}
             radius="large"
@@ -440,12 +436,10 @@ export function ExternalAuthorizationPanel({
           <div className="sm:col-span-2 rounded-xl border border-white/10 bg-black/20 p-3 flex flex-col gap-2.5">
             <div className="flex flex-col gap-0.5">
               <span className="text-xs font-medium text-white/85">
-                购买链接 URL 参数声明（可选）
-              </span>
+                {t("购买链接 URL 参数声明（可选）")}</span>
               <span className="text-xs leading-relaxed text-white/50">
-                勾选需要传给购买页的参数并设置 URL 参数名。客户端跳转前会弹窗告知用户将被传递的数据项，经用户确认后附带到链接中（核单签发授权时仍以平台签名挑战里的{" "}
-                <code className="text-white/70">sub</code> 为准）。
-              </span>
+                {t("勾选需要传给购买页的参数并设置 URL 参数名。客户端跳转前会弹窗告知用户将被传递的数据项，经用户确认后附带到链接中（核单签发授权时仍以平台签名挑战里的")}{" "}
+                <code className="text-white/70">sub</code> {t("为准）。")}</span>
             </div>
             <div className="flex flex-col gap-2">
               {BUY_URL_PARAM_OPTIONS.map((option) => {
@@ -468,10 +462,10 @@ export function ExternalAuthorizationPanel({
                       />
                       <span className="flex flex-col min-w-0">
                         <span className="text-xs font-medium text-white/85">
-                          {option.label}
+                          {t(option.label)}
                         </span>
                         <span className="text-[11px] text-white/45">
-                          {option.description}
+                          {t(option.description)}
                         </span>
                       </span>
                     </label>
@@ -497,7 +491,7 @@ export function ExternalAuthorizationPanel({
           <TextArea
             className="sm:col-span-2 font-mono"
             rows={6}
-            placeholder={"-----BEGIN PUBLIC KEY-----\n（RSA 2048–4096 位公钥）\n-----END PUBLIC KEY-----"}
+            placeholder={t("-----BEGIN PUBLIC KEY-----\n（RSA 2048–4096 位公钥）\n-----END PUBLIC KEY-----")}
             value={form.publicKey}
             onChange={(event) => update({ publicKey: event.target.value })}
           />
@@ -510,29 +504,25 @@ export function ExternalAuthorizationPanel({
             checked={form.enabled}
             onCheckedChange={(checked) => update({ enabled: checked })}
           />
-          启用
-        </label>
+          {t("启用")}</label>
         <div className="flex items-center gap-2">
           {config?.enabled && (
             <AlertDialog.Root>
               <AlertDialog.Trigger>
                 <Button size="2" variant="soft" color="red" disabled={disableMutation.isPending}>
-                  停用
-                </Button>
+                  {t("停用")}</Button>
               </AlertDialog.Trigger>
               <AlertDialog.Content maxWidth="440px">
-                <AlertDialog.Title>停用自有网站授权？</AlertDialog.Title>
+                <AlertDialog.Title>{t("停用自有网站授权？")}</AlertDialog.Title>
                 <AlertDialog.Description size="2">
-                  停用后该设备的加密资源仍然受保护，不会变成免费；没有其他购买渠道权益的用户将暂时无法解密。
-                </AlertDialog.Description>
+                  {t("停用后该设备的加密资源仍然受保护，不会变成免费；没有其他购买渠道权益的用户将暂时无法解密。")}</AlertDialog.Description>
                 <div className="mt-4 flex justify-end gap-2">
                   <AlertDialog.Cancel>
-                    <Button variant="soft" color="gray">取消</Button>
+                    <Button variant="soft" color="gray">{t("取消")}</Button>
                   </AlertDialog.Cancel>
                   <AlertDialog.Action>
                     <Button color="red" onClick={() => disableMutation.mutate()}>
-                      停用
-                    </Button>
+                      {t("停用")}</Button>
                   </AlertDialog.Action>
                 </div>
               </AlertDialog.Content>
@@ -551,7 +541,7 @@ export function ExternalAuthorizationPanel({
             ) : (
               <>
                 <CheckCircleIcon size={15} />
-                {config ? "保存（会使进行中的验证失效）" : "保存并启用保护"}
+                {config ? t("保存（会使进行中的验证失效）") : t("保存并启用保护")}
               </>
             )}
           </Button>

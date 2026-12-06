@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import {
     ArrowCounterClockwiseIcon,
     CrownIcon,
@@ -75,6 +76,7 @@ export function AuthorsSection({
     setAuthors,
     defaultAuthorName = "",
 }: AuthorsSectionProps) {
+  const { t } = useCcI18n();
     const [helpOpen, setHelpOpen] = useState(false);
     const [pendingFirstAuthorName, setPendingFirstAuthorName] = useState("");
     const [confirmEditFirstAuthor, setConfirmEditFirstAuthor] = useState(false);
@@ -96,7 +98,7 @@ export function AuthorsSection({
         log.info("form/authors", "通过搜索选择作者", {
             data: { index: index + 1, name, userId: author.userId },
         });
-        logFieldChange(`author-name-${index}`, `作者名称(#${index + 1})`, name);
+        logFieldChange(`author-name-${index}`, t("作者名称(#{1})", [index + 1]), name);
         setAuthors((prev) =>
             prev.map((item, idx) =>
                 idx === index ? { ...item, name, bindABAccount: true } : item,
@@ -106,8 +108,8 @@ export function AuthorsSection({
 
     return (
         <SectionCard
-            title="作者"
-            description="第一个作者代表你自己，其他作者请填 AstroBox 用户名。点击右上角问号查看完整说明。"
+            title={t("作者")}
+            description={t("第一个作者代表你自己，其他作者请填 AstroBox 用户名。点击右上角问号查看完整说明。")}
             fieldKey="authors"
             headerExtra={
                 <div className="flex shrink-0 items-center gap-1.5">
@@ -119,19 +121,17 @@ export function AuthorsSection({
                         onClick={addAuthor}
                     >
                         <PlusIcon size={14} weight="bold" />
-                        添加作者
-                    </Button>
+                        {t("添加作者")}</Button>
                     <FieldHelpButton
                         onClick={() => setHelpOpen(true)}
-                        title="作者字段说明"
+                        title={t("作者字段说明")}
                     />
                 </div>
             }
         >
             {authors.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-sm text-white/45">
-                    还未添加作者
-                </p>
+                    {t("还未添加作者")}</p>
             ) : (
                 <div className="flex flex-col gap-2">
                     {authors.map((author, index) => {
@@ -144,20 +144,19 @@ export function AuthorsSection({
                             >
                                 <div className="flex items-center gap-2">
                                     <span className="shrink-0 text-xs font-medium text-white/55">
-                                        作者 {index + 1}
+                                        {t("作者")} {index + 1}
                                     </span>
                                     {isFirst && (
                                         <span className="shrink-0 text-xs text-amber-100/80">
-                                            当前 AstroBox 账号
-                                        </span>
+                                            {t("当前 AstroBox 账号")}</span>
                                     )}
                                     <button
                                         type="button"
-                                        aria-label={`删除作者 ${index + 1}`}
+                                        aria-label={t("删除作者 {1}", [index + 1])}
                                         title={
                                             canRemove
-                                                ? "删除"
-                                                : "至少需要保留一个作者"
+                                                ? t("删除")
+                                                : t("至少需要保留一个作者")
                                         }
                                         disabled={!canRemove}
                                         className="ml-auto shrink-0 rounded-lg p-1 text-red-400 transition hover:bg-red-500/10 hover:text-red-300 disabled:opacity-30 disabled:hover:bg-transparent"
@@ -197,8 +196,8 @@ export function AuthorsSection({
                                             value={author.name}
                                             placeholder={
                                                 isFirst
-                                                    ? "当前 AstroBox 账号"
-                                                    : "AstroBox 用户名，可搜索创作者"
+                                                    ? t("当前 AstroBox 账号")
+                                                    : t("AstroBox 用户名，可搜索创作者")
                                             }
                                             enableSearch={!isFirst}
                                             onChange={(nextValue) => {
@@ -216,7 +215,7 @@ export function AuthorsSection({
                                                 }
                                                 logFieldChange(
                                                     `author-name-${index}`,
-                                                    `作者名称(#${index + 1})`,
+                                                    t("作者名称(#{1})", [index + 1]),
                                                     nextValue,
                                                 );
                                                 setAuthors((prev) =>
@@ -247,8 +246,8 @@ export function AuthorsSection({
                                                 color="gray"
                                                 size="1"
                                                 className="shrink-0"
-                                                aria-label="恢复默认名称"
-                                                title="恢复默认名称"
+                                                aria-label={t("恢复默认名称")}
+                                                title={t("恢复默认名称")}
                                                 onClick={() => {
                                                     log.info(
                                                         "form/authors",
@@ -283,15 +282,14 @@ export function AuthorsSection({
 
                                     <div className="flex shrink-0 items-center gap-2 md:ml-auto">
                                         <span className="text-xs text-white/65">
-                                            关联账号
-                                        </span>
+                                            {t("关联账号")}</span>
                                         <Switch
                                             checked={author.bindABAccount}
                                             disabled={isFirst}
                                             title={
                                                 isFirst
-                                                    ? "第一个作者固定关联当前 AstroBox 账号"
-                                                    : "关联到一个真实的 AstroBox 账号"
+                                                    ? t("第一个作者固定关联当前 AstroBox 账号")
+                                                    : t("关联到一个真实的 AstroBox 账号")
                                             }
                                             onCheckedChange={(checked) => {
                                                 if (isFirst) return;
@@ -335,7 +333,7 @@ export function AuthorsSection({
             <FieldHelpDialog
                 open={helpOpen}
                 onOpenChange={setHelpOpen}
-                title="作者字段说明"
+                title={t("作者字段说明")}
                 items={AUTHOR_FIELD_HELP}
             />
 
@@ -346,24 +344,19 @@ export function AuthorsSection({
                 <AlertDialog.Content maxWidth="440px">
                     <AlertDialog.Title className="flex items-center gap-2 text-amber-100">
                         <WarningDiamondIcon size={20} weight="fill" />
-                        确认修改第一个作者？
-                    </AlertDialog.Title>
+                        {t("确认修改第一个作者？")}</AlertDialog.Title>
                     <Callout.Root color="amber" size="1" className="mt-3">
                         <Callout.Icon>
                             <WarningDiamondIcon size={16} weight="fill" />
                         </Callout.Icon>
                         <Callout.Text>
-                            尽量不要修改第一个作者。它代表你自己，改名为「
-                            {pendingFirstAuthorName.trim() || "空"}
-                            」后，资源将不再随你的账号关联，Creator Pro
-                            权益与免费 / 付费比例都会随之失效，且无法一键恢复。
-                        </Callout.Text>
+                            {t("尽量不要修改第一个作者。它代表你自己，改名为「")}{pendingFirstAuthorName.trim() || t("空")}
+                            {t("」后，资源将不再随你的账号关联，Creator Pro 权益与免费 / 付费比例都会随之失效，且无法一键恢复。")}</Callout.Text>
                     </Callout.Root>
                     <div className="mt-4 flex justify-end gap-3">
                         <AlertDialog.Cancel>
                             <Button variant="soft" color="gray">
-                                保持默认
-                            </Button>
+                                {t("保持默认")}</Button>
                         </AlertDialog.Cancel>
                         <AlertDialog.Action>
                             <Button
@@ -392,8 +385,7 @@ export function AuthorsSection({
                                     );
                                 }}
                             >
-                                仍然修改
-                            </Button>
+                                {t("仍然修改")}</Button>
                         </AlertDialog.Action>
                     </div>
                 </AlertDialog.Content>
@@ -406,24 +398,18 @@ export function AuthorsSection({
                 <AlertDialog.Content maxWidth="440px">
                     <AlertDialog.Title className="flex items-center gap-2 text-red-200">
                         <WarningDiamondIcon size={20} weight="fill" />
-                        确认移除第一个作者？
-                    </AlertDialog.Title>
+                        {t("确认移除第一个作者？")}</AlertDialog.Title>
                     <Callout.Root color="red" size="1" className="mt-3">
                         <Callout.Icon>
                             <WarningDiamondIcon size={16} weight="fill" />
                         </Callout.Icon>
                         <Callout.Text>
-                            尽量不要移除第一个作者。它代表你自己且固定关联你的
-                            AstroBox 账号，移除后资源将归属不到任何账号，
-                            Creator Pro
-                            权益与免费 / 付费比例都会失效。若只是不想署名，建议改名而不是移除。
-                        </Callout.Text>
+                            {t("尽量不要移除第一个作者。它代表你自己且固定关联你的 AstroBox 账号，移除后资源将归属不到任何账号， Creator Pro 权益与免费 / 付费比例都会失效。若只是不想署名，建议改名而不是移除。")}</Callout.Text>
                     </Callout.Root>
                     <div className="mt-4 flex justify-end gap-3">
                         <AlertDialog.Cancel>
                             <Button variant="soft" color="gray">
-                                取消
-                            </Button>
+                                {t("取消")}</Button>
                         </AlertDialog.Cancel>
                         <AlertDialog.Action>
                             <Button
@@ -440,8 +426,7 @@ export function AuthorsSection({
                                     );
                                 }}
                             >
-                                仍然移除
-                            </Button>
+                                {t("仍然移除")}</Button>
                         </AlertDialog.Action>
                     </div>
                 </AlertDialog.Content>

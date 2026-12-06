@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { Select, Spinner } from "~/components/ScaleAwareThemes";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -6,6 +7,7 @@ import { loadOwnedCatalogResourcesForCurrentUser } from "~/logic/publish/resourc
 import { SectionCard } from "~/routes/resource/publish/components/shared";
 
 export function ExternalAuthorizationManager() {
+  const { t } = useCcI18n();
   const [resourceId, setResourceId] = useState("");
   const [deviceId, setDeviceId] = useState("");
 
@@ -54,29 +56,28 @@ export function ExternalAuthorizationManager() {
 
   return (
     <SectionCard
-      title="自有网站授权"
-      description="在你自己的网站售卖并核单，由你的服务器签名授权后才允许用户解密安装"
+      title={t("自有网站授权")}
+      description={t("在你自己的网站售卖并核单，由你的服务器签名授权后才允许用户解密安装")}
     >
       <div className="flex flex-col gap-4">
         {resourcesLoading && (
           <div className="flex items-center gap-2 px-1 py-4 text-white/60">
             <Spinner size="2" />
-            <span className="text-sm">正在加载资源列表...</span>
+            <span className="text-sm">{t("正在加载资源列表...")}</span>
           </div>
         )}
 
         {!resourcesLoading && ownedResources.length === 0 && (
           <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
-            没有可管理的已发布资源。未上架的资源可在发布页的加密配置中设置。
-          </div>
+            {t("没有可管理的已发布资源。未上架的资源可在发布页的加密配置中设置。")}</div>
         )}
 
         {!resourcesLoading && ownedResources.length > 0 && (
           <div className="grid gap-3 rounded-xl border border-white/10 bg-black/20 p-3.5 md:grid-cols-2">
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-white/55">资源</span>
+              <span className="text-xs text-white/55">{t("资源")}</span>
               <Select.Root value={resourceId} onValueChange={setResourceId}>
-                <Select.Trigger placeholder="选择资源" className="w-full" />
+                <Select.Trigger placeholder={t("选择资源")} className="w-full" />
                 <Select.Content position="popper">
                   {ownedResources.map((item) => (
                     <Select.Item key={item.entry.id} value={item.entry.id}>
@@ -87,13 +88,13 @@ export function ExternalAuthorizationManager() {
               </Select.Root>
             </label>
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-white/55">设备</span>
+              <span className="text-xs text-white/55">{t("设备")}</span>
               <Select.Root
                 value={deviceId}
                 onValueChange={setDeviceId}
                 disabled={deviceOptions.length === 0}
               >
-                <Select.Trigger placeholder="选择设备" className="w-full" />
+                <Select.Trigger placeholder={t("选择设备")} className="w-full" />
                 <Select.Content position="popper">
                   {deviceOptions.map((device) => (
                     <Select.Item key={device} value={device}>

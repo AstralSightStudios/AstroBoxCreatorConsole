@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { Link } from "react-router";
 import { Button, Container, Flex, Heading, Text } from "@radix-ui/themes";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -9,6 +10,7 @@ import { hasRequiredAccounts, useAccountState } from "~/logic/account/store";
 import "./welcome.css";
 
 export default function Welcome() {
+  const { t } = useCcI18n();
   const accounts = useAccountState();
   const ready = hasRequiredAccounts(accounts);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -27,7 +29,7 @@ export default function Welcome() {
         <header
           className="welcome-titlebar tauri-drag-region"
           data-tauri-drag-region
-          aria-label="窗口标题栏"
+          aria-label={t("窗口标题栏")}
           onMouseDown={handleTitlebarMouseDown}
         />
       )}
@@ -35,8 +37,8 @@ export default function Welcome() {
       <Container px="6" py="9" className="welcome-content">
       <Flex direction="column" gap="5">
         <Flex direction="column">
-          <Heading as="h1" style={{ fontSize: "22px" }}>欢迎使用 CreatorConsole</Heading>
-          <Text color="gray" style={{ fontSize: "22px" }}>请先登录 AstroBox 和 GitHub 账号，完成后即可使用控制台。</Text>
+          <Heading as="h1" style={{ fontSize: "22px" }}>{t("欢迎使用 CreatorConsole")}</Heading>
+          <Text color="gray" style={{ fontSize: "22px" }}>{t("请先登录 AstroBox 和 GitHub 账号，完成后即可使用控制台。")}</Text>
         </Flex>
         <AccountsSection
           hideCardTitle
@@ -47,14 +49,12 @@ export default function Welcome() {
           {ready ? (
             <Button size="3" radius="full" asChild>
               <Link to="/">
-                进入控制台
-                <ArrowRightIcon size={16} />
+                {t("进入控制台")}<ArrowRightIcon size={16} />
               </Link>
             </Button>
           ) : (
             <Button size="3" radius="full" disabled>
-              请完成必需账号登录
-              <ArrowRightIcon size={16} />
+              {t("请完成必需账号登录")}<ArrowRightIcon size={16} />
             </Button>
           )}
           <Button
@@ -62,7 +62,7 @@ export default function Welcome() {
             radius="full"
             variant="soft"
             color="gray"
-            aria-label="账号与设置"
+            aria-label={t("账号与设置")}
             style={{ width: 40, paddingInline: 0 }}
             onClick={() => setSettingsOpen(true)}
           >

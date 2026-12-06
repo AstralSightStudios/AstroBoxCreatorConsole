@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router";
 import { useAccountState } from "~/logic/account/store";
@@ -38,9 +39,9 @@ function hasUrl(value: string): boolean {
 
 function formatPaidType(paidType?: string): string {
   const normalized = (paidType || "").trim().toLowerCase();
-  if (!normalized || normalized === "free") return "免费";
-  if (normalized === "paid") return "付费";
-  if (normalized === "force_paid") return "强制付费";
+  if (!normalized || normalized === "free") return ccT("免费");
+  if (normalized === "paid") return ccT("付费");
+  if (normalized === "force_paid") return ccT("强制付费");
   return normalized;
 }
 
@@ -92,6 +93,7 @@ export function ResourceDetailTab({
    */
   imagesEnabled?: boolean;
 }) {
+  const { t } = useCcI18n();
   const focusIndex = useMemo(() => {
     const needle = focusResourceId?.trim().toLowerCase();
     if (!needle) return -1;
@@ -111,13 +113,12 @@ export function ResourceDetailTab({
   }, [focusIndex]);
 
   if (!resource) {
-    return <p className="text-sm text-white/45">没有从目录 diff 中识别到资源条目。</p>;
+    return <p className="text-sm text-white/45">{t("没有从目录 diff 中识别到资源条目。")}</p>;
   }
 
   const focusWarning = focusMissing ? (
     <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-      PR 中未找到资源 ID「{focusResourceId}」，以下展示 PR 的全部资源。
-    </div>
+      {t("PR 中未找到资源 ID「")}{focusResourceId}{t("」，以下展示 PR 的全部资源。")}</div>
   ) : null;
 
   if (resources.length === 1) {
@@ -153,8 +154,7 @@ export function ResourceDetailTab({
             {r.manifest?.item?.name || r.entry.name || r.entry.id}
             {i === focusIndex && (
               <span className="rounded-full bg-blue-400/15 px-1.5 py-0.5 text-[10px] text-blue-100">
-                回查目标
-              </span>
+                {t("回查目标")}</span>
             )}
           </button>
         ))}
@@ -183,6 +183,7 @@ function ResourceDetailView({
   onImageHighlightHandled?: () => void;
   imagesEnabled: boolean;
 }) {
+  const { t } = useCcI18n();
   const navigate = useNavigate();
   const manifest = resource.manifest;
   const manifestItem = manifest?.item;
@@ -250,13 +251,13 @@ function ResourceDetailView({
       {/* Manifest Error Banner */}
       {resource.manifestError && (
         <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-          manifest 读取失败：{resource.manifestError}
+          {t("manifest 读取失败：")}{resource.manifestError}
         </div>
       )}
 
       {/* Resource Info Grid (2 columns) */}
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <InfoCell label="资源仓库">
+        <InfoCell label={t("资源仓库")}>
           <a
             href={`https://github.com/${entry.repo_owner}/${entry.repo_name}`}
             target="_blank"
@@ -266,7 +267,7 @@ function ResourceDetailView({
             {entry.repo_owner}/{entry.repo_name}
           </a>
         </InfoCell>
-        <InfoCell label="资源分支">
+        <InfoCell label={t("资源分支")}>
           <a
             href={`https://github.com/${entry.repo_owner}/${entry.repo_name}/tree/${resource.ref}`}
             target="_blank"
@@ -283,22 +284,22 @@ function ResourceDetailView({
       <div className="grid min-w-0 gap-3 xl:grid-cols-2">
         {/* Resource Info Section */}
         <div className="min-w-0 rounded-lg border border-white/10 bg-black/20 p-3">
-          <div className="mb-2 text-xs font-semibold text-white/55">资源信息</div>
+          <div className="mb-2 text-xs font-semibold text-white/55">{t("资源信息")}</div>
           <div className="space-y-2">
-            <InfoRow label="资源名称" value={manifestItem?.name || entry.name || "-"} />
-            <InfoRow label="资源 ID" value={manifestItem?.id || entry.id || "-"} />
-            <InfoRow label="资源类型" value={formatResourceType(manifestItem?.restype || entry.restype)} />
-            <InfoRow label="资源描述">
+            <InfoRow label={t("资源名称")} value={manifestItem?.name || entry.name || "-"} />
+            <InfoRow label={t("资源 ID")} value={manifestItem?.id || entry.id || "-"} />
+            <InfoRow label={t("资源类型")} value={formatResourceType(manifestItem?.restype || entry.restype)} />
+            <InfoRow label={t("资源描述")}>
               <TextWithLinkHighlights
                 text={manifestItem?.description || "-"}
                 className="min-w-0 break-all text-sm font-medium text-white"
               />
             </InfoRow>
-            <InfoRow label="付费类型" value={formatPaidType(entry.paid_type)} />
+            <InfoRow label={t("付费类型")} value={formatPaidType(entry.paid_type)} />
             {paidRatioStatus.state === "non-compliant" && (
               <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
                 <div>
-                  {paidRatioStatus.authorName}：免费 {paidRatioStatus.freeCount} / 付费{" "}
+                  {paidRatioStatus.authorName}{t("：免费")} {paidRatioStatus.freeCount} {t("/ 付费")}{" "}
                   {paidRatioStatus.paidCount} — {paidRatioStatus.reason}
                 </div>
                 <div className="mt-1.5 flex flex-col gap-0.5 text-amber-100/80">
@@ -309,7 +310,7 @@ function ResourceDetailView({
                           r.paidKind === "paid" ? "text-amber-300" : "text-emerald-300/80"
                         }
                       >
-                        {r.paidKind === "paid" ? "付费" : "免费"}
+                        {r.paidKind === "paid" ? t("付费") : t("免费")}
                       </span>
                       <span>{r.name}</span>
                       <span className="text-amber-100/40">{r.id}</span>
@@ -320,11 +321,11 @@ function ResourceDetailView({
             )}
             {paidRatioStatus.state === "unresolved" && (
               <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100/70">
-                比例检查失败：{paidRatioStatus.authorName} {paidRatioStatus.reason}
+                {t("比例检查失败：")}{paidRatioStatus.authorName} {paidRatioStatus.reason}
               </div>
             )}
             <InfoRow
-              label="AstroBoxCreator 加密功能"
+              label={t("AstroBoxCreator 加密功能")}
               value={manifest?.ext?.enableAstroBoxCreatorFeatures ? "开启" : "关闭"}
             />
 
@@ -333,7 +334,7 @@ function ResourceDetailView({
 
             {/* Tags */}
             <div className="flex flex-col gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
-              <span className="text-xs text-white/55">标签</span>
+              <span className="text-xs text-white/55">{t("标签")}</span>
               {tagList.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {tagList.map((tag, i) => (
@@ -346,7 +347,7 @@ function ResourceDetailView({
                   ))}
                 </div>
               ) : (
-                <span className="text-xs text-white/45">未设置标签</span>
+                <span className="text-xs text-white/45">{t("未设置标签")}</span>
               )}
             </div>
 
@@ -355,16 +356,16 @@ function ResourceDetailView({
               <div className="flex flex-col gap-1 rounded-lg border border-sky-400/25 bg-sky-500/10 px-3 py-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-100">
                   <EyeSlash size={14} weight="duotone" />
-                  推送流隐藏：{formatVisibilityLabel(visibility.mode)}
+                  {t("推送流隐藏：")}{formatVisibilityLabel(visibility.mode)}
                 </span>
                 <span className="text-xs text-white/65">
                   {visibility.mode === "hidden"
-                    ? "该资源不在首页推荐、全部资源与搜索中显示，仅可通过已购项目、作者个人主页或直链进入并安装。"
-                    : "该资源不在首页推荐、全部资源与排行榜中显示，但用户可通过搜索关键词或资源 ID 找到，也可从已购项目或作者主页进入。"}
+                    ? t("该资源不在首页推荐、全部资源与搜索中显示，仅可通过已购项目、作者个人主页或直链进入并安装。")
+                    : t("该资源不在首页推荐、全部资源与排行榜中显示，但用户可通过搜索关键词或资源 ID 找到，也可从已购项目或作者主页进入。")}
                 </span>
                 {visibility.problems.length > 0 && (
                   <span className="text-xs text-amber-200">
-                    配置异常：{visibility.problems.join("；")}
+                    {t("配置异常：")}{visibility.problems.join("；")}
                   </span>
                 )}
               </div>
@@ -375,20 +376,18 @@ function ResourceDetailView({
               <div className="flex flex-col gap-1 rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-100">
                   <EyeSlash size={14} weight="duotone" />
-                  敏感内容（NSFW）
-                </span>
+                  {t("敏感内容（NSFW）")}</span>
                 <span className="break-words text-sm text-white/85">
-                  {nsfw.reason || "未填写原因"}
+                  {nsfw.reason || t("未填写原因")}
                 </span>
                 <span className="text-xs text-white/50">
-                  客户端会默认模糊封面，并在进入详情页前向用户展示以上原因。
-                </span>
+                  {t("客户端会默认模糊封面，并在进入详情页前向用户展示以上原因。")}</span>
               </div>
             )}
 
             {/* Authors */}
             <div className="flex flex-col gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
-              <span className="text-xs text-white/55">作者</span>
+              <span className="text-xs text-white/55">{t("作者")}</span>
               <div className="flex flex-col gap-1">
                 {authors.length > 0 ? (
                   authors.map((author, i) => {
@@ -411,7 +410,7 @@ function ResourceDetailView({
                                 `/admin/accounts?userId=${encodeURIComponent(user!.userId)}`,
                               )
                             }
-                            title="查看 AstroBox 账户详情"
+                            title={t("查看 AstroBox 账户详情")}
                             className="group flex min-w-0 flex-1 items-center gap-2 text-left"
                           >
                             {avatar ? (
@@ -438,14 +437,13 @@ function ResourceDetailView({
                           <ProBadge status={status} />
                         ) : (
                           <span className="ml-auto shrink-0 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-white/45">
-                            未绑定
-                          </span>
+                            {t("未绑定")}</span>
                         )}
                       </div>
                     );
                   })
                 ) : (
-                  <span className="text-xs text-white/45">未填写作者</span>
+                  <span className="text-xs text-white/45">{t("未填写作者")}</span>
                 )}
               </div>
             </div>
@@ -453,7 +451,7 @@ function ResourceDetailView({
             {/* Links */}
             {links.length > 0 && (
               <div className="flex flex-col gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
-                <span className="text-xs text-white/55">链接</span>
+                <span className="text-xs text-white/55">{t("链接")}</span>
                 <div className="flex flex-col gap-1">
                   {links.map((link, i) => (
                     <a
@@ -484,15 +482,15 @@ function ResourceDetailView({
                 <>
                   {version ? (
                     <InfoRow
-                      label="提交客户端版本"
+                      label={t("提交客户端版本")}
                       value={commit ? `${version}（${commit}）` : version}
                     />
                   ) : null}
                   {buildTime ? (
-                    <InfoRow label="客户端构建时间" value={buildTime} />
+                    <InfoRow label={t("客户端构建时间")} value={buildTime} />
                   ) : null}
                   {builder ? (
-                    <InfoRow label="客户端构建者" value={builder} />
+                    <InfoRow label={t("客户端构建者")} value={builder} />
                   ) : null}
                 </>
               );
@@ -548,17 +546,18 @@ function InfoRow({ label, value, children }: { label: string; value?: string; ch
 
 /** 作者开启绑定 AstroBox 后，按 AstroBox 用户名反查到的真实权益徽章。 */
 function ProBadge({ status }: { status: AuthorProStatus }) {
+  const { t } = useCcI18n();
   const base =
     "ml-auto shrink-0 rounded-full border px-2 py-0.5 text-[11px]";
   switch (status.state) {
     case "loading":
-      return <span className={`${base} border-white/10 bg-white/5 text-white/45`}>查询中…</span>;
+      return <span className={`${base} border-white/10 bg-white/5 text-white/45`}>{t("查询中…")}</span>;
     case "no-auth":
-      return <span className={`${base} border-white/10 bg-white/5 text-white/45`}>未登录 AstroBox</span>;
+      return <span className={`${base} border-white/10 bg-white/5 text-white/45`}>{t("未登录 AstroBox")}</span>;
     case "not-found":
-      return <span className={`${base} border-red-400/30 bg-red-500/10 text-red-300`}>用户名未匹配账户</span>;
+      return <span className={`${base} border-red-400/30 bg-red-500/10 text-red-300`}>{t("用户名未匹配账户")}</span>;
     case "error":
-      return <span className={`${base} border-red-400/30 bg-red-500/10 text-red-300`}>查询失败</span>;
+      return <span className={`${base} border-red-400/30 bg-red-500/10 text-red-300`}>{t("查询失败")}</span>;
     case "found": {
       const { user } = status;
       const active = isVipActive(user.vip, user.vipExpireMap);
@@ -566,15 +565,14 @@ function ProBadge({ status }: { status: AuthorProStatus }) {
       if (pro) {
         return (
           <span className={`${base} border-emerald-500/40 bg-emerald-500/15 text-emerald-300`}>
-            有 {vipTierLabel(user.vip)} 权益
-          </span>
+            {t("有")} {vipTierLabel(user.vip)} {t("权益")}</span>
         );
       }
       const expired = !active && user.vip !== "None";
       return (
         <span className={`${base} border-white/10 bg-white/5 text-white/45`}>
           {vipTierLabel(user.vip)}
-          {expired ? "（已过期）" : ""}
+          {expired ? t("（已过期）") : ""}
         </span>
       );
     }

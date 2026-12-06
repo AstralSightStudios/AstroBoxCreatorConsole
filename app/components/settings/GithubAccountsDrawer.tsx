@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect } from "react";
 import {
   ArrowClockwiseIcon,
@@ -29,19 +30,19 @@ function formatResetTime(timestamp: number): string {
       minute: "2-digit",
     });
   } catch {
-    return "稍后";
+    return ccT("稍后");
   }
 }
 
 function formatQuota(quota?: GithubAccountQuota): string {
-  if (!quota) return "额度未知";
-  if (quota.invalid) return "Token 已失效";
+  if (!quota) return ccT("额度未知");
+  if (quota.invalid) return ccT("Token 已失效");
   const core = quota.core;
-  if (!core) return "额度未知";
+  if (!core) return ccT("额度未知");
   if (core.remaining <= 0) {
-    return `额度已用完，${formatResetTime(core.resetAt)} 恢复`;
+    return ccT("额度已用完，{1} 恢复", [formatResetTime(core.resetAt)]);
   }
-  return `剩余 ${core.remaining.toLocaleString()} / ${core.limit.toLocaleString()} · ${formatResetTime(core.resetAt)} 重置`;
+  return ccT("剩余 {1} / {2} · {3} 重置", [core.remaining.toLocaleString(), core.limit.toLocaleString(), formatResetTime(core.resetAt)]);
 }
 
 function AccountAvatar({
@@ -97,6 +98,7 @@ export default function GithubAccountsDrawer({
   onRefreshQuota,
   refreshingQuota,
 }: GithubAccountsDrawerProps) {
+  const { t } = useCcI18n();
   const quotas = useGithubQuota();
   const quotaByLogin = new Map(
     quotas.map((quota) => [quota.login.trim().toLowerCase(), quota]),
@@ -109,34 +111,32 @@ export default function GithubAccountsDrawer({
   }, [open, onRefreshQuota]);
 
   const permissionTitle = access.checking
-    ? "正在校验审核权限"
+    ? t("正在校验审核权限")
     : access.allowed
-      ? "审核权限已确认"
+      ? t("审核权限已确认")
       : access.error
-        ? `审核权限校验失败：${access.error}`
-        : "当前主账号无审核权限";
+        ? t("审核权限校验失败：{1}", [access.error])
+        : t("当前主账号无审核权限");
 
   return (
     <FloatingDrawer
       open={open}
       onClose={onClose}
-      title="GitHub 账号"
-      description="主账号负责审核与合并，读取账号分摊内容浏览的 API 额度"
-      handleLabel="收起账号"
+      title={t("GitHub 账号")}
+      description={t("主账号负责审核与合并，读取账号分摊内容浏览的 API 额度")}
+      handleLabel={t("收起账号")}
       maxWidth={600}
     >
       <header className="flex items-center justify-between gap-3 px-5.5 pt-1.5">
         <div className="min-w-0 flex-1">
           <h1 className="text-[17px] font-[700] leading-none text-[color:var(--text-color)]">
-            GitHub 账号
-          </h1>
+            {t("GitHub 账号")}</h1>
           <p className="mt-1 text-[12px] text-white/50">
-            主账号负责审核与合并，读取账号只读公开内容
-          </p>
+            {t("主账号负责审核与合并，读取账号只读公开内容")}</p>
         </div>
         <button
           type="button"
-          aria-label="关闭 GitHub 账号"
+          aria-label={t("关闭 GitHub 账号")}
           onClick={onClose}
           className="flex size-8 shrink-0 items-center justify-center rounded-full text-[color:var(--text-color)] opacity-60 transition hover:bg-[var(--nav-btn-bg)] hover:opacity-100"
         >
@@ -149,8 +149,7 @@ export default function GithubAccountsDrawer({
         className="mt-2 min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pb-[max(0.875rem,var(--ui-safe-area-bottom))]"
       >
         <p className="mb-3 rounded-[12px] border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] leading-relaxed text-white/55">
-          读取账号仅用于审核内容读取，不会执行批准、合并或评论。该功能只对具备当前社区仓库审核权限的主账号开放，用于审核者绕过 GitHub API 速率限制。
-        </p>
+          {t("读取账号仅用于审核内容读取，不会执行批准、合并或评论。该功能只对具备当前社区仓库审核权限的主账号开放，用于审核者绕过 GitHub API 速率限制。")}</p>
 
         {gateMessage && (
           <Callout.Root color="amber" size="1" className="mb-3">
@@ -171,8 +170,7 @@ export default function GithubAccountsDrawer({
                     {primary.name || primary.username}
                   </span>
                   <Badge color="gray" size="1">
-                    主账号
-                  </Badge>
+                    {t("主账号")}</Badge>
                   <span
                     className="inline-flex items-center"
                     title={permissionTitle}
@@ -208,39 +206,35 @@ export default function GithubAccountsDrawer({
                 onClick={onLogoutPrimary}
               >
                 <SignOutIcon size={15} />
-                退出登录
-              </Button>
+                {t("退出登录")}</Button>
             </div>
           </div>
         ) : (
           <div className="rounded-[14px] border border-white/10 bg-white/[0.03] p-4 text-sm text-white/55">
-            请先登录 GitHub 主账号。
-          </div>
+            {t("请先登录 GitHub 主账号。")}</div>
         )}
 
         <div className="mt-5">
           <div className="mb-2 flex items-center justify-between gap-2 px-1">
             <div className="flex min-w-0 items-baseline gap-2">
-              <h2 className="text-sm font-semibold text-white">读取账号</h2>
+              <h2 className="text-sm font-semibold text-white">{t("读取账号")}</h2>
               <span className="text-[11px] text-white/40">
-                {readers.length > 0 ? `${readers.length} 个` : "未添加"}
+                {readers.length > 0 ? t("{1} 个", [readers.length]) : t("未添加")}
               </span>
             </div>
             <Button
               disabled={!canAdd}
               onClick={onAdd}
-              aria-label="添加读取账号"
-              title={canAdd ? "添加读取账号" : gateMessage}
+              aria-label={t("添加读取账号")}
+              title={canAdd ? t("添加读取账号") : gateMessage}
             >
               <PlusIcon size={14} />
-              添加读取账号
-            </Button>
+              {t("添加读取账号")}</Button>
           </div>
 
           {readers.length === 0 ? (
             <p className="rounded-[14px] border border-dashed border-white/10 px-3 py-4 text-center text-xs text-white/40">
-              还没有读取账号。添加一个独立账号后，审核内容浏览会优先使用它的额度。
-            </p>
+              {t("还没有读取账号。添加一个独立账号后，审核内容浏览会优先使用它的额度。")}</p>
           ) : (
             <div className="flex flex-col gap-2">
               {readers.map((reader) => {
@@ -257,15 +251,13 @@ export default function GithubAccountsDrawer({
                           {reader.name || reader.username}
                         </span>
                         <Badge color="gray" size="1">
-                          读取账号
-                        </Badge>
+                          {t("读取账号")}</Badge>
                         <Badge color="gray" size="1">
-                          {reader.authType === "pat" ? "Token" : "GitHub 登录"}
+                          {reader.authType === "pat" ? "Token" : t("GitHub 登录")}
                         </Badge>
                         {!access.allowed && (
                           <Badge color="amber" size="1">
-                            已暂停
-                          </Badge>
+                            {t("已暂停")}</Badge>
                         )}
                       </div>
                       <div className="truncate text-xs text-white/45">
@@ -279,7 +271,7 @@ export default function GithubAccountsDrawer({
                       variant="soft"
                       color="red"
                       size="2"
-                      aria-label={`移除 ${reader.username}`}
+                      aria-label={t("移除 {1}", [reader.username])}
                       onClick={() => onRemoveReader(reader)}
                     >
                       <TrashIcon size={15} />
@@ -303,8 +295,7 @@ export default function GithubAccountsDrawer({
             ) : (
               <ArrowClockwiseIcon size={14} />
             )}
-            刷新额度
-          </Button>
+            {t("刷新额度")}</Button>
         </div>
       </div>
     </FloatingDrawer>

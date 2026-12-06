@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useCallback, useState } from "react";
 import { Tabs } from "@radix-ui/themes";
 import { Chats, GitDiff, Info, SealCheck } from "@phosphor-icons/react";
@@ -49,6 +50,7 @@ interface PluginPullRequestReviewViewProps {
 export function PluginPullRequestReviewView(
   props: PluginPullRequestReviewViewProps,
 ) {
+  const { t } = useCcI18n();
   const accountState = useAccountState();
   const preview = usePluginPullPreview({
     openPull: props.openPull,
@@ -92,29 +94,25 @@ export function PluginPullRequestReviewView(
               className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
             >
               <Info size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: "text-bottom" }} />
-              插件信息
-            </Tabs.Trigger>
+              {t("插件信息")}</Tabs.Trigger>
             <Tabs.Trigger
               value="checks"
               className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
             >
               <SealCheck size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: "text-bottom" }} />
-              自动检查
-            </Tabs.Trigger>
+              {t("自动检查")}</Tabs.Trigger>
             <Tabs.Trigger
               value="files"
               className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
             >
               <GitDiff size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: "text-bottom" }} />
-              改动文件
-            </Tabs.Trigger>
+              {t("改动文件")}</Tabs.Trigger>
             <Tabs.Trigger
               value="comments"
               className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
             >
               <Chats size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: "text-bottom" }} />
-              评论
-            </Tabs.Trigger>
+              {t("评论")}</Tabs.Trigger>
           </Tabs.List>
 
           <Tabs.Content
@@ -157,7 +155,7 @@ export function PluginPullRequestReviewView(
                   <FileEntry key={file.filename} file={file} />
                 ))}
                 {props.files.length === 0 && (
-                  <p className="text-sm text-white/45">暂无文件信息</p>
+                  <p className="text-sm text-white/45">{t("暂无文件信息")}</p>
                 )}
               </div>
             )}

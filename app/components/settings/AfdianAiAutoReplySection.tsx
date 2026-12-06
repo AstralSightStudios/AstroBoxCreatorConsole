@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
   PlusIcon,
   RobotIcon,
@@ -107,6 +108,7 @@ function validateBaseUrl(value: string) {
 }
 
 export default function AfdianAiAutoReplySection() {
+  const { t } = useCcI18n();
   const supported = isAfdianAiAutoReplySupported();
   const config = useAfdianAiAutoReplyConfig();
   const queryClient = useQueryClient();
@@ -176,7 +178,7 @@ export default function AfdianAiAutoReplySection() {
   const validateAiFields = (nextConfig: AfdianAiAutoReplyConfig) => {
     if (!nextConfig.model) return true;
     if (!validateBaseUrl(nextConfig.baseUrl)) {
-      toast.error("请输入有效的 HTTPS API 地址");
+      toast.error(ccT("请输入有效的 HTTPS API 地址"));
       return false;
     }
     return true;
@@ -195,11 +197,11 @@ export default function AfdianAiAutoReplySection() {
       const canUseAi =
         keyConfigured && Boolean(nextConfig.model) && validateBaseUrl(nextConfig.baseUrl);
       if (enabled && !hasUsableRule(nextConfig) && !canUseAi) {
-        toast.error("请先配置一条有效的关键词回复，或填写 API Key 和模型");
+        toast.error(ccT("请先配置一条有效的关键词回复，或填写 API Key 和模型"));
         return false;
       }
       saveAfdianAiAutoReplyConfig(nextConfig);
-      if (showSuccess) toast.success("自动回复配置已保存");
+      if (showSuccess) toast.success(t("自动回复配置已保存"));
       return true;
     } catch (error) {
       toast.error(getAiErrorMessage(error, "无法保存 AI 自动回复配置"));
@@ -212,21 +214,21 @@ export default function AfdianAiAutoReplySection() {
   const handleEnabledChange = async (enabled: boolean) => {
     if (!enabled) {
       saveAfdianAiAutoReplyConfig(buildConfig(draft, false));
-      toast.success("已关闭私信自动回复");
+      toast.success(t("已关闭私信自动回复"));
       return;
     }
     if (sessionQuery.data?.connected !== true) {
-      toast.error("请先登录爱发电账户");
+      toast.error(ccT("请先登录爱发电账户"));
       return;
     }
     const saved = await handleSave(true, false);
-    if (saved) toast.success("已开启私信自动回复");
+    if (saved) toast.success(t("已开启私信自动回复"));
   };
 
   const handleTest = async () => {
     const nextConfig = buildConfig(draft, config.enabled);
     if (!nextConfig.model) {
-      toast.error("请填写模型名称");
+      toast.error(ccT("请填写模型名称"));
       return;
     }
     if (!validateAiFields(nextConfig)) return;
@@ -235,11 +237,11 @@ export default function AfdianAiAutoReplySection() {
     try {
       const keyConfigured = await persistApiKey(nextConfig.baseUrl);
       if (!keyConfigured) {
-        toast.error("请填写 API Key");
+        toast.error(ccT("请填写 API Key"));
         return;
       }
       await testAfdianAiConnection(nextConfig);
-      toast.success("AI 服务连接成功");
+      toast.success(t("AI 服务连接成功"));
     } catch (error) {
       toast.error(getAiErrorMessage(error, "AI 服务连接失败"));
     } finally {
@@ -260,7 +262,7 @@ export default function AfdianAiAutoReplySection() {
       if (!hasUsableRule(buildConfig(draft, false)) && config.enabled) {
         saveAfdianAiAutoReplyConfig(buildConfig(draft, false));
       }
-      toast.success("API Key 已删除");
+      toast.success(t("API Key 已删除"));
     } catch (error) {
       toast.error(getAiErrorMessage(error, "无法删除 API Key"));
     } finally {
@@ -270,29 +272,29 @@ export default function AfdianAiAutoReplySection() {
 
   return (
     <SectionCard
-      title="AI 私信自动回复"
-      description="根据关键词、指定文档和 OpenAI 兼容模型自动回复爱发电私信"
+      title={t("AI 私信自动回复")}
+      description={t("根据关键词、指定文档和 OpenAI 兼容模型自动回复爱发电私信")}
     >
       {!supported ? (
         <Callout.Root color="amber">
           <Callout.Icon>
             <WarningIcon size={16} />
           </Callout.Icon>
-          <Callout.Text>自动回复仅支持桌面客户端。</Callout.Text>
+          <Callout.Text>{t("自动回复仅支持桌面客户端。")}</Callout.Text>
         </Callout.Root>
       ) : (
         <>
           <div className="flex items-center gap-3 px-2 py-3">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-white">自动回复</p>
+              <p className="text-sm font-medium text-white">{t("自动回复")}</p>
               <p className="text-xs text-white/45">
                 {sessionQuery.data?.connected
-                  ? "应用运行时检测并回复新私信"
-                  : "登录爱发电后可开启"}
+                  ? t("应用运行时检测并回复新私信")
+                  : t("登录爱发电后可开启")}
               </p>
             </div>
             <Switch
-              aria-label="私信自动回复"
+              aria-label={t("私信自动回复")}
               checked={config.enabled}
               disabled={
                 sessionQuery.data?.connected !== true || saving || testing
@@ -306,15 +308,14 @@ export default function AfdianAiAutoReplySection() {
               <RobotIcon size={16} />
             </Callout.Icon>
             <Callout.Text>
-              自动回复会直接发送给对方。每条回复都会强制附加“{AI_REPLY_DISCLAIMER}”。
+              {t("自动回复会直接发送给对方。每条回复都会强制附加“")}{AI_REPLY_DISCLAIMER}”。
             </Callout.Text>
           </Callout.Root>
 
           <div className="flex flex-col gap-4 px-2 py-2">
             <div className="grid gap-3 md:grid-cols-2">
               <label className="flex flex-col gap-1.5 text-xs text-white/60">
-                API 地址
-                <TextField.Root
+                {t("API 地址")}<TextField.Root
                   value={draft.baseUrl}
                   placeholder="https://api.openai.com/v1"
                   onChange={(event) =>
@@ -326,10 +327,9 @@ export default function AfdianAiAutoReplySection() {
                 />
               </label>
               <label className="flex flex-col gap-1.5 text-xs text-white/60">
-                模型
-                <TextField.Root
+                {t("模型")}<TextField.Root
                   value={draft.model}
-                  placeholder="输入服务商提供的模型名称"
+                  placeholder={t("输入服务商提供的模型名称")}
                   onChange={(event) =>
                     setDraft((current) => ({
                       ...current,
@@ -350,15 +350,14 @@ export default function AfdianAiAutoReplySection() {
                   keyStatusQuery.data?.configured
                     ? keyStatusQuery.data.baseUrl ===
                       draft.baseUrl.trim().replace(/\/+$/, "")
-                      ? `已保存 ${keyStatusQuery.data.masked || "API Key"}，留空表示不修改`
-                      : "API 地址已更改，请重新输入 API Key"
-                    : "输入 API Key"
+                      ? t("已保存 {1}，留空表示不修改", [keyStatusQuery.data.masked || "API Key"])
+                      : t("API 地址已更改，请重新输入 API Key")
+                    : t("输入 API Key")
                 }
                 onChange={(event) => setApiKey(event.target.value)}
               />
               <span className="text-[11.5px] text-white/40">
-                API Key 保存在系统凭据库中并与当前 API 地址绑定，更换地址后需重新输入。
-              </span>
+                {t("API Key 保存在系统凭据库中并与当前 API 地址绑定，更换地址后需重新输入。")}</span>
             </label>
 
             <div className="flex flex-wrap gap-2">
@@ -368,8 +367,7 @@ export default function AfdianAiAutoReplySection() {
                 onClick={() => void handleTest()}
               >
                 {testing ? <Spinner size="1" /> : null}
-                测试连接
-              </Button>
+                {t("测试连接")}</Button>
               {keyStatusQuery.data?.configured && (
                 <Button
                   color="red"
@@ -378,16 +376,14 @@ export default function AfdianAiAutoReplySection() {
                   onClick={() => void handleDeleteKey()}
                 >
                   {deletingKey ? <Spinner size="1" /> : <TrashIcon size={15} />}
-                  删除 API Key
-                </Button>
+                  {t("删除 API Key")}</Button>
               )}
             </div>
 
             <label className="flex flex-col gap-1.5 text-xs text-white/60">
-              回复要求（System Prompt）
-              <TextArea
+              {t("回复要求（System Prompt）")}<TextArea
                 value={draft.instructions}
-                placeholder="例如：语气友好，优先解答资源下载与授权问题。"
+                placeholder={t("例如：语气友好，优先解答资源下载与授权问题。")}
                 resize="vertical"
                 rows={4}
                 onChange={(event) =>
@@ -398,23 +394,21 @@ export default function AfdianAiAutoReplySection() {
                 }
               />
               <span className="text-[11.5px] text-white/40">
-                AI 回复会参考 AstroBox 文档与米坛知识库；这些要求会附加到内置安全提示词之后。
-              </span>
+                {t("AI 回复会参考 AstroBox 文档与米坛知识库；这些要求会附加到内置安全提示词之后。")}</span>
             </label>
 
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-medium text-white">关键词固定回复</p>
-                <p className="text-xs text-white/45">按从上到下的顺序匹配，命中后不调用 AI</p>
+                <p className="text-sm font-medium text-white">{t("关键词固定回复")}</p>
+                <p className="text-xs text-white/45">{t("按从上到下的顺序匹配，命中后不调用 AI")}</p>
               </div>
               <Button variant="soft" onClick={addRule}>
                 <PlusIcon size={15} />
-                添加规则
-              </Button>
+                {t("添加规则")}</Button>
             </div>
 
             {draft.keywordRules.length === 0 ? (
-              <p className="py-3 text-center text-sm text-white/40">暂无关键词回复规则</p>
+              <p className="py-3 text-center text-sm text-white/40">{t("暂无关键词回复规则")}</p>
             ) : (
               <div className="flex flex-col gap-3">
                 {draft.keywordRules.map((rule, index) => (
@@ -424,14 +418,14 @@ export default function AfdianAiAutoReplySection() {
                   >
                     <div className="flex items-center gap-3">
                       <Switch
-                        aria-label={`启用规则 ${index + 1}`}
+                        aria-label={t("启用规则 {1}", [index + 1])}
                         checked={rule.enabled}
                         onCheckedChange={(enabled) =>
                           updateRule(rule.id, { enabled })
                         }
                       />
                       <span className="flex-1 text-sm font-medium text-white">
-                        规则 {index + 1}
+                        {t("规则")} {index + 1}
                       </span>
                       <Select.Root
                         value={rule.matchMode}
@@ -439,17 +433,17 @@ export default function AfdianAiAutoReplySection() {
                           updateRule(rule.id, { matchMode })
                         }
                       >
-                        <Select.Trigger aria-label="关键词匹配方式" />
+                        <Select.Trigger aria-label={t("关键词匹配方式")} />
                         <Select.Content>
-                          <Select.Item value="any">包含任意关键词</Select.Item>
-                          <Select.Item value="all">包含全部关键词</Select.Item>
-                          <Select.Item value="exact">完全匹配</Select.Item>
+                          <Select.Item value="any">{t("包含任意关键词")}</Select.Item>
+                          <Select.Item value="all">{t("包含全部关键词")}</Select.Item>
+                          <Select.Item value="exact">{t("完全匹配")}</Select.Item>
                         </Select.Content>
                       </Select.Root>
                       <Button
                         color="red"
                         variant="ghost"
-                        aria-label={`删除规则 ${index + 1}`}
+                        aria-label={t("删除规则 {1}", [index + 1])}
                         onClick={() =>
                           setDraft((current) => ({
                             ...current,
@@ -463,10 +457,9 @@ export default function AfdianAiAutoReplySection() {
                       </Button>
                     </div>
                     <label className="flex flex-col gap-1.5 text-xs text-white/60">
-                      关键词
-                      <TextField.Root
+                      {t("关键词")}<TextField.Root
                         value={rule.keywordsText}
-                        placeholder="多个关键词用逗号分隔"
+                        placeholder={t("多个关键词用逗号分隔")}
                         onChange={(event) =>
                           updateRule(rule.id, {
                             keywordsText: event.target.value,
@@ -475,10 +468,9 @@ export default function AfdianAiAutoReplySection() {
                       />
                     </label>
                     <label className="flex flex-col gap-1.5 text-xs text-white/60">
-                      固定回复
-                      <TextArea
+                      {t("固定回复")}<TextArea
                         value={rule.reply}
-                        placeholder="输入命中关键词后发送的内容"
+                        placeholder={t("输入命中关键词后发送的内容")}
                         resize="vertical"
                         rows={3}
                         onChange={(event) =>
@@ -494,8 +486,7 @@ export default function AfdianAiAutoReplySection() {
             <div className="flex justify-end">
               <Button disabled={saving || testing} onClick={() => void handleSave()}>
                 {saving ? <Spinner size="1" /> : null}
-                保存配置
-              </Button>
+                {t("保存配置")}</Button>
             </div>
           </div>
         </>

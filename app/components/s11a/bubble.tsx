@@ -1,3 +1,4 @@
+import { ccT, useCcI18n } from "~/i18n/core";
 import {
   createContext,
   useContext,
@@ -178,9 +179,10 @@ function BubbleContent({
 
 function IMessageTypingIndicator({
   typing = false,
-  label = "AI 正在生成回复",
+  label = ccT("AI 正在生成回复"),
   className = "",
 }: IMessageTypingIndicatorProps) {
+  const { t } = useCcI18n();
   if (!typing) return null;
 
   return (

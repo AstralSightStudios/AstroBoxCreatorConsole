@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import {
   AlertDialog,
   Badge,
@@ -37,12 +38,12 @@ import { useDebouncedValue } from "~/logic/use-debounced-value";
 import { loadOwnedCatalogResourcesForCurrentUser } from "~/logic/publish/resources";
 import { SectionCard } from "~/routes/resource/publish/components/shared";
 
-async function copyToClipboard(text: string, successMessage = "已复制") {
+async function copyToClipboard(text: string, successMessage = ccT("已复制")) {
   try {
     await navigator.clipboard.writeText(text);
     toast.success(successMessage);
   } catch (err) {
-    toast.error("复制失败：" + ((err as Error)?.message || "未知错误"));
+    toast.error(ccT("复制失败：") + ((err as Error)?.message || ccT("未知错误")));
   }
 }
 
@@ -69,6 +70,7 @@ const CDK_STATUS_META: Record<
 
 /** CDK 管理：批量生成兑换码并查看使用状态。 */
 export function CdkManager() {
+  const { t } = useCcI18n();
 const queryClient = useQueryClient();
 const [resourceId, setResourceId] = useState("");
 const [deviceId, setDeviceId] = useState("");
@@ -87,7 +89,7 @@ const {
 });
 
 const resourcesError = resourcesErrorRaw
-  ? (resourcesErrorRaw as Error).message || "加载失败"
+  ? (resourcesErrorRaw as Error).message || t("加载失败")
   : "";
 
 const selectedResource = useMemo(
@@ -158,16 +160,16 @@ const copyAllAvailable = async () => {
       codes.push(...res.items.map((item) => item.code));
       if (codes.length >= res.total || res.items.length === 0) break;
     }
-    await copyToClipboard(codes.join("\n"), `已复制 ${codes.length} 个未使用 CDK`);
+    await copyToClipboard(codes.join("\n"), t("已复制 {1} 个未使用 CDK", [codes.length]));
   } catch (err) {
-    toast.error("读取未使用 CDK 失败：" + ((err as Error)?.message || "未知错误"));
+    toast.error(ccT("读取未使用 CDK 失败：") + ((err as Error)?.message || ccT("未知错误")));
   } finally {
     setCopyingAll(false);
   }
 };
 
 const cdksError = cdksErrorRaw
-  ? (cdksErrorRaw as Error).message || "加载失败"
+  ? (cdksErrorRaw as Error).message || t("加载失败")
   : "";
 
 const generateMutation = useMutation({
@@ -178,50 +180,50 @@ const generateMutation = useMutation({
   }) => createCdkBatch(body),
   onSuccess: (res) => {
     setGeneratedCodes(res.codes);
-    toast.success(`已生成 ${res.codes.length} 个 CDK`);
+    toast.success(t("已生成 {1} 个 CDK", [res.codes.length]));
     queryClient.invalidateQueries({ queryKey: ["sellerCdks", resourceId] });
   },
   onError: (err) => {
-    toast.error((err as Error)?.message || "生成失败");
+    toast.error((err as Error)?.message || ccT("生成失败"));
   },
 });
 
 const revokeCdkMutation = useMutation({
   mutationFn: (code: string) => revokeSellerCdk({ resourceId, code }),
   onSuccess: () => {
-    toast.success("已作废该 CDK，用户将无法兑换");
+    toast.success(t("已作废该 CDK，用户将无法兑换"));
     void queryClient.invalidateQueries({ queryKey: ["sellerCdks", resourceId] });
     void queryClient.invalidateQueries({ queryKey: ["sellerUnredeemedCdks", resourceId] });
   },
-  onError: (err) => toast.error((err as Error)?.message || "作废失败"),
+  onError: (err) => toast.error((err as Error)?.message || ccT("作废失败")),
 });
 
 const restoreCdkMutation = useMutation({
   mutationFn: (code: string) => restoreSellerCdk({ resourceId, code }),
   onSuccess: () => {
-    toast.success("已恢复该 CDK 为未使用状态");
+    toast.success(t("已恢复该 CDK 为未使用状态"));
     void queryClient.invalidateQueries({ queryKey: ["sellerCdks", resourceId] });
     void queryClient.invalidateQueries({ queryKey: ["sellerUnredeemedCdks", resourceId] });
   },
-  onError: (err) => toast.error((err as Error)?.message || "恢复失败"),
+  onError: (err) => toast.error((err as Error)?.message || ccT("恢复失败")),
 });
 
 const handleGenerate = () => {
   if (!resourceId) {
-    toast.error("请先选择资源");
+    toast.error(ccT("请先选择资源"));
     return;
   }
   if (!deviceId) {
-    toast.error("请选择或填写设备");
+    toast.error(ccT("请选择或填写设备"));
     return;
   }
   const qty = Number.parseInt(quantity, 10);
   if (!Number.isFinite(qty) || qty < 1) {
-    toast.error("数量需为不小于 1 的整数");
+    toast.error(ccT("数量需为不小于 1 的整数"));
     return;
   }
   if (qty > 200) {
-    toast.error("单次最多生成 200 个");
+    toast.error(ccT("单次最多生成 200 个"));
     return;
   }
   generateMutation.mutate({ resourceId, deviceId, quantity: qty });
@@ -230,8 +232,8 @@ const handleGenerate = () => {
 
 return (
   <SectionCard
-    title="CDK 激活码管理"
-    description="为单个资源的指定设备批量生成 CDK，用户可在 AstroBox 客户端兑换解锁"
+    title={t("CDK 激活码管理")}
+    description={t("为单个资源的指定设备批量生成 CDK，用户可在 AstroBox 客户端兑换解锁")}
   >
     <div className="flex flex-col gap-4">
       {resourcesError && (
@@ -240,7 +242,7 @@ return (
             <WarningOctagonIcon size={16} weight="fill" />
           </Callout.Icon>
           <Callout.Text className="font-semibold">
-            加载资源失败：{resourcesError}
+            {t("加载资源失败：")}{resourcesError}
           </Callout.Text>
         </Callout.Root>
       )}
@@ -248,23 +250,22 @@ return (
       {resourcesLoading && (
         <div className="flex items-center gap-2 px-1 py-4 text-white/60">
           <Spinner size="2" />
-          <span className="text-sm">正在加载资源列表...</span>
+          <span className="text-sm">{t("正在加载资源列表...")}</span>
         </div>
       )}
 
       {!resourcesLoading && !resourcesError && ownedResources.length === 0 && (
         <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
-          没有可管理的已发布资源（需先登录 GitHub 且有归属你的资源）。
-        </div>
+          {t("没有可管理的已发布资源（需先登录 GitHub 且有归属你的资源）。")}</div>
       )}
 
       {!resourcesLoading && ownedResources.length > 0 && (
         <>
           <div className="grid gap-3 rounded-xl border border-white/10 bg-black/20 p-3.5 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.7fr)_auto] md:items-end">
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-white/55">资源</span>
+              <span className="text-xs text-white/55">{t("资源")}</span>
               <Select.Root value={resourceId} onValueChange={setResourceId}>
-                <Select.Trigger placeholder="选择资源" className="w-full" />
+                <Select.Trigger placeholder={t("选择资源")} className="w-full" />
                 <Select.Content position="popper">
                   {ownedResources.map((item) => (
                     <Select.Item key={item.entry.id} value={item.entry.id}>
@@ -276,10 +277,10 @@ return (
             </label>
 
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-white/55">设备</span>
+              <span className="text-xs text-white/55">{t("设备")}</span>
               {deviceOptions.length > 0 ? (
                 <Select.Root value={deviceId} onValueChange={setDeviceId}>
-                  <Select.Trigger placeholder="选择设备" className="w-full" />
+                  <Select.Trigger placeholder={t("选择设备")} className="w-full" />
                   <Select.Content position="popper">
                     {deviceOptions.map((device) => (
                       <Select.Item key={device} value={device}>
@@ -291,7 +292,7 @@ return (
               ) : (
                 <TextField.Root
                   size="2"
-                  placeholder="设备 ID"
+                  placeholder={t("设备 ID")}
                   value={deviceId}
                   onChange={(e) => setDeviceId(e.target.value)}
                   radius="large"
@@ -300,7 +301,7 @@ return (
             </label>
 
             <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-white/55">数量（1-200）</span>
+              <span className="text-xs text-white/55">{t("数量（1-200）")}</span>
               <TextField.Root
                 size="2"
                 type="number"
@@ -323,8 +324,7 @@ return (
               ) : (
                 <>
                   <TicketIcon size={16} />
-                  批量生成
-                </>
+                  {t("批量生成")}</>
               )}
             </Button>
           </div>
@@ -333,8 +333,7 @@ return (
             <div className="rounded-xl border border-green-500/20 bg-green-500/5 p-3.5">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-white">
-                  本次生成 {generatedCodes.length} 个 CDK
-                </span>
+                  {t("本次生成")} {generatedCodes.length} {t("个 CDK")}</span>
                 <div className="flex gap-2">
                   <Button
                     size="1"
@@ -342,13 +341,12 @@ return (
                     onClick={() =>
                       void copyToClipboard(
                         generatedCodes.join("\n"),
-                        "已复制全部 CDK",
+                        t("已复制全部 CDK"),
                       )
                     }
                   >
                     <CopyIcon size={14} />
-                    复制全部
-                  </Button>
+                    {t("复制全部")}</Button>
                   <Button
                     size="1"
                     variant="soft"
@@ -360,8 +358,7 @@ return (
                     }
                   >
                     <DownloadSimpleIcon size={14} />
-                    导出
-                  </Button>
+                    {t("导出")}</Button>
                 </div>
               </div>
               <div className="max-h-40 overflow-y-auto rounded-lg bg-black/30 p-2 font-mono-sarasa text-xs leading-6 text-white/80">
@@ -375,7 +372,7 @@ return (
           )}
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-white/80">已生成的 CDK</span>
+            <span className="text-sm font-medium text-white/80">{t("已生成的 CDK")}</span>
             <Select.Root
               value={statusFilter}
               onValueChange={(value) =>
@@ -384,15 +381,15 @@ return (
             >
               <Select.Trigger />
               <Select.Content position="popper">
-                <Select.Item value="all">全部状态</Select.Item>
-                <Select.Item value="available">未使用</Select.Item>
-                <Select.Item value="redeemed">已兑换</Select.Item>
-                <Select.Item value="revoked">已作废</Select.Item>
+                <Select.Item value="all">{t("全部状态")}</Select.Item>
+                <Select.Item value="available">{t("未使用")}</Select.Item>
+                <Select.Item value="redeemed">{t("已兑换")}</Select.Item>
+                <Select.Item value="revoked">{t("已作废")}</Select.Item>
               </Select.Content>
             </Select.Root>
             <TextField.Root
               size="1"
-              placeholder="搜索 CDK / 设备 / 兑换者"
+              placeholder={t("搜索 CDK / 设备 / 兑换者")}
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               radius="large"
@@ -406,8 +403,7 @@ return (
               onClick={() => void refetchCdks()}
             >
               {cdksFetching ? <Spinner size="1" /> : <ArrowsClockwiseIcon size={14} />}
-              刷新
-            </Button>
+              {t("刷新")}</Button>
             {availableCount > 0 && (
               <Button
                 size="1"
@@ -416,15 +412,14 @@ return (
                 onClick={() => void copyAllAvailable()}
               >
                 {copyingAll ? <Spinner size="1" /> : <CopyIcon size={14} />}
-                复制未使用（{availableCount}）
+                {t("复制未使用（")}{availableCount}）
               </Button>
             )}
           </div>
 
           {!resourceId && (
             <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
-              选择资源后查看其 CDK。
-            </div>
+              {t("选择资源后查看其 CDK。")}</div>
           )}
 
           {resourceId && cdksError && (
@@ -437,7 +432,7 @@ return (
                 <WarningOctagonIcon size={16} weight="fill" />
               </Callout.Icon>
               <Callout.Text className="font-semibold">
-                加载 CDK 失败：{cdksError}
+                {t("加载 CDK 失败：")}{cdksError}
               </Callout.Text>
             </Callout.Root>
           )}
@@ -445,14 +440,13 @@ return (
           {resourceId && cdksLoading && (
             <div className="flex items-center gap-2 px-1 py-4 text-white/60">
               <Spinner size="2" />
-              <span className="text-sm">正在加载 CDK...</span>
+              <span className="text-sm">{t("正在加载 CDK...")}</span>
             </div>
           )}
 
           {resourceId && !cdksLoading && !cdksError && cdks.length === 0 && !searchText && statusFilter === "all" && (
             <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
-              该资源还没有 CDK，使用上方表单生成。
-            </div>
+              {t("该资源还没有 CDK，使用上方表单生成。")}</div>
           )}
 
           {resourceId && !cdksLoading && !cdksError && cdks.length > 0 && (
@@ -461,13 +455,12 @@ return (
                 <Table.Header>
                   <Table.Row>
                     <Table.ColumnHeaderCell>CDK</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>设备</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>状态</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>兑换者</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>创建时间</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("设备")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("状态")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("兑换者")}</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>{t("创建时间")}</Table.ColumnHeaderCell>
                     <Table.ColumnHeaderCell className="w-16">
-                      操作
-                    </Table.ColumnHeaderCell>
+                      {t("操作")}</Table.ColumnHeaderCell>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
@@ -481,7 +474,7 @@ return (
                       <Table.Cell>{item.deviceId}</Table.Cell>
                       <Table.Cell>
                         <Badge color={CDK_STATUS_META[item.status].color} variant="soft">
-                          {CDK_STATUS_META[item.status].label}
+                          {t(CDK_STATUS_META[item.status].label)}
                         </Badge>
                       </Table.Cell>
                       <Table.Cell>
@@ -502,7 +495,7 @@ return (
                             size="1"
                             variant="ghost"
                             onClick={() => void copyToClipboard(item.code)}
-                            title="复制 CDK"
+                            title={t("复制 CDK")}
                           >
                             <CopyIcon size={14} />
                           </Button>
@@ -513,7 +506,7 @@ return (
                               color="red"
                               disabled={revokeCdkMutation.isPending}
                               onClick={() => revokeCdkMutation.mutate(item.code)}
-                              title="取消激活（作废该 CDK）"
+                              title={t("取消激活（作废该 CDK）")}
                             >
                               <ProhibitIcon size={14} />
                             </Button>
@@ -525,7 +518,7 @@ return (
                               color="green"
                               disabled={restoreCdkMutation.isPending}
                               onClick={() => restoreCdkMutation.mutate(item.code)}
-                              title="恢复为可用"
+                              title={t("恢复为可用")}
                             >
                               <ArrowCounterClockwiseIcon size={14} />
                             </Button>
@@ -541,8 +534,7 @@ return (
 
           {resourceId && !cdksLoading && !cdksError && cdks.length === 0 && (searchText || statusFilter !== "all") && (
             <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
-              没有符合搜索条件的 CDK。
-            </div>
+              {t("没有符合搜索条件的 CDK。")}</div>
           )}
 
           {resourceId && !cdksLoading && !cdksError && (

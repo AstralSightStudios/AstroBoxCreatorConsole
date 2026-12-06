@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { visibleTags } from "~/logic/publish/nsfw";
 import { GithubLogoIcon, PackageIcon } from "@phosphor-icons/react";
 import { Callout, Spinner, TextField } from "@radix-ui/themes";
@@ -23,6 +24,7 @@ import {
 } from "./components/ResourceVisuals";
 
 export default function ManageResourcesPage() {
+  const { t } = useCcI18n();
   const navigate = useNavigate();
   const env = useRepoEnv();
   const access = useCommunityRepoManageAccess();
@@ -71,8 +73,8 @@ export default function ManageResourcesPage() {
   if (!access.loggedIn) {
     return (
       <ReviewAccessMessage
-        title="资源管理"
-        text="请先在侧边栏登录 GitHub 账号。"
+        title={t("资源管理")}
+        text={t("请先在侧边栏登录 GitHub 账号。")}
       />
     );
   }
@@ -81,8 +83,8 @@ export default function ManageResourcesPage() {
     return (
       <div className="grid h-full w-full place-items-center px-6">
         <LoadingIndicator
-          text="正在确认仓库权限"
-          hint="正在查询当前 GitHub 账号对社区仓库的权限"
+          text={t("正在确认仓库权限")}
+          hint={t("正在查询当前 GitHub 账号对社区仓库的权限")}
         />
       </div>
     );
@@ -91,8 +93,8 @@ export default function ManageResourcesPage() {
   if (!access.allowed) {
     return (
       <ReviewAccessMessage
-        title="资源管理"
-        text={`当前 GitHub 账号没有 ${access.repoLabel} 的仓库管理权限。${access.error ? ` ${access.error}` : ""}`}
+        title={t("资源管理")}
+        text={t("当前 GitHub 账号没有 {1} 的仓库管理权限。{2}", [access.repoLabel, access.error ? ` ${access.error}` : ""])}
       />
     );
   }
@@ -107,7 +109,7 @@ export default function ManageResourcesPage() {
     <Page>
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
-          title="资源管理"
+          title={t("资源管理")}
           icon={<PackageIcon size={25} className="text-purple-300" />}
         />
 
@@ -117,7 +119,7 @@ export default function ManageResourcesPage() {
           </p>
           <TextField.Root
             value={query}
-            placeholder="搜索名称或 ID"
+            placeholder={t("搜索名称或 ID")}
             onChange={(event) => setQuery(event.target.value)}
             disabled={loading || Boolean(error)}
           />
@@ -127,8 +129,7 @@ export default function ManageResourcesPage() {
                 <Spinner size="2" />
               </Callout.Icon>
               <Callout.Text className="font-semibold text-white/45">
-                正在载入 index_v2.csv...
-              </Callout.Text>
+                {t("正在载入 index_v2.csv...")}</Callout.Text>
             </Callout.Root>
           )}
           {error && (
@@ -137,14 +138,14 @@ export default function ManageResourcesPage() {
                 <PackageIcon size={16} weight="fill" />
               </Callout.Icon>
               <Callout.Text className="font-semibold">
-                加载失败：{error}
+                {t("加载失败：")}{error}
               </Callout.Text>
             </Callout.Root>
           )}
           {!loading && !error && visibleEntries.length === 0 && (
             <Callout.Root variant="soft">
               <Callout.Text className="font-semibold">
-                {entries.length === 0 ? "目录里没有资源" : "没有匹配的资源"}
+                {entries.length === 0 ? t("目录里没有资源") : t("没有匹配的资源")}
               </Callout.Text>
             </Callout.Root>
           )}
@@ -162,8 +163,8 @@ export default function ManageResourcesPage() {
           {!loading && !error && entries.length > 0 && (
             <p className="px-1 text-xs text-white/50">
               {query.trim()
-                ? `${visibleEntries.length} / ${entries.length} 个资源`
-                : `${entries.length} 个资源`}
+                ? t("{1} / {2} 个资源", [visibleEntries.length, entries.length])
+                : t("{1} 个资源", [entries.length])}
             </p>
           )}
         </div>
@@ -179,6 +180,7 @@ function ResourceCard({
   entry: IndexV2Entry;
   onOpen: () => void;
 }) {
+  const { t } = useCcI18n();
   const repoUrl = indexItemRepoUrl(entry);
 
   return (
@@ -210,7 +212,7 @@ function ResourceCard({
         </p>
         {visibleTags(entry.tags).filter(Boolean).length > 0 && (
           <p className="mt-1 truncate text-xs text-white/40">
-            标签：{visibleTags(entry.tags).filter(Boolean).join(" · ")}
+            {t("标签：")}{visibleTags(entry.tags).filter(Boolean).join(" · ")}
           </p>
         )}
       </div>
@@ -218,8 +220,8 @@ function ResourceCard({
         href={repoUrl}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="打开仓库"
-        title="打开仓库"
+        aria-label={t("打开仓库")}
+        title={t("打开仓库")}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();

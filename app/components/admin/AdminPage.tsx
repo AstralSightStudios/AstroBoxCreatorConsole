@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { Button, Spinner } from "@radix-ui/themes";
 import { useAccountState } from "~/logic/account/store";
 
@@ -25,12 +26,13 @@ export function AdminPage({
   onRetry?: () => void;
   children: React.ReactNode;
 }) {
+  const { t } = useCcI18n();
   const accountState = useAccountState();
   const roles = accountState.astrobox?.roles ?? [];
 
   if (!accountState.astrobox) {
     return (
-      <AdminState title={title} text="请先登录 AstroBox 账号。" />
+      <AdminState title={title} text={t("请先登录 AstroBox 账号。")} />
     );
   }
 
@@ -38,7 +40,7 @@ export function AdminPage({
     return (
       <AdminState
         title={title}
-        text="当前账号没有访问这个管理后台的权限。"
+        text={t("当前账号没有访问这个管理后台的权限。")}
       />
     );
   }
@@ -56,8 +58,7 @@ export function AdminPage({
             <span>{error}</span>
             {onRetry && (
               <Button size="1" variant="soft" color="red" onClick={onRetry}>
-                重试
-              </Button>
+                {t("重试")}</Button>
             )}
           </div>
         )}

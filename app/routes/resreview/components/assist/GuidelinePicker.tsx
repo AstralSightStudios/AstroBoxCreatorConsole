@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import {
   Button,
@@ -63,6 +64,7 @@ interface GuidelineSelectorProps {
  * 输入编号（如 2.6）直接定位到那一节；其余按标题和正文搜索。
  */
 export function GuidelineSelector({ index, selected, onChange }: GuidelineSelectorProps) {
+  const { t } = useCcI18n();
   const [query, setQuery] = useState("");
   const results = useMemo(() => searchGuidelines(index, query), [index, query]);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
@@ -83,8 +85,8 @@ export function GuidelineSelector({ index, selected, onChange }: GuidelineSelect
         autoFocus
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="输入编号（如 2.6）或关键词（如 封面 比例）"
-        aria-label="搜索准则"
+        placeholder={t("输入编号（如 2.6）或关键词（如 封面 比例）")}
+        aria-label={t("搜索准则")}
       >
         <TextField.Slot>
           <MagnifyingGlass size={14} />
@@ -103,7 +105,7 @@ export function GuidelineSelector({ index, selected, onChange }: GuidelineSelect
                 type="button"
                 className="grid size-4 place-items-center rounded-full text-sky-100/70 hover:bg-white/15 hover:text-white"
                 onClick={() => toggle(entry.node.ref)}
-                aria-label={`移除 ${guidelineLabel(entry)}`}
+                aria-label={t("移除 {1}", [guidelineLabel(entry)])}
               >
                 <X size={10} weight="bold" />
               </button>
@@ -113,14 +115,13 @@ export function GuidelineSelector({ index, selected, onChange }: GuidelineSelect
             <span
               key={ref}
               className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/15 py-0.5 pl-2.5 pr-1 text-xs text-amber-100"
-              title="当前文档里已经没有这一条"
+              title={t("当前文档里已经没有这一条")}
             >
-              {ref}（已不存在）
-              <button
+              {ref}{t("（已不存在）")}<button
                 type="button"
                 className="grid size-4 place-items-center rounded-full text-amber-100/70 hover:bg-white/15 hover:text-white"
                 onClick={() => toggle(ref)}
-                aria-label={`移除 ${ref}`}
+                aria-label={t("移除 {1}", [ref])}
               >
                 <X size={10} weight="bold" />
               </button>
@@ -131,7 +132,7 @@ export function GuidelineSelector({ index, selected, onChange }: GuidelineSelect
 
       <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-white/10 bg-black/20">
         {results.length === 0 ? (
-          <p className="px-3 py-6 text-center text-sm text-white/40">没有匹配的准则</p>
+          <p className="px-3 py-6 text-center text-sm text-white/40">{t("没有匹配的准则")}</p>
         ) : (
           results.map((entry) => {
             const { node, document } = entry;
@@ -206,22 +207,21 @@ export function GuidelineSourceBar({
   refreshing,
   onRefresh,
 }: GuidelineSourceBarProps) {
+  const { t } = useCcI18n();
   const time = fetchedAt ? new Date(fetchedAt) : null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/45">
       <span className="inline-flex items-center gap-1">
         <BookOpenText size={13} weight="duotone" />
-        实时取自文档仓库
-        {revision ? (
+        {t("实时取自文档仓库")}{revision ? (
           <code className="rounded bg-white/10 px-1 text-white/60">{revision.slice(0, 7)}</code>
         ) : null}
-        {time && !Number.isNaN(time.getTime()) ? `· ${time.toLocaleTimeString()} 同步` : ""}
+        {time && !Number.isNaN(time.getTime()) ? t("· {1} 同步", [time.toLocaleTimeString()]) : ""}
       </span>
       {stale && (
         <span className="inline-flex items-center gap-1 text-amber-300">
           <WarningCircle size={13} weight="fill" />
-          服务端暂时连不上文档仓库，这是上一次读到的内容
-        </span>
+          {t("服务端暂时连不上文档仓库，这是上一次读到的内容")}</span>
       )}
       <button
         type="button"
@@ -230,16 +230,14 @@ export function GuidelineSourceBar({
         disabled={refreshing}
       >
         {refreshing ? <Spinner size="1" /> : <ArrowsClockwise size={13} />}
-        刷新
-      </button>
+        {t("刷新")}</button>
       <button
         type="button"
         className="inline-flex items-center gap-1 text-white/55 hover:text-white"
         onClick={() => void openExternal("https://abox.run/docs/creator-tools/resource-std/content")}
       >
         <ArrowSquareOut size={13} />
-        文档站
-      </button>
+        {t("文档站")}</button>
     </div>
   );
 }
@@ -256,6 +254,7 @@ interface GuidelinePickerDialogProps {
  * 审核员只需要在引用后面补一两句针对这个资源的说明。
  */
 export function GuidelinePickerDialog({ open, onOpenChange, onInsert }: GuidelinePickerDialogProps) {
+  const { t } = useCcI18n();
   const guidelines = useReviewGuidelines(open);
   const [selected, setSelected] = useState<string[]>([]);
   const [mode, setMode] = useState<CitationMode>("violation");
@@ -275,7 +274,7 @@ export function GuidelinePickerDialog({ open, onOpenChange, onInsert }: Guidelin
     setRefreshing(true);
     try {
       await guidelines.refresh();
-      toast.success("准则已同步到最新");
+      toast.success(t("准则已同步到最新"));
     } catch (error) {
       toast.error(describeReviewAssistError(error));
     } finally {
@@ -286,21 +285,18 @@ export function GuidelinePickerDialog({ open, onOpenChange, onInsert }: Guidelin
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Content className="flex max-h-[min(86vh,760px)] w-[calc(100vw-2rem)] max-w-[720px] flex-col">
-        <Dialog.Title>引用准则</Dialog.Title>
+        <Dialog.Title>{t("引用准则")}</Dialog.Title>
         <Dialog.Description size="2" className="text-white/60">
-          选中的条款会连同原文一起插入评论，你只需要在后面补充针对这个资源的说明。
-        </Dialog.Description>
+          {t("选中的条款会连同原文一起插入评论，你只需要在后面补充针对这个资源的说明。")}</Dialog.Description>
 
         <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3">
           {!guidelines.signedIn ? (
             <p className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
-              请先登录 AstroBox 账号。
-            </p>
+              {t("请先登录 AstroBox 账号。")}</p>
           ) : guidelines.isLoading ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-white/50">
               <Spinner size="2" />
-              正在读取准则…
-            </div>
+              {t("正在读取准则…")}</div>
           ) : guidelines.error ? (
             <div
               role="alert"
@@ -315,8 +311,7 @@ export function GuidelinePickerDialog({ open, onOpenChange, onInsert }: Guidelin
                 className="shrink-0 underline underline-offset-2"
                 onClick={() => void guidelines.refetch()}
               >
-                重试
-              </button>
+                {t("重试")}</button>
             </div>
           ) : (
             <>
@@ -350,13 +345,12 @@ export function GuidelinePickerDialog({ open, onOpenChange, onInsert }: Guidelin
             value={mode}
             onValueChange={(value) => setMode(value as CitationMode)}
           >
-            <SegmentedControl.Item value="violation">不符合…</SegmentedControl.Item>
-            <SegmentedControl.Item value="reference">请参考…</SegmentedControl.Item>
+            <SegmentedControl.Item value="violation">{t("不符合…")}</SegmentedControl.Item>
+            <SegmentedControl.Item value="reference">{t("请参考…")}</SegmentedControl.Item>
           </SegmentedControl.Root>
           <div className="flex gap-2">
             <Button variant="soft" color="gray" onClick={() => onOpenChange(false)}>
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button
               disabled={entries.length === 0}
               onClick={() => {
@@ -364,7 +358,7 @@ export function GuidelinePickerDialog({ open, onOpenChange, onInsert }: Guidelin
                 onOpenChange(false);
               }}
             >
-              插入引用{entries.length > 0 ? `（${entries.length}）` : ""}
+              {t("插入引用")}{entries.length > 0 ? `（${entries.length}）` : ""}
             </Button>
           </div>
         </div>

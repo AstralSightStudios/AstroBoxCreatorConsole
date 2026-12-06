@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -64,12 +65,13 @@ function defaultDateRange() {
 }
 
 export default function CreatorEventsPage() {
+  const { t } = useCcI18n();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const initialDates = defaultDateRange();
   const [badgeType, setBadgeType] = useState<EventBadgeType>("major_update");
-  const [badgeLabel, setBadgeLabel] = useState("重大更新");
+  const [badgeLabel, setBadgeLabel] = useState(t("重大更新"));
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
@@ -104,15 +106,15 @@ export default function CreatorEventsPage() {
         .filter(Boolean);
       const resourceIds = Array.from(new Set([...selectedResources, ...manual]));
       if (resourceIds.length === 0) {
-        throw new Error("请至少绑定一个作品");
+        throw new Error(t("请至少绑定一个作品"));
       }
       if (!title.trim() || !coverUrl.trim()) {
-        throw new Error("请填写活动标题和封面链接");
+        throw new Error(t("请填写活动标题和封面链接"));
       }
       return createCreatorEvent({
         organizationId: organizationId !== "none" ? organizationId : null,
         badgeType,
-        badgeLabel: badgeLabel.trim() || "作者公告",
+        badgeLabel: badgeLabel.trim() || t("作者公告"),
         title: title.trim(),
         subtitle: subtitle.trim(),
         coverUrl: coverUrl.trim(),
@@ -125,7 +127,7 @@ export default function CreatorEventsPage() {
       });
     },
     onSuccess: (_, submit) => {
-      toast.success(submit ? "活动已提交审核" : "活动草稿已保存");
+      toast.success(submit ? t("活动已提交审核") : t("活动草稿已保存"));
       setDialogOpen(false);
       setTitle("");
       setSubtitle("");
@@ -137,35 +139,35 @@ export default function CreatorEventsPage() {
       void queryClient.invalidateQueries({ queryKey: ["creator-events"] });
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : "创建失败");
+      toast.error(err instanceof Error ? err.message : ccT("创建失败"));
     },
   });
 
   const submitMutation = useMutation({
     mutationFn: (id: string) => submitCreatorEvent(id),
     onSuccess: () => {
-      toast.success("已提交审核");
+      toast.success(t("已提交审核"));
       void queryClient.invalidateQueries({ queryKey: ["creator-events"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "提交失败"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("提交失败")),
   });
 
   const endMutation = useMutation({
     mutationFn: (id: string) => endCreatorEvent(id),
     onSuccess: () => {
-      toast.success("活动已结束");
+      toast.success(t("活动已结束"));
       void queryClient.invalidateQueries({ queryKey: ["creator-events"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "操作失败"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("操作失败")),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteCreatorEvent(id),
     onSuccess: () => {
-      toast.success("活动已删除");
+      toast.success(t("活动已删除"));
       void queryClient.invalidateQueries({ queryKey: ["creator-events"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : "删除失败"),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("删除失败")),
   });
 
   const ownedResources = resourcesQuery.data?.resources ?? [];
@@ -176,7 +178,7 @@ export default function CreatorEventsPage() {
         ...ownedResources,
         ...activeOrg.resources
           .filter((r) => !ownedResources.some((o) => o.resourceId === r.id))
-          .map((r) => ({ resourceId: r.id, resourceName: `${r.name}（组织共创）` })),
+          .map((r) => ({ resourceId: r.id, resourceName: t("{1}（组织共创）", [r.name]) })),
       ]
     : ownedResources;
   const items = eventsQuery.data?.items ?? [];
@@ -191,14 +193,13 @@ export default function CreatorEventsPage() {
     <Page>
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
-          title="活动 Event"
-          description="为单个或多个作品创建 App Store 风格活动卡片，审核通过后将在探索页与资源详情页展示"
+          title={t("活动 Event")}
+          description={t("为单个或多个作品创建 App Store 风格活动卡片，审核通过后将在探索页与资源详情页展示")}
           icon={<CalendarBlankIcon size={25} className="text-purple-300" />}
           action={
             <Button onClick={() => setDialogOpen(true)}>
               <PlusIcon size={15} weight="bold" />
-              新建活动
-            </Button>
+              {t("新建活动")}</Button>
           }
         />
 
@@ -211,11 +212,9 @@ export default function CreatorEventsPage() {
           <Flex direction="column" align="center" py="6" gap="2">
             <CalendarBlankIcon size={32} className="opacity-50" />
             <Text size="3" weight="medium">
-              还没有创建过活动
-            </Text>
+              {t("还没有创建过活动")}</Text>
             <Text size="2" color="gray">
-              发布大版本更新预告或组合促销活动，审核通过后即可在资源详情页高亮露出。
-            </Text>
+              {t("发布大版本更新预告或组合促销活动，审核通过后即可在资源详情页高亮露出。")}</Text>
           </Flex>
         </Card>
       ) : (
@@ -232,12 +231,12 @@ export default function CreatorEventsPage() {
                   />
                   <Flex direction="column" gap="2" className="min-w-0 flex-1">
                     <Flex align="center" gap="2" wrap="wrap">
-                      <Badge color={meta.color}>{meta.label}</Badge>
+                      <Badge color={meta.color}>{t(meta.label)}</Badge>
                       <Badge variant="soft" color="indigo">
                         {ev.badgeLabel}
                       </Badge>
                       <Badge variant="outline" color={ev.priority === "high" ? "orange" : "gray"}>
-                        {ev.priority === "high" ? "高优先度（预览图前）" : "低优先度（预览图后）"}
+                        {ev.priority === "high" ? t("高优先度（预览图前）") : t("低优先度（预览图后）")}
                       </Badge>
                     </Flex>
                     <Heading size="4">{ev.title}</Heading>
@@ -247,14 +246,14 @@ export default function CreatorEventsPage() {
                       </Text>
                     )}
                     <Text size="1" color="gray">
-                      绑定作品（{ev.resourceIds.length}）：{ev.resourceIds.join("、")}
+                      {t("绑定作品（")}{ev.resourceIds.length}）：{ev.resourceIds.join("、")}
                     </Text>
                     <Text size="1" color="gray">
-                      时间：{new Date(ev.startsAt).toLocaleString()} ~ {new Date(ev.endsAt).toLocaleString()}
+                      {t("时间：")}{new Date(ev.startsAt).toLocaleString()} ~ {new Date(ev.endsAt).toLocaleString()}
                     </Text>
                     {ev.reviewReason && (
                       <Text size="1" color="red">
-                        审核说明：{ev.reviewReason}
+                        {t("审核说明：")}{ev.reviewReason}
                       </Text>
                     )}
                   </Flex>
@@ -265,8 +264,7 @@ export default function CreatorEventsPage() {
                         onClick={() => submitMutation.mutate(ev.id)}
                         disabled={submitMutation.isPending}
                       >
-                        提交审核
-                      </Button>
+                        {t("提交审核")}</Button>
                     )}
                     {ev.status === "approved" && (
                       <Button
@@ -276,8 +274,7 @@ export default function CreatorEventsPage() {
                         onClick={() => endMutation.mutate(ev.id)}
                         disabled={endMutation.isPending}
                       >
-                        <StopCircleIcon size={14} /> 提前结束
-                      </Button>
+                        <StopCircleIcon size={14} /> {t("提前结束")}</Button>
                     )}
                     <Button
                       size="2"
@@ -298,27 +295,26 @@ export default function CreatorEventsPage() {
 
       <Dialog.Root open={dialogOpen} onOpenChange={setDialogOpen}>
         <Dialog.Content maxWidth="560px">
-          <Dialog.Title>新建作品活动（Event）</Dialog.Title>
+          <Dialog.Title>{t("新建作品活动（Event）")}</Dialog.Title>
           <Flex direction="column" gap="3" mt="3">
             <Flex gap="3" wrap="wrap">
               <div className="flex-1 min-w-[160px]">
                 <Text as="label" size="1" color="gray">
-                  活动类型
-                </Text>
+                  {t("活动类型")}</Text>
                 <Select.Root
                   value={badgeType}
                   onValueChange={(v) => {
                     const next = v as EventBadgeType;
                     setBadgeType(next);
                     const found = BADGE_OPTIONS.find((opt) => opt.value === next);
-                    if (found) setBadgeLabel(found.label);
+                    if (found) setBadgeLabel(t(found.label));
                   }}
                 >
                   <Select.Trigger className="w-full mt-1" />
                   <Select.Content>
                     {BADGE_OPTIONS.map((opt) => (
                       <Select.Item key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {t(opt.label)}
                       </Select.Item>
                     ))}
                   </Select.Content>
@@ -326,16 +322,15 @@ export default function CreatorEventsPage() {
               </div>
               <div className="flex-1 min-w-[160px]">
                 <Text as="label" size="1" color="gray">
-                  资源页展示优先度
-                </Text>
+                  {t("资源页展示优先度")}</Text>
                 <Select.Root
                   value={priority}
                   onValueChange={(v) => setPriority(v as EventPriority)}
                 >
                   <Select.Trigger className="w-full mt-1" />
                   <Select.Content>
-                    <Select.Item value="high">高优先度（显示在预览图前）</Select.Item>
-                    <Select.Item value="low">低优先度（显示在预览图后）</Select.Item>
+                    <Select.Item value="high">{t("高优先度（显示在预览图前）")}</Select.Item>
+                    <Select.Item value="low">{t("低优先度（显示在预览图后）")}</Select.Item>
                   </Select.Content>
                 </Select.Root>
               </div>
@@ -343,19 +338,18 @@ export default function CreatorEventsPage() {
 
             <div>
               <Text as="label" size="1" color="gray">
-                徽标文案 & 活动标题
-              </Text>
+                {t("徽标文案 & 活动标题")}</Text>
               <Flex gap="2" mt="1">
                 <TextField.Root
                   value={badgeLabel}
                   onChange={(e) => setBadgeLabel(e.target.value)}
-                  placeholder="如：重大更新"
+                  placeholder={t("如：重大更新")}
                   className="w-32"
                 />
                 <TextField.Root
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="活动标题（必填）"
+                  placeholder={t("活动标题（必填）")}
                   className="flex-1"
                 />
               </Flex>
@@ -363,20 +357,18 @@ export default function CreatorEventsPage() {
 
             <div>
               <Text as="label" size="1" color="gray">
-                简介（1~2 行）
-              </Text>
+                {t("简介（1~2 行）")}</Text>
               <TextField.Root
                 mt="1"
                 value={subtitle}
                 onChange={(e) => setSubtitle(e.target.value)}
-                placeholder="用一句话概括更新亮点或促销信息"
+                placeholder={t("用一句话概括更新亮点或促销信息")}
               />
             </div>
 
             <div>
               <Text as="label" size="1" color="gray">
-                16:9 封面图 URL（必填）
-              </Text>
+                {t("16:9 封面图 URL（必填）")}</Text>
               <TextField.Root
                 mt="1"
                 value={coverUrl}
@@ -388,13 +380,12 @@ export default function CreatorEventsPage() {
             {myOrgs.length > 0 && (
               <div>
                 <Text as="label" size="1" color="gray">
-                  关联组织（可选：发起跨成员多作品的组织联合活动）
-                </Text>
+                  {t("关联组织（可选：发起跨成员多作品的组织联合活动）")}</Text>
                 <div className="mt-1">
                   <Select.Root value={organizationId} onValueChange={setOrganizationId}>
                     <Select.Trigger />
                     <Select.Content>
-                      <Select.Item value="none">仅个人发布</Select.Item>
+                      <Select.Item value="none">{t("仅个人发布")}</Select.Item>
                       {myOrgs.map((org) => (
                         <Select.Item key={org.id} value={org.id}>
                           {org.name}（{org.shortName}）
@@ -408,8 +399,7 @@ export default function CreatorEventsPage() {
 
             <div>
               <Text as="label" size="1" color="gray">
-                绑定作品（可多选，支持多作品联合促销）
-              </Text>
+                {t("绑定作品（可多选，支持多作品联合促销）")}</Text>
               {selectableResources.length > 0 && (
                 <Flex gap="1.5" wrap="wrap" mt="1.5">
                   {selectableResources.map((res) => {
@@ -432,15 +422,14 @@ export default function CreatorEventsPage() {
                 mt="2"
                 value={manualResourceIds}
                 onChange={(e) => setManualResourceIds(e.target.value)}
-                placeholder="或手动输入作品 ID（逗号分隔）"
+                placeholder={t("或手动输入作品 ID（逗号分隔）")}
               />
             </div>
 
             <Flex gap="3" wrap="wrap">
               <div className="flex-1 min-w-[180px]">
                 <Text as="label" size="1" color="gray">
-                  开始时间
-                </Text>
+                  {t("开始时间")}</Text>
                 <TextField.Root
                   mt="1"
                   type="datetime-local"
@@ -450,8 +439,7 @@ export default function CreatorEventsPage() {
               </div>
               <div className="flex-1 min-w-[180px]">
                 <Text as="label" size="1" color="gray">
-                  结束时间
-                </Text>
+                  {t("结束时间")}</Text>
                 <TextField.Root
                   mt="1"
                   type="datetime-local"
@@ -463,36 +451,32 @@ export default function CreatorEventsPage() {
 
             <div>
               <Text as="label" size="1" color="gray">
-                正文详情（支持 Markdown 与 ::resource / ::plugin 指令）
-              </Text>
+                {t("正文详情（支持 Markdown 与 ::resource / ::plugin 指令）")}</Text>
               <TextArea
                 mt="1"
                 rows={4}
                 value={bodyMarkdown}
                 onChange={(e) => setBodyMarkdown(e.target.value)}
-                placeholder="活动详细说明..."
+                placeholder={t("活动详细说明...")}
               />
             </div>
 
             <Flex justify="end" gap="2" mt="2">
               <Dialog.Close>
                 <Button variant="soft" color="gray">
-                  取消
-                </Button>
+                  {t("取消")}</Button>
               </Dialog.Close>
               <Button
                 variant="soft"
                 disabled={createMutation.isPending}
                 onClick={() => createMutation.mutate(false)}
               >
-                存为草稿
-              </Button>
+                {t("存为草稿")}</Button>
               <Button
                 disabled={createMutation.isPending}
                 onClick={() => createMutation.mutate(true)}
               >
-                创建并提交审核
-              </Button>
+                {t("创建并提交审核")}</Button>
             </Flex>
           </Flex>
         </Dialog.Content>

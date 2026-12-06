@@ -2,9 +2,14 @@ import { useSyncExternalStore } from "react";
 import zhCN from "./zh_CN.json";
 import enUS from "./en_US.json";
 import ja from "./ja.json";
+import phrasesEnUS from "./phrases_en_US.json";
+import phrasesJa from "./phrases_ja.json";
 
 export type CcLang = "zh_CN" | "en_US" | "ja";
 export type CcLangPreference = "auto" | CcLang;
+export type CcTranslateParams =
+    | Record<string, unknown>
+    | readonly unknown[];
 
 export const CC_SUPPORTED_LANGS: readonly CcLang[] = ["zh_CN", "en_US", "ja"];
 
@@ -14,6 +19,12 @@ const DICTIONARIES: Record<CcLang, Record<string, string>> = {
     zh_CN: zhCN,
     en_US: enUS,
     ja,
+};
+
+const PHRASE_DICTIONARIES: Record<CcLang, Record<string, string>> = {
+    zh_CN: {},
+    en_US: phrasesEnUS,
+    ja: phrasesJa,
 };
 
 export function resolveCcLangFromLocale(raw?: string | null): CcLang {
@@ -126,18 +137,35 @@ export function subscribeCcLang(listener: () => void): () => void {
 
 export function translateCc(
     key: string,
-    params?: Record<string, string | number>,
+    params?: CcTranslateParams,
     lang: CcLang = currentLang,
 ): string {
     const dict = DICTIONARIES[lang] ?? DICTIONARIES.zh_CN;
-    let template = dict[key] ?? DICTIONARIES.zh_CN[key] ?? key;
+    const phrases = PHRASE_DICTIONARIES[lang] ?? PHRASE_DICTIONARIES.zh_CN;
+    let template =
+        dict[key] ??
+        phrases[key] ??
+        (lang !== "zh_CN" ? DICTIONARIES.en_US[key] ?? PHRASE_DICTIONARIES.en_US[key] : undefined) ??
+        DICTIONARIES.zh_CN[key] ??
+        key;
     if (params) {
-        for (const [k, v] of Object.entries(params)) {
-            template = template.replaceAll(`{${k}}`, String(v));
+        if (Array.isArray(params)) {
+            for (let i = 0; i < params.length; i += 1) {
+                const raw = params[i];
+                const str = raw === null || raw === undefined ? "" : String(raw);
+                template = template.replaceAll(`{${i + 1}}`, str);
+            }
+        } else {
+            for (const [k, v] of Object.entries(params)) {
+                const str = v === null || v === undefined ? "" : String(v);
+                template = template.replaceAll(`{${k}}`, str);
+            }
         }
     }
     return template;
 }
+
+export const ccT = translateCc;
 
 export function useCcI18n() {
     const lang = useSyncExternalStore(subscribeCcLang, getCcLang, () => "zh_CN" as CcLang);
@@ -150,7 +178,7 @@ export function useCcI18n() {
         lang,
         preference: pref,
         setPreference: setCcLangPreference,
-        t: (key: string, params?: Record<string, string | number>) =>
+        t: (key: string, params?: CcTranslateParams) =>
             translateCc(key, params, lang),
     };
 }

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -139,6 +140,7 @@ export function AiDraftDialog({
   focusResourceId,
   onUse,
 }: AiDraftDialogProps) {
+  const { t } = useCcI18n();
   const accountState = useAccountState();
   const queryClient = useQueryClient();
   const models = useReviewAiModels(open);
@@ -236,7 +238,7 @@ export function AiDraftDialog({
       if (includeChecks && !checks) {
         const token = getGithubReadToken() || "";
         if (token) {
-          step("正在运行自动检查（需要下载并核对包体）…");
+          step(t("正在运行自动检查（需要下载并核对包体）…"));
           try {
             const astroboxToken = accountState.astrobox?.token;
             checks = await runResourceRuleChecks({
@@ -258,12 +260,12 @@ export function AiDraftDialog({
       }
       if (!alive()) return;
 
-      step("正在准备图片…");
+      step(t("正在准备图片…"));
       const prepared = await prepareReviewAiImages(imageSourcesOf(resource, checks));
       if (!alive()) return;
       setSkippedImages(prepared.skipped);
 
-      step("正在提交给模型…");
+      step(t("正在提交给模型…"));
       const { runId } = await ReviewAssistApi.ai.start(
         buildReviewAiRequest({
           model: selectedModel,
@@ -277,7 +279,7 @@ export function AiDraftDialog({
         }),
       );
 
-      step("模型正在审阅，通常需要半分钟到两分钟…");
+      step(t("模型正在审阅，通常需要半分钟到两分钟…"));
       while (alive()) {
         await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
         if (!alive()) return;
@@ -296,7 +298,7 @@ export function AiDraftDialog({
           return;
         }
         if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
-          setPhase({ kind: "failed", message: "等待超时，请稍后在「最近的草稿」里查看或重新生成。" });
+          setPhase({ kind: "failed", message: t("等待超时，请稍后在「最近的草稿」里查看或重新生成。") });
           return;
         }
       }
@@ -355,18 +357,15 @@ export function AiDraftDialog({
         <Dialog.Title>
           <span className="inline-flex items-center gap-2">
             <Sparkle size={18} weight="duotone" />
-            AI 审核草稿
-          </span>
+            {t("AI 审核草稿")}</span>
         </Dialog.Title>
         <Dialog.Description size="2" className="text-white/60">
-          模型对照审核准则与官方封面示例，检查资源信息、自动检查结果和图片素材。草稿不会自动发送，逐条采用后可以修改再发。
-        </Dialog.Description>
+          {t("模型对照审核准则与官方封面示例，检查资源信息、自动检查结果和图片素材。草稿不会自动发送，逐条采用后可以修改再发。")}</Dialog.Description>
 
         <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
           {!models.signedIn ? (
             <p className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
-              请先登录 AstroBox 账号。
-            </p>
+              {t("请先登录 AstroBox 账号。")}</p>
           ) : models.error ? (
             <p
               role="alert"
@@ -384,8 +383,7 @@ export function AiDraftDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             {resources.length > 1 && (
               <label className="flex flex-col gap-1 text-xs text-white/60 sm:col-span-2">
-                审核哪个资源
-                <Select.Root
+                {t("审核哪个资源")}<Select.Root
                   value={activeResourceId}
                   onValueChange={setResourceId}
                   disabled={working}
@@ -402,13 +400,12 @@ export function AiDraftDialog({
               </label>
             )}
             <label className="flex flex-col gap-1 text-xs text-white/60">
-              模型
-              <Select.Root
+              {t("模型")}<Select.Root
                 value={selectedModel || undefined}
                 onValueChange={setModel}
                 disabled={working || availableModels.length === 0}
               >
-                <Select.Trigger radius="large" placeholder="正在读取可用模型…" />
+                <Select.Trigger radius="large" placeholder={t("正在读取可用模型…")} />
                 <Select.Content position="popper">
                   {availableModels.map((item) => (
                     <Select.Item key={item.id} value={item.id}>
@@ -420,14 +417,12 @@ export function AiDraftDialog({
               </Select.Root>
             </label>
             <div className="flex flex-col gap-1 text-xs text-white/60">
-              随提交一起发给模型
-              <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-white/10 bg-black/20 px-2.5 py-1.5 text-white/70">
-                <span>资源信息</span>
+              {t("随提交一起发给模型")}<div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-white/10 bg-black/20 px-2.5 py-1.5 text-white/70">
+                <span>{t("资源信息")}</span>
                 <span>
-                  封面{resource?.coverUrl ? "" : "（无）"} · 图标{resource?.iconUrl ? "" : "（无）"} ·{" "}
-                  {Math.min(previewCount, REVIEW_AI_MAX_PREVIEWS)} 张预览图
-                </span>
-                <span>{Math.min(comments.length, 40)} 条审核往来</span>
+                  {t("封面")}{resource?.coverUrl ? "" : t("（无）")} {t("· 图标")}{resource?.iconUrl ? "" : t("（无）")} ·{" "}
+                  {Math.min(previewCount, REVIEW_AI_MAX_PREVIEWS)} {t("张预览图")}</span>
+                <span>{Math.min(comments.length, 40)} {t("条审核往来")}</span>
                 <label className="inline-flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
@@ -436,21 +431,20 @@ export function AiDraftDialog({
                     disabled={working}
                     onChange={(event) => setIncludeChecks(event.target.checked)}
                   />
-                  自动检查结果{includeChecks && !cachedChecks ? "（生成前先运行）" : ""}
+                  {t("自动检查结果")}{includeChecks && !cachedChecks ? t("（生成前先运行）") : ""}
                 </label>
               </div>
             </div>
           </div>
 
           <label className="flex flex-col gap-1 text-xs text-white/60">
-            补充要求（选填）
-            <TextArea
+            {t("补充要求（选填）")}<TextArea
               rows={2}
               radius="large"
               value={instruction}
               maxLength={1000}
               disabled={working}
-              placeholder="例如：重点看封面；这是修复后的第二次提交，只看上次提的问题有没有改好。"
+              placeholder={t("例如：重点看封面；这是修复后的第二次提交，只看上次提的问题有没有改好。")}
               onChange={(event) => setInstruction(event.target.value)}
             />
           </label>
@@ -461,8 +455,7 @@ export function AiDraftDialog({
               <span className="min-w-0 flex-1">{phase.message}</span>
               <span className="tabular-nums text-sky-100/60">{elapsed}s</span>
               <button type="button" className="text-sky-100/70 underline underline-offset-2" onClick={cancel}>
-                取消
-              </button>
+                {t("取消")}</button>
             </div>
           )}
 
@@ -478,8 +471,7 @@ export function AiDraftDialog({
 
           {skippedImages.length > 0 && (
             <p className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-              以下图片没有发给模型，草稿里关于它们的判断不可信：
-              {skippedImages.map((item) => `${item.label}（${item.reason}）`).join("；")}
+              {t("以下图片没有发给模型，草稿里关于它们的判断不可信：")}{skippedImages.map((item) => `${item.label}（${item.reason}）`).join("；")}
             </p>
           )}
 
@@ -494,7 +486,7 @@ export function AiDraftDialog({
                   </span>
                   <span className="text-xs text-white/45">
                     {modelLabel(run.model)} · {new Date(run.createdAt).toLocaleString()}
-                    {run.revision && run.revision !== revision ? " · 针对的是更早的提交" : ""}
+                    {run.revision && run.revision !== revision ? t(" · 针对的是更早的提交") : ""}
                   </span>
                 </div>
                 {run.result.summary && (
@@ -505,7 +497,7 @@ export function AiDraftDialog({
                 <p className="mt-2 text-xs text-white/35">{formatReviewAiUsage(run.usage)}</p>
                 {run.result.droppedRules.length > 0 && (
                   <p className="mt-1 text-xs text-amber-300">
-                    模型引用了文档里不存在的条款，已忽略：{run.result.droppedRules.join("、")}
+                    {t("模型引用了文档里不存在的条款，已忽略：")}{run.result.droppedRules.join("、")}
                   </p>
                 )}
               </div>
@@ -513,8 +505,7 @@ export function AiDraftDialog({
               {run.result.issues.length === 0 ? (
                 <p className="flex items-center gap-2 rounded-xl border border-emerald-400/20 bg-emerald-500/10 px-3 py-3 text-sm text-emerald-100">
                   <CheckCircle size={16} weight="fill" />
-                  模型没有发现需要提出的问题。是否通过仍由你决定。
-                </p>
+                  {t("模型没有发现需要提出的问题。是否通过仍由你决定。")}</p>
               ) : (
                 run.result.issues.map((issue, issueIndex) => {
                   const { entries } = resolveGuidelineRefs(guidelines.index, issue.rules);
@@ -535,7 +526,7 @@ export function AiDraftDialog({
                               : "border-white/15 bg-white/10 text-white/70"
                           }`}
                         >
-                          {issue.severity === "must_fix" ? "必须修改" : "建议"}
+                          {issue.severity === "must_fix" ? t("必须修改") : t("建议")}
                         </span>
                         <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/60">
                           {REVIEW_AI_TARGET_LABELS[issue.target] ?? issue.target}
@@ -549,7 +540,7 @@ export function AiDraftDialog({
                           color={isUsed ? "gray" : undefined}
                           onClick={() => adoptIssue(issue, issueIndex)}
                         >
-                          {isUsed ? "再次填入" : "填入编辑器"}
+                          {isUsed ? t("再次填入") : t("填入编辑器")}
                         </Button>
                       </div>
                       {entries.length > 0 && (
@@ -579,8 +570,7 @@ export function AiDraftDialog({
             <div className="rounded-xl border border-white/10 bg-black/20 px-3 py-2">
               <p className="flex items-center gap-1.5 text-xs font-medium text-white/50">
                 <ClockCounterClockwise size={13} />
-                这个提交最近的草稿
-              </p>
+                {t("这个提交最近的草稿")}</p>
               <div className="mt-1.5 flex flex-col">
                 {otherRuns.slice(0, 5).map((item) => (
                   <button
@@ -599,9 +589,9 @@ export function AiDraftDialog({
                     <span className="shrink-0">{modelLabel(item.model)}</span>
                     <span className="min-w-0 flex-1 truncate text-white/45">
                       {item.result
-                        ? `${REVIEW_AI_VERDICT_LABELS[item.result.verdict]} · ${item.result.issues.length} 个问题`
+                        ? t("{1} · {2} 个问题", [REVIEW_AI_VERDICT_LABELS[item.result.verdict], item.result.issues.length])
                         : ""}
-                      {item.revision !== revision ? " · 更早的提交" : ""}
+                      {item.revision !== revision ? t(" · 更早的提交") : ""}
                     </span>
                   </button>
                 ))}
@@ -612,12 +602,10 @@ export function AiDraftDialog({
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-white/35">
-            每次生成都会消耗 OpenRouter 额度，并记入管理审计。
-          </p>
+            {t("每次生成都会消耗 OpenRouter 额度，并记入管理审计。")}</p>
           <div className="flex gap-2">
             <Button variant="soft" color="gray" onClick={() => onOpenChange(false)}>
-              关闭
-            </Button>
+              {t("关闭")}</Button>
             <Button
               disabled={
                 working ||
@@ -629,7 +617,7 @@ export function AiDraftDialog({
               onClick={() => void generate()}
             >
               {run ? <ArrowCounterClockwise size={14} weight="bold" /> : <Sparkle size={14} weight="fill" />}
-              {working ? "生成中…" : run ? "重新生成" : "生成草稿"}
+              {working ? t("生成中…") : run ? t("重新生成") : t("生成草稿")}
             </Button>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import {
   ArrowClockwiseIcon,
   ArrowLeftIcon,
@@ -134,6 +135,7 @@ function MediaImage({
   onLoad?: (width: number, height: number) => void;
   onRetry: () => Promise<void>;
 }) {
+  const { t } = useCcI18n();
   const [failed, setFailed] = useState(false);
   const [retrying, setRetrying] = useState(false);
 
@@ -160,7 +162,7 @@ function MediaImage({
       ) : (
         <span
           className={`flex min-h-24 min-w-16 items-center justify-center bg-white/[0.03] ${className ?? ""}`}
-          aria-label="图片加载中"
+          aria-label={t("图片加载中")}
         >
           <Spinner size="2" />
         </span>
@@ -169,7 +171,7 @@ function MediaImage({
         <span
           role="button"
           tabIndex={0}
-          aria-label="图片加载失败，点击重试"
+          aria-label={t("图片加载失败，点击重试")}
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
@@ -198,7 +200,7 @@ function MediaImage({
           ) : (
             <ArrowClockwiseIcon size={16} />
           )}
-          {retrying ? "重试中..." : "加载失败，点击重试"}
+          {retrying ? t("重试中...") : t("加载失败，点击重试")}
         </span>
       )}
     </>
@@ -238,6 +240,7 @@ function MediaTile({
   onDimensions?: (width: number, height: number) => void;
   onRetry?: () => Promise<void>;
 }) {
+  const { t } = useCcI18n();
   return (
     <div
       data-publish-field={fieldKey}
@@ -254,7 +257,7 @@ function MediaTile({
             type="button"
             className="rounded-full p-1 text-white/55 transition hover:bg-red-500/15 hover:text-red-300"
             onClick={onRemove}
-            aria-label={`移除${label}`}
+            aria-label={t("移除{1}", [label])}
           >
             <XIcon size={16} weight="bold" />
           </button>
@@ -263,7 +266,7 @@ function MediaTile({
 
       {uploading ? (
         <div className="flex h-36 flex-col items-center justify-center gap-3 rounded-lg border border-white/10 bg-black/25 text-sm text-white/70">
-          <p>正在压缩图标...</p>
+          <p>{t("正在压缩图标...")}</p>
           <div className="h-1.5 w-3/4 overflow-hidden rounded-full bg-white/10">
             <div className="h-full w-1/2 animate-pulse rounded-full bg-blue-400" />
           </div>
@@ -292,12 +295,11 @@ function MediaTile({
           onClick={onPick}
         >
           <UploadSimpleIcon size={24} weight="duotone" />
-          点击选择或拖入图片
-        </button>
+          {t("点击选择或拖入图片")}</button>
       )}
       {dropActive && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/70 text-sm font-medium text-blue-200" aria-live="polite">
-          松开以{media ? "替换" : "导入"}{label}
+          {t("松开以")}{media ? t("替换") : t("导入")}{label}
         </div>
       )}
     </div>
@@ -347,6 +349,7 @@ function PreviewCard({
   onLoad?: (width: number, height: number) => void;
   onRetry?: () => Promise<void>;
 }) {
+  const { t } = useCcI18n();
   return (
     <div
       data-preview-slot=""
@@ -368,13 +371,11 @@ function PreviewCard({
         />
         {item.imageMeta?.animated && (
           <span className="absolute left-2 top-2 rounded border border-sky-300/30 bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
-            动图
-          </span>
+            {t("动图")}</span>
         )}
         {reusesCover && (
           <span className="absolute right-2 top-2 rounded border border-amber-300/30 bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
-            复用封面
-          </span>
+            {t("复用封面")}</span>
         )}
         {item.processing && (
           <>
@@ -394,7 +395,7 @@ function PreviewCard({
         <div
           role="button"
           tabIndex={0}
-          aria-label="拖动排序"
+          aria-label={t("拖动排序")}
           className="cursor-grab touch-none rounded p-1 text-white/40 active:cursor-grabbing"
           onPointerDown={onGripPointerDown}
         >
@@ -408,7 +409,7 @@ function PreviewCard({
           disabled={index === 0}
           className="rounded p-1 text-white/50 transition hover:bg-white/10 hover:text-white disabled:opacity-20"
           onClick={() => onMove(-1)}
-          aria-label="前移"
+          aria-label={t("前移")}
         >
           <ArrowLeftIcon size={14} />
         </button>
@@ -417,7 +418,7 @@ function PreviewCard({
           disabled={index === count - 1}
           className="rounded p-1 text-white/50 transition hover:bg-white/10 hover:text-white disabled:opacity-20"
           onClick={() => onMove(1)}
-          aria-label="后移"
+          aria-label={t("后移")}
         >
           <ArrowRightIcon size={14} />
         </button>
@@ -425,7 +426,7 @@ function PreviewCard({
           type="button"
           className="rounded p-1 text-white/50 transition hover:bg-red-500/15 hover:text-red-300"
           onClick={onRemove}
-          aria-label="移除预览图"
+          aria-label={t("移除预览图")}
         >
           <XCircleIcon size={15} weight="fill" />
         </button>
@@ -433,8 +434,8 @@ function PreviewCard({
       {item.imageMeta?.animated && (
         <div className="mt-1 px-1 text-[10px] text-sky-300/80">
           {(item.imageMeta.format === "png" ? "APNG" : item.imageMeta.format.toUpperCase())}
-          {item.imageMeta.peakFps != null ? ` · 峰值 ${item.imageMeta.peakFps.toFixed(1)}fps` : ""}
-          {item.imageMeta.frames != null ? ` · ${item.imageMeta.frames} 帧` : ""}
+          {item.imageMeta.peakFps != null ? t(" · 峰值 {1}fps", [item.imageMeta.peakFps.toFixed(1)]) : ""}
+          {item.imageMeta.frames != null ? t(" · {1} 帧", [item.imageMeta.frames]) : ""}
           {item.imageMeta.durationMs != null ? ` · ${(item.imageMeta.durationMs / 1000).toFixed(2)}s` : ""}
         </div>
       )}
@@ -461,6 +462,7 @@ export function MediaSection({
   onMediaDimensions,
   onRetryMedia,
 }: MediaSectionProps) {
+  const { t } = useCcI18n();
   const viewportRef = useRef<HTMLDivElement>(null);
   const previewScrollerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -897,20 +899,20 @@ export function MediaSection({
 
   return (
     <SectionCard
-      title="媒体素材"
-      description="图标、封面与预览图。具体尺寸与上传要求见右上角说明。"
+      title={t("媒体素材")}
+      description={t("图标、封面与预览图。具体尺寸与上传要求见右上角说明。")}
       headerExtra={
         <FieldHelpButton
           onClick={() => setHelpOpen(true)}
-          title="媒体素材字段说明"
+          title={t("媒体素材字段说明")}
         />
       }
     >
       <div ref={mediaDropRef} className="flex flex-col gap-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
           <MediaTile
-            label="图标"
-            hint="宽高比 1:1"
+            label={t("图标")}
+            hint={t("宽高比 1:1")}
             fieldKey="icon"
             dropActive={mediaDropTarget === "icon"}
             media={icon}
@@ -928,8 +930,8 @@ export function MediaSection({
             onRetry={() => onRetryMedia("icon", icon?.id ?? "")}
           />
           <MediaTile
-            label="封面"
-            hint="宽高比 3:2"
+            label={t("封面")}
+            hint={t("宽高比 3:2")}
             fieldKey="cover"
             dropActive={mediaDropTarget === "cover"}
             media={cover}
@@ -954,15 +956,13 @@ export function MediaSection({
         >
           {mediaDropTarget === "previews" && (
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-black/70 text-sm font-medium text-blue-200" aria-live="polite">
-              松开以添加预览图
-            </div>
+              {t("松开以添加预览图")}</div>
           )}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <p className="text-sm font-semibold text-white">预览图</p>
+              <p className="text-sm font-semibold text-white">{t("预览图")}</p>
               <Badge color="gray" variant="soft">
-                至少 {PUBLISH_PREVIEWS_MIN} 张
-              </Badge>
+                {t("至少")} {PUBLISH_PREVIEWS_MIN} {t("张")}</Badge>
               {previews.length > 0 && (
                 <span
                   className={`text-xs ${
@@ -971,12 +971,11 @@ export function MediaSection({
                       : "text-white/45"
                   }`}
                 >
-                  共 {independentPreviews.count} 张有效
-                  {independentPreviews.count < PUBLISH_PREVIEWS_MIN
-                    ? `（还需 ${PUBLISH_PREVIEWS_MIN - independentPreviews.count} 张）`
+                  {t("共")} {independentPreviews.count} {t("张有效")}{independentPreviews.count < PUBLISH_PREVIEWS_MIN
+                    ? t("（还需 {1} 张）", [PUBLISH_PREVIEWS_MIN - independentPreviews.count])
                     : ""}
                   {independentPreviews.reusedCoverCount > 0
-                    ? `（复用封面 ${independentPreviews.reusedCoverCount} 张不计入）`
+                    ? t("（复用封面 {1} 张不计入）", [independentPreviews.reusedCoverCount])
                     : ""}
                 </span>
               )}
@@ -986,7 +985,7 @@ export function MediaSection({
                 type="button"
                 className="rounded-lg border border-white/10 px-2 py-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-25"
                 onClick={() => scrollPreview(-1)}
-                aria-label="上一组预览图"
+                aria-label={t("上一组预览图")}
               >
                 <ArrowLeftIcon size={15} />
               </button>
@@ -994,7 +993,7 @@ export function MediaSection({
                 type="button"
                 className="rounded-lg border border-white/10 px-2 py-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-25"
                 onClick={() => scrollPreview(1)}
-                aria-label="下一组预览图"
+                aria-label={t("下一组预览图")}
               >
                 <ArrowRightIcon size={15} />
               </button>
@@ -1005,7 +1004,7 @@ export function MediaSection({
                 onClick={() => void pickMediaFiles("previews")}
               >
                 <UploadSimpleIcon size={15} weight="bold" />
-                {previewUploading ? "处理中..." : "添加预览图"}
+                {previewUploading ? t("处理中...") : t("添加预览图")}
               </Button>
             </div>
           </div>
@@ -1017,8 +1016,7 @@ export function MediaSection({
               onClick={() => void pickMediaFiles("previews")}
             >
               <ImagesSquareIcon size={28} weight="duotone" />
-              尚未上传预览图，点击选择或将图片拖入（至少 {PUBLISH_PREVIEWS_MIN} 张）
-            </button>
+              {t("尚未上传预览图，点击选择或将图片拖入（至少")} {PUBLISH_PREVIEWS_MIN} {t("张）")}</button>
           ) : (
             <>
             <div ref={viewportRef} className="relative overflow-hidden">
@@ -1076,7 +1074,7 @@ export function MediaSection({
                 onClick={() => void pickMediaFiles("previews")}
               >
                 <UploadSimpleIcon size={24} weight="duotone" />
-                {previewUploading ? "处理中..." : "添加预览图"}
+                {previewUploading ? t("处理中...") : t("添加预览图")}
               </button>
               </div>
             </div>
@@ -1131,7 +1129,7 @@ export function MediaSection({
                         : "w-2 bg-white/25 hover:bg-white/45"
                     }`}
                     onClick={() => scrollPreviewTo(index)}
-                    aria-label={`跳转到第 ${index + 1} 张预览图`}
+                    aria-label={t("跳转到第 {1} 张预览图", [index + 1])}
                   />
                 ))}
               </div>
@@ -1162,7 +1160,7 @@ export function MediaSection({
             }}
           >
             <div className="flex shrink-0 items-center justify-between gap-3 pb-3">
-              <Dialog.Title mb="0" size="4" weight="medium">图片预览</Dialog.Title>
+              <Dialog.Title mb="0" size="4" weight="medium">{t("图片预览")}</Dialog.Title>
               <div className="flex items-center gap-2">
                 <Button
                   type="button"
@@ -1170,7 +1168,7 @@ export function MediaSection({
                   color="gray"
                   className="!rounded-lg"
                   onClick={() => setShowInfo((prev) => !prev)}
-                  aria-label="查看图片信息"
+                  aria-label={t("查看图片信息")}
                   aria-expanded={showInfo}
                 >
                   <InfoIcon size={18} weight="bold" />
@@ -1178,8 +1176,7 @@ export function MediaSection({
                 <Dialog.Close>
                   <Button type="button" variant="soft" color="gray" className="!rounded-lg">
                     <XIcon size={18} weight="bold" />
-                    关闭
-                  </Button>
+                    {t("关闭")}</Button>
                 </Dialog.Close>
               </div>
             </div>
@@ -1194,23 +1191,23 @@ export function MediaSection({
               {showInfo && (
                 <div className="absolute inset-y-0 right-0 flex w-[min(88%,360px)] flex-col overflow-y-auto bg-black/50 p-4 backdrop-blur-[40px]">
                   <div className="flex items-center justify-between gap-3">
-                    <h2 className="text-base font-semibold text-white">图片信息</h2>
+                    <h2 className="text-base font-semibold text-white">{t("图片信息")}</h2>
                     <button
                       type="button"
                       className="grid size-9 place-items-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white"
                       onClick={() => setShowInfo(false)}
-                      aria-label="关闭信息"
+                      aria-label={t("关闭信息")}
                     >
                       <XIcon size={17} />
                     </button>
                   </div>
                   <div className="mt-5 flex flex-col gap-3 text-sm text-white/75">
                     <div className="break-all">
-                      <div className="text-xs text-white/45">文件名</div>
+                      <div className="text-xs text-white/45">{t("文件名")}</div>
                       <div>{lightboxItem.name}</div>
                     </div>
                     <div>
-                      <div className="text-xs text-white/45">分辨率</div>
+                      <div className="text-xs text-white/45">{t("分辨率")}</div>
                       <div>
                         {lightboxItem.width && lightboxItem.height
                           ? `${lightboxItem.width} × ${lightboxItem.height}`
@@ -1218,7 +1215,7 @@ export function MediaSection({
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-white/45">体积</div>
+                      <div className="text-xs text-white/45">{t("体积")}</div>
                       <div>{formatFileSize(lightboxItem.file.size)}</div>
                     </div>
                   </div>
@@ -1232,7 +1229,7 @@ export function MediaSection({
       <FieldHelpDialog
         open={helpOpen}
         onOpenChange={setHelpOpen}
-        title="媒体素材字段说明"
+        title={t("媒体素材字段说明")}
         items={MEDIA_FIELD_HELP}
       />
     </SectionCard>

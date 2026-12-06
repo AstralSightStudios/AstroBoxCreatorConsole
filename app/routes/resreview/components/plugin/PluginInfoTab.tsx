@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -79,6 +80,7 @@ function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 function PluginCard({ plugin }: { plugin: PluginManifestPreview }) {
+  const { t } = useCcI18n();
   const manifest = plugin.manifest;
   const errorIssues = plugin.issueList.filter((issue) => issue.level === "error");
   const warnIssues = plugin.issueList.filter((issue) => issue.level === "warn");
@@ -89,7 +91,7 @@ function PluginCard({ plugin }: { plugin: PluginManifestPreview }) {
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h3 className="min-w-0 break-words text-base font-semibold text-white">
-              {manifest?.name || plugin.rawName || plugin.folder || "manifest 读取失败"}
+              {manifest?.name || plugin.rawName || plugin.folder || t("manifest 读取失败")}
             </h3>
             {manifest?.version && (
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-white/65">
@@ -108,7 +110,7 @@ function PluginCard({ plugin }: { plugin: PluginManifestPreview }) {
             )}
           </div>
           <p className="mt-2 whitespace-pre-wrap break-words text-sm text-white/60">
-            {manifest?.description || plugin.manifestError || "没有可展示的 manifest 信息。"}
+            {manifest?.description || plugin.manifestError || t("没有可展示的 manifest 信息。")}
           </p>
           <div className="mt-2 flex flex-wrap gap-2 text-xs">
             <button
@@ -126,8 +128,7 @@ function PluginCard({ plugin }: { plugin: PluginManifestPreview }) {
                 className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-1 text-white/60 hover:bg-white/10 hover:text-white"
               >
                 <ArrowSquareOut size={13} />
-                插件主页
-              </button>
+                {t("插件主页")}</button>
             )}
           </div>
         </div>
@@ -135,16 +136,16 @@ function PluginCard({ plugin }: { plugin: PluginManifestPreview }) {
 
       {manifest && (
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          <InfoRow label="作者" value={manifest.author} />
-          <InfoRow label="文件夹" value={plugin.folder || "仓库根目录"} />
-          <InfoRow label="入口文件" value={<code className="break-all">{manifest.entry}</code>} />
-          <InfoRow label="图标" value={<code className="break-all">{manifest.icon}</code>} />
+          <InfoRow label={t("作者")} value={manifest.author} />
+          <InfoRow label={t("文件夹")} value={plugin.folder || "仓库根目录"} />
+          <InfoRow label={t("入口文件")} value={<code className="break-all">{manifest.entry}</code>} />
+          <InfoRow label={t("图标")} value={<code className="break-all">{manifest.icon}</code>} />
         </div>
       )}
 
       {manifest && manifest.permissions.length > 0 && (
         <div className="mt-3">
-          <div className="text-xs text-white/45">权限</div>
+          <div className="text-xs text-white/45">{t("权限")}</div>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {manifest.permissions.map((permission) => (
               <span
@@ -160,7 +161,7 @@ function PluginCard({ plugin }: { plugin: PluginManifestPreview }) {
 
       {plugin.files.length > 0 && (
         <div className="mt-3 flex flex-col gap-1.5">
-          <div className="text-xs text-white/45">引用文件</div>
+          <div className="text-xs text-white/45">{t("引用文件")}</div>
           {plugin.files.map((file) => (
             <div
               key={`${file.label}:${file.path}`}
@@ -200,12 +201,13 @@ function formatBytes(size: number): string {
 }
 
 export function PluginInfoTab({ groups, loading, error }: PluginInfoTabProps) {
+  const { t } = useCcI18n();
   const [activeIdx, setActiveIdx] = useState(0);
   if (loading && groups.length === 0) {
     return (
       <LoadingIndicator
-        text="正在解析插件信息"
-        hint="读取作者仓库 index.txt 与 manifest.json，并检查引用文件"
+        text={t("正在解析插件信息")}
+        hint={t("读取作者仓库 index.txt 与 manifest.json，并检查引用文件")}
       />
     );
   }
@@ -213,7 +215,7 @@ export function PluginInfoTab({ groups, loading, error }: PluginInfoTabProps) {
     return <IssueBanner level="error" message={error} />;
   }
   if (groups.length === 0) {
-    return <p className="text-sm text-white/45">没有从 index.txt diff 中识别到新增条目。</p>;
+    return <p className="text-sm text-white/45">{t("没有从 index.txt diff 中识别到新增条目。")}</p>;
   }
   const safeActiveIdx = Math.min(activeIdx, Math.max(0, groups.length - 1));
   const group = groups[safeActiveIdx];
@@ -260,8 +262,7 @@ export function PluginInfoTab({ groups, loading, error }: PluginInfoTabProps) {
 
       {group.plugins.length === 0 && !group.loadError && (
         <p className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-4 text-sm text-white/45">
-          作者仓库 index.txt 没有解析出可用的 manifest。
-        </p>
+          {t("作者仓库 index.txt 没有解析出可用的 manifest。")}</p>
       )}
 
       {group.plugins.map((plugin) => (

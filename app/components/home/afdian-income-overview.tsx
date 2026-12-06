@@ -1,3 +1,4 @@
+import { useCcI18n } from "~/i18n/core";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Spinner } from "@radix-ui/themes";
 import { useNavigate } from "react-router";
@@ -54,6 +55,7 @@ function formatUpdatedAt(value?: string) {
 }
 
 export default function AfdianIncomeOverview() {
+  const { t } = useCcI18n();
   const navigate = useNavigate();
   const nativeAvailable = isAfdianNativeAvailable();
   const sessionQuery = useQuery({
@@ -78,11 +80,11 @@ export default function AfdianIncomeOverview() {
   const loading = sessionQuery.isLoading || incomeQuery.isLoading;
   const cards = [
     {
-      label: "今日收入",
+      label: t("今日收入"),
       value: incomeQuery.data?.today,
     },
     {
-      label: "昨日收入",
+      label: t("昨日收入"),
       value: incomeQuery.data?.yesterday,
     },
   ];
@@ -90,10 +92,10 @@ export default function AfdianIncomeOverview() {
   return (
     <section>
       <div className="flex items-center px-1.5 pt-3">
-        <p className="font-[520] text-size-large">爱发电收入</p>
+        <p className="font-[520] text-size-large">{t("爱发电收入")}</p>
         {incomeQuery.data?.asOf && (
           <p className="ml-auto text-size-small text-white/40">
-            更新于 {formatUpdatedAt(incomeQuery.data.asOf)}
+            {t("更新于")} {formatUpdatedAt(incomeQuery.data.asOf)}
           </p>
         )}
       </div>
@@ -102,17 +104,15 @@ export default function AfdianIncomeOverview() {
         <div className="px-1.5 py-3 text-size-small text-white/55">
           {getAfdianErrorMessage(
             sessionQuery.error,
-            "无法读取爱发电登录状态",
+            t("无法读取爱发电登录状态"),
           )}
         </div>
       ) : !sessionQuery.isLoading && !connected ? (
         <div className="flex items-center justify-between gap-3 px-1.5 py-3">
           <p className="text-size-small text-white/55">
-            尚未登录爱发电，登录后即可查看收入数据。
-          </p>
+            {t("尚未登录爱发电，登录后即可查看收入数据。")}</p>
           <Button variant="soft" onClick={() => navigate("/settings")}>
-            登录爱发电
-          </Button>
+            {t("登录爱发电")}</Button>
         </div>
       ) : (
         <>
@@ -138,11 +138,11 @@ export default function AfdianIncomeOverview() {
               <span>
                 {getAfdianErrorMessage(
                   incomeQuery.error,
-                  "爱发电收入暂时无法加载",
+                  t("爱发电收入暂时无法加载"),
                 )}
               </span>
               <Button variant="ghost" onClick={() => void incomeQuery.refetch()}>
-                {incomeQuery.isFetching ? <Spinner size="1" /> : "重试"}
+                {incomeQuery.isFetching ? <Spinner size="1" /> : t("重试")}
               </Button>
             </div>
           )}

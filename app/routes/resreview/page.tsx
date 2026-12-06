@@ -1,3 +1,4 @@
+import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button, Dialog, DropdownMenu, TextArea } from "~/components/ScaleAwareThemes";
@@ -125,10 +126,10 @@ function buildPrUrl(number: number): string {
 }
 
 const CC_NOTICE_TITLES: Record<CcNoticeSubtype, (name: string) => string> = {
-  "review-changes-requested": (name) => `《${name}》提交需要修改`,
-  "review-approved": (name) => `《${name}》资源提交已通过审核`,
-  "review-refused": (name) => `《${name}》资源提交被拒绝`,
-  "review-closed": (name) => `《${name}》资源提交PR已被关闭`,
+  "review-changes-requested": (name) => ccT("《{1}》提交需要修改", [name]),
+  "review-approved": (name) => ccT("《{1}》资源提交已通过审核", [name]),
+  "review-refused": (name) => ccT("《{1}》资源提交被拒绝", [name]),
+  "review-closed": (name) => ccT("《{1}》资源提交PR已被关闭", [name]),
 };
 
 // 服务端 /admin/inbox 要求 title/body 均非空（minLength: 1），
@@ -182,6 +183,7 @@ async function resolveRecipientUserIds(
 }
 
 export default function ResourceReviewPage() {
+  const { t } = useCcI18n();
   const accountState = useAccountState();
   const env = useRepoEnv();
   const publishMode = useReviewMode();
@@ -600,7 +602,7 @@ export default function ResourceReviewPage() {
       const fresh = await getPullRequest(number, repo);
       if (fresh.state === "open") {
         await closePullRequest(number, repo);
-        toast.success("检测到 REFUSE 标签，PR 已关闭并拒绝。");
+        toast.success(t("检测到 REFUSE 标签，PR 已关闭并拒绝。"));
         await loadPulls();
         navigate("/resreview", { replace: true });
       }
@@ -614,12 +616,12 @@ export default function ResourceReviewPage() {
     if (latestAction === "reopen") {
       if (fresh.state === "closed" && !fresh.merged_at) {
         await reopenPullRequest(number, repo);
-        toast.success("检测到 REOPEN 标签，PR 已重新打开。");
+        toast.success(t("检测到 REOPEN 标签，PR 已重新打开。"));
         await loadPulls();
       }
     } else if (fresh.state === "open") {
       await closePullRequest(number, repo);
-      toast.success("检测到 CLOSE 标签，PR 已关闭。");
+      toast.success(t("检测到 CLOSE 标签，PR 已关闭。"));
       await loadPulls();
     }
   };
@@ -952,7 +954,7 @@ export default function ResourceReviewPage() {
         await deletePullRequestComment(comment.id, repo);
       }
       await refreshTimeline(openSource, openNumber);
-      toast.success("评论已删除");
+      toast.success(t("评论已删除"));
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -1022,7 +1024,7 @@ export default function ResourceReviewPage() {
         setReplyTarget(null);
         setEditingTarget(null);
         await refreshTimeline("plugin", number);
-        toast.success(editingTarget ? "评论已更新" : "评论已发送");
+        toast.success(editingTarget ? t("评论已更新") : t("评论已发送"));
         return;
       }
 
@@ -1090,11 +1092,11 @@ export default function ResourceReviewPage() {
       toast.success(
         editingTarget
           ? resentNotice
-            ? "评论已更新，审核通知已撤回重发"
-            : "评论已更新"
+            ? t("评论已更新，审核通知已撤回重发")
+            : t("评论已更新")
           : isNewNeedFix
-            ? "评论已发送，PR 已标记为需要修改"
-            : "评论已发送",
+            ? t("评论已发送，PR 已标记为需要修改")
+            : t("评论已发送"),
       );
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -1110,7 +1112,7 @@ export default function ResourceReviewPage() {
     setApproving(true);
     try {
       await approvePullRequest(number, undefined, repo);
-      toast.success("已提交 GitHub approve", { duration: 4000 });
+      toast.success(t("已提交 GitHub approve"), { duration: 4000 });
       timelineCacheRef.current.delete(reviewPullKeyOf(openSource, number));
       void loadDetail(openSource, number).catch(() => {
         // 刷新时间线失败不影响 approve 已成功的提示。
@@ -1147,7 +1149,7 @@ export default function ResourceReviewPage() {
         prNumber: number,
         createMode: isCreateMode,
       });
-      toast.success("PR 已合入，仓库 Action 将自动应用资源请求。", { duration: 4000 });
+      toast.success(t("PR 已合入，仓库 Action 将自动应用资源请求。"), { duration: 4000 });
       await loadPulls();
       if (openNumber === number) {
         navigate("/resreview", { replace: true });
@@ -1165,7 +1167,7 @@ export default function ResourceReviewPage() {
       toast.error(
         auditResourceId
           ? `当前 PR 未包含资源 ID「${auditResourceId}」，无法回退。`
-          : "没有解析到可回退的资源行。",
+          : ccT("没有解析到可回退的资源行。"),
       );
       return;
     }
@@ -1177,10 +1179,10 @@ export default function ResourceReviewPage() {
         resourceId: auditResourceId ?? undefined,
       });
       if (result.plan.changes.length === 0) {
-        toast.message("目录已处于回退后的状态，无需写入。");
+        toast.message(t("目录已处于回退后的状态，无需写入。"));
       } else {
         toast.success(
-          `已回退 ${result.plan.changes.length} 个资源行`,
+          t("已回退 {1} 个资源行", [result.plan.changes.length]),
           {
             description: result.commitUrl || undefined,
             duration: 6000,
@@ -1266,7 +1268,7 @@ export default function ResourceReviewPage() {
           if (!approved) return;
         }
         if (skippedApprove) {
-          toast.message("当前合入本人 PR，已跳过 approve");
+          toast.message(t("当前合入本人 PR，已跳过 approve"));
         }
         const result = await mergePreparedPluginPullRequest({
           number,
@@ -1276,8 +1278,8 @@ export default function ResourceReviewPage() {
         });
         toast.success(
           result.resolved
-            ? `PR 已合入，已自动解决 index.txt 冲突（追加 ${result.appendedLines.length} 行）`
-            : "PR 已合入",
+            ? t("PR 已合入，已自动解决 index.txt 冲突（追加 {1} 行）", [result.appendedLines.length])
+            : t("PR 已合入"),
           { duration: 4000 },
         );
         await loadPulls();
@@ -1314,7 +1316,7 @@ export default function ResourceReviewPage() {
       timelineCacheRef.current.delete(reviewPullKeyOf(openSource, number));
     }
     if (skippedApprove) {
-      toast.message("当前合入本人 PR，已跳过 approve");
+      toast.message(t("当前合入本人 PR，已跳过 approve"));
     }
     await merge();
   };
@@ -1329,7 +1331,7 @@ export default function ResourceReviewPage() {
       if (openSource === "plugin") {
         await createPullRequestComment(
           number,
-          reason || "该插件提交已被审核成员关闭。",
+          reason || t("该插件提交已被审核成员关闭。"),
           repo,
         );
       }
@@ -1339,14 +1341,14 @@ export default function ResourceReviewPage() {
       timelineCacheRef.current.delete(reviewPullKeyOf(openSource, number));
 
       if (openSource === "plugin") {
-        toast.success("PR 已关闭，并已记录普通评论。");
+        toast.success(t("PR 已关闭，并已记录普通评论。"));
       } else {
         const commentBody = reason
           ? `[ABCC_CLOSE] ${reason}`
-          : "[ABCC_CLOSE] 该 PR 已由审核成员关闭。";
+          : t("[ABCC_CLOSE] 该 PR 已由审核成员关闭。");
         try {
           await createPullRequestComment(number, commentBody, repo);
-          toast.success("PR 已关闭，并已记录 CLOSE 标签评论。");
+          toast.success(t("PR 已关闭，并已记录 CLOSE 标签评论。"));
         } catch (commentErr) {
           // PR 已经关闭，评论失败只提示；不能停留在仍可重复关闭的详情页。
           toast.error(
@@ -1383,7 +1385,7 @@ export default function ResourceReviewPage() {
     setRequestingChanges(true);
     try {
       await requestChangesPullRequest(number, body, repo);
-      toast.success("已提交 GitHub 要求修改");
+      toast.success(t("已提交 GitHub 要求修改"));
       // REQUEST_CHANGES 只新增 review 评论，不影响 PR 文件列表；只刷新时间线，
       // 避免「插件信息」与「自动检查」两个 Tab 被重置重跑。
       await refreshTimeline("plugin", number);
@@ -1403,7 +1405,7 @@ export default function ResourceReviewPage() {
       await closePullRequest(number, repo);
       const commentBody = reason
         ? `[ABCC_REFUSE] ${reason}`
-        : "[ABCC_REFUSE] 该 PR 已被审核成员拒绝。";
+        : t("[ABCC_REFUSE] 该 PR 已被审核成员拒绝。");
       await createPullRequestComment(number, commentBody, repo);
       void notifyCc({
         subtype: "review-refused",
@@ -1411,7 +1413,7 @@ export default function ResourceReviewPage() {
         content: reason,
         senderNote: reason,
       });
-      toast.success("PR 已拒绝，不再显示在审核列表中。");
+      toast.success(t("PR 已拒绝，不再显示在审核列表中。"));
       await loadPulls();
       navigate("/resreview", { replace: true });
     } catch (err) {
@@ -1460,13 +1462,13 @@ export default function ResourceReviewPage() {
         params.titleOverride?.trim() ||
         (params.subtype === "review-approved"
           ? params.createMode === false
-            ? `《${resourceName}》资源更新已通过审核`
+            ? t("《{1}》资源更新已通过审核", [resourceName])
             : CC_NOTICE_TITLES["review-approved"](resourceName)
           : CC_NOTICE_TITLES[params.subtype](resourceName)),
       body:
         params.bodyOverride?.trim() ||
         (params.subtype === "review-approved"
-          ? `您的《${resourceName}》资源提交已通过审核并加入官方源索引，随后可于 AstroBox 刷新查看。`
+          ? t("您的《{1}》资源提交已通过审核并加入官方源索引，随后可于 AstroBox 刷新查看。", [resourceName])
           : params.content?.trim() ||
             params.senderNote?.trim() ||
             CC_NOTICE_BODIES[params.subtype]),
@@ -1516,20 +1518,20 @@ export default function ResourceReviewPage() {
       force: true,
     });
     if (result === "sent") {
-      toast.success("AstroBox 信箱通知已重新发送");
+      toast.success(t("AstroBox 信箱通知已重新发送"));
       setNoticeStatusTick((prev) => prev + 1);
       return;
     }
     if (result === "skipped") {
-      toast.error("未找到收件人，请确认作者已在 manifest 中绑定 AstroBox 账号");
+      toast.error(ccT("未找到收件人，请确认作者已在 manifest 中绑定 AstroBox 账号"));
       return;
     }
-    toast.error("重新发送失败，请稍后重试");
+    toast.error(ccT("重新发送失败，请稍后重试"));
   };
 
   const retryCcNotice = async (comment: GithubIssueComment) => {
     if (openSource !== "resource") {
-      toast.error("插件 PR 没有关联的 AstroBox 信箱通知");
+      toast.error(ccT("插件 PR 没有关联的 AstroBox 信箱通知"));
       return;
     }
     const parsed = parseReviewCommentBody(comment.body || "");
@@ -1549,7 +1551,7 @@ export default function ResourceReviewPage() {
       });
       return;
     }
-    toast.error("该评论没有对应的 AstroBox 信箱通知");
+    toast.error(ccT("该评论没有对应的 AstroBox 信箱通知"));
   };
 
   const enterSelectMode = () => {
@@ -1618,7 +1620,7 @@ export default function ResourceReviewPage() {
           if (pull.source === "plugin") {
             await createPullRequestComment(
               number,
-              reason || "该插件提交已被审核成员关闭。",
+              reason || t("该插件提交已被审核成员关闭。"),
               repo,
             );
             closedCount += 1;
@@ -1626,7 +1628,7 @@ export default function ResourceReviewPage() {
           }
           const commentBody = reason
             ? `[ABCC_CLOSE] ${reason}`
-            : "[ABCC_CLOSE] 该 PR 已由审核成员关闭。";
+            : t("[ABCC_CLOSE] 该 PR 已由审核成员关闭。");
           await createPullRequestComment(number, commentBody, repo);
           closedCount += 1;
 
@@ -1648,7 +1650,7 @@ export default function ResourceReviewPage() {
                 subtype: "review-closed",
                 prNumber: number,
                 title: pull.title,
-                error: "AstroBox 信箱通知发送失败，可重试补发。",
+                error: t("AstroBox 信箱通知发送失败，可重试补发。"),
                 payload,
                 failedAt: new Date().toISOString(),
               });
@@ -1675,13 +1677,13 @@ export default function ResourceReviewPage() {
       if (closedCount > 0) {
         toast.success(
           newFailures.length > 0
-            ? `已关闭 ${closedCount} 个 PR，${newFailures.length} 条通知发送失败`
-            : `已关闭 ${closedCount} 个 PR`,
+            ? t("已关闭 {1} 个 PR，{2} 条通知发送失败", [closedCount, newFailures.length])
+            : t("已关闭 {1} 个 PR", [closedCount]),
           { duration: 4000 },
         );
       }
       if (skippedCount > 0) {
-        toast.message(`${skippedCount} 个 PR 已是关闭状态，已跳过`);
+        toast.message(t("{1} 个 PR 已是关闭状态，已跳过", [skippedCount]));
       }
       if (noticeErrorCount > 0) {
         toast.error(`${noticeErrorCount} 条通知发送异常，请检查网络或稍后重试`);
@@ -1726,7 +1728,7 @@ export default function ResourceReviewPage() {
       if (after === "sent") {
         removeCcNoticeFailure(item);
         setBatchFailures(loadCcNoticeFailures());
-        toast.success(`#${item.prNumber} 关闭通知已发送`);
+        toast.success(t("#{1} 关闭通知已发送", [item.prNumber]));
       } else {
         toast.error(`#${item.prNumber} 通知发送失败，请稍后重试`);
       }
@@ -1743,24 +1745,24 @@ export default function ResourceReviewPage() {
 
   const topbarActions = null;
   const rollbackDisabledReason = !openPull
-    ? "PR 尚未加载完成。"
+    ? t("PR 尚未加载完成。")
     : !openPull.merged_at
-      ? "仅已合入的 PR 支持回退。"
+      ? t("仅已合入的 PR 支持回退。")
       : loadingDetail
-        ? "正在解析资源行。"
+        ? t("正在解析资源行。")
         : rollbackPreviews.length === 0
           ? auditResourceId
-            ? `当前 PR 未包含资源 ID「${auditResourceId}」。`
-            : "没有解析到可回退的资源行。"
+            ? t("当前 PR 未包含资源 ID「{1}」。", [auditResourceId])
+            : t("没有解析到可回退的资源行。")
           : "";
   const rollbackTargetLabel = auditResourceId
-    ? "回退该资源"
+    ? t("回退该资源")
     : rollbackPreviews.length > 1
-      ? "回退全部"
-      : "回退";
+      ? t("回退全部")
+      : t("回退");
   const rollbackScopeLabel = auditResourceId
-    ? `资源 ID ${auditResourceId}`
-    : `${rollbackPreviews.length} 个资源行`;
+    ? t("资源 ID {1}", [auditResourceId])
+    : t("{1} 个资源行", [rollbackPreviews.length]);
   const showDetailError = Boolean(
     openNumber && !openPull && !loadingDetail && detailError,
   );
@@ -1771,7 +1773,7 @@ export default function ResourceReviewPage() {
   }, [setHeaderActions, stateFilter, loadingPulls, rotate, openNumber, loadingDetail, detailRotate]);
 
   if (!accountState.github?.token) {
-    return <ReviewAccessMessage title="PR审核" text="请先在侧边栏登录 GitHub 账号。" />;
+    return <ReviewAccessMessage title={t("PR审核")} text={t("请先在侧边栏登录 GitHub 账号。")} />;
   }
 
   if (isInitialLoading) {
@@ -1781,8 +1783,8 @@ export default function ResourceReviewPage() {
   if (!canReview) {
     return (
       <ReviewAccessMessage
-        title="PR审核"
-        text={`当前 GitHub 账号没有 ${env.owner}/${env.repoName} 或 ${NG_PLUGIN_REPO_CONFIG.owner}/${NG_PLUGIN_REPO_CONFIG.name} 的 PR 管理权限。${permissionError ? ` ${permissionError}` : ""}`}
+        title={t("PR审核")}
+        text={t("当前 GitHub 账号没有 {1}/{2} 或 {3}/{4} 的 PR 管理权限。{5}", [env.owner, env.repoName, NG_PLUGIN_REPO_CONFIG.owner, NG_PLUGIN_REPO_CONFIG.name, permissionError ? ` ${permissionError}` : ""])}
       />
     );
   }
@@ -1817,27 +1819,24 @@ export default function ResourceReviewPage() {
                     className="mx-auto text-red-300"
                   />
                   <h2 className="mt-2 text-lg font-semibold text-white">
-                    无法打开 PR #{openNumber}
+                    {t("无法打开 PR #")}{openNumber}
                   </h2>
                   <p className="mt-2 break-words text-sm text-white/60">
                     {detailError}
                   </p>
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
                     <Button variant="soft" color="gray" onClick={refreshDetail}>
-                      重试
-                    </Button>
+                      {t("重试")}</Button>
                     <Button
                       variant="soft"
                       color="gray"
                       onClick={() => navigate("/resreview")}
                     >
                       <ArrowLeft size={15} />
-                      返回审核列表
-                    </Button>
+                      {t("返回审核列表")}</Button>
                     {auditMode && (
                       <Button onClick={() => setAuditDialogOpen(true)}>
-                        重新回查
-                      </Button>
+                        {t("重新回查")}</Button>
                     )}
                   </div>
                 </div>
@@ -1919,23 +1918,22 @@ export default function ResourceReviewPage() {
             <div className="flex h-full flex-col gap-2">
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-0.5 text-sm text-white/60">
-                  <span>目标仓库：{env.owner}/{env.repoName}</span>
+                  <span>{t("目标仓库：")}{env.owner}/{env.repoName}</span>
                   {reviewQueue.message && <span className="text-amber-200/80">{reviewQueue.message}</span>}
-                  {reviewQueue.available && <span>{intelligentSort ? "资源按答复时限与提交表现排序" : "资源按最近更新时间排序"} · 48 小时内答复{reviewQueue.data?.syncedAt ? ` · 同步于 ${formatTime(reviewQueue.data.syncedAt)}` : ""}</span>}
+                  {reviewQueue.available && <span>{intelligentSort ? t("资源按答复时限与提交表现排序") : t("资源按最近更新时间排序")} {t("· 48 小时内答复")}{reviewQueue.data?.syncedAt ? t(" · 同步于 {1}", [formatTime(reviewQueue.data.syncedAt)]) : ""}</span>}
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-3">
                   {selectMode ? (
                     <>
                       <span className="shrink-0 text-sm text-white/70">
-                        已选 {selectedKeys.size} 项
-                      </span>
+                        {t("已选")} {selectedKeys.size} {t("项")}</span>
                       <Button
                         color="red"
                         className="shrink-0"
                         disabled={selectedKeys.size === 0 || bulkClosing}
                         onClick={() => setBulkCloseDialogOpen(true)}
                       >
-                        {bulkClosing ? "关闭中..." : "批量关闭"}
+                        {bulkClosing ? t("关闭中...") : t("批量关闭")}
                       </Button>
                       <Button
                         variant="ghost"
@@ -1944,8 +1942,7 @@ export default function ResourceReviewPage() {
                         disabled={bulkClosing}
                         onClick={exitSelectMode}
                       >
-                        取消
-                      </Button>
+                        {t("取消")}</Button>
                     </>
                   ) : (
                     <>
@@ -1967,16 +1964,15 @@ export default function ResourceReviewPage() {
                         >
                           <ArrowClockwiseIcon size={15} />
                         </motion.div>
-                        刷新
-                      </Button>
+                        {t("刷新")}</Button>
                       <DropdownMenu.Root>
                         <DropdownMenu.Trigger>
                           <Button
                             variant="soft"
                             color="gray"
                             className="shrink-0 px-2!"
-                            aria-label="更多操作"
-                            title="更多操作"
+                            aria-label={t("更多操作")}
+                            title={t("更多操作")}
                           >
                             <DotsThree size={18} weight="bold" />
                           </Button>
@@ -1987,11 +1983,10 @@ export default function ResourceReviewPage() {
                             onSelect={() => setFilterDrawerOpen(true)}
                           >
                             <FunnelSimple size={15} />
-                            筛选
-                          </DropdownMenu.Item>
+                            {t("筛选")}</DropdownMenu.Item>
                           {reviewQueue.available && (
                             <DropdownMenu.Item onSelect={() => setIntelligentSort(value => !value)}>
-                              {intelligentSort ? "改按最近更新排序" : "使用智能优先级排序"}
+                              {intelligentSort ? t("改按最近更新排序") : t("使用智能优先级排序")}
                             </DropdownMenu.Item>
                           )}
                           <DropdownMenu.Separator />
@@ -2000,8 +1995,7 @@ export default function ResourceReviewPage() {
                             onSelect={() => setAuditDialogOpen(true)}
                           >
                             <MagnifyingGlass size={15} />
-                            提交回查
-                          </DropdownMenu.Item>
+                            {t("提交回查")}</DropdownMenu.Item>
                           <DropdownMenu.Separator />
                           <DropdownMenu.Item
                             className="gap-2"
@@ -2009,8 +2003,7 @@ export default function ResourceReviewPage() {
                             onSelect={enterSelectMode}
                           >
                             <CheckSquare size={15} />
-                            批量管理
-                          </DropdownMenu.Item>
+                            {t("批量管理")}</DropdownMenu.Item>
                         </DropdownMenu.Content>
                       </DropdownMenu.Root>
                     </>
@@ -2028,8 +2021,7 @@ export default function ResourceReviewPage() {
                       className="shrink-0"
                     />
                     <span className="min-w-0 flex-1 truncate">
-                      {batchFailures.length} 条关闭通知未成功发送 · 查看
-                    </span>
+                      {batchFailures.length} {t("条关闭通知未成功发送 · 查看")}</span>
                   </button>
                 )}
               </div>
@@ -2037,7 +2029,7 @@ export default function ResourceReviewPage() {
               <section className="flex min-h-0 flex-1 flex-col">
                 <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3 no-scrollbar">
                   {visiblePulls.length === 0 ? (
-                    <div className="py-16 text-center text-sm text-white/45">暂无 PR</div>
+                    <div className="py-16 text-center text-sm text-white/45">{t("暂无 PR")}</div>
                   ) : (
                     <LayoutGroup>
                       <div className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -2136,17 +2128,14 @@ export default function ResourceReviewPage() {
         }}
       >
         <Dialog.Content className="max-w-[420px]">
-          <Dialog.Title>批量关闭 {selectedKeys.size} 个 PR</Dialog.Title>
+          <Dialog.Title>{t("批量关闭")} {selectedKeys.size} {t("个 PR")}</Dialog.Title>
           <Dialog.Description size="2" className="text-white/60">
-            将逐一关闭选中的 PR。资源 PR 以 CLOSE 标签评论记录原因并发送 AstroBox
-            信箱通知；插件 PR 只记录普通评论，不发送通知。
-          </Dialog.Description>
+            {t("将逐一关闭选中的 PR。资源 PR 以 CLOSE 标签评论记录原因并发送 AstroBox 信箱通知；插件 PR 只记录普通评论，不发送通知。")}</Dialog.Description>
           <label className="mt-3 block text-sm text-white/70">
-            关闭原因（可选）
-          </label>
+            {t("关闭原因（可选）")}</label>
           <TextArea
             className="mt-1.5 min-h-[100px] resize-y border border-white/10 bg-black/20 text-sm text-white/80 outline-none placeholder:text-white/30"
-            placeholder="例如：该批提交不符合资源规范，请按审核意见修改后重新打开。"
+            placeholder={t("例如：该批提交不符合资源规范，请按审核意见修改后重新打开。")}
             value={bulkCloseReason}
             onChange={(e) => setBulkCloseReason(e.target.value)}
             disabled={bulkClosing}
@@ -2159,16 +2148,15 @@ export default function ResourceReviewPage() {
               disabled={bulkClosing}
               onClick={() => setBulkCloseDialogOpen(false)}
             >
-              取消
-            </Button>
+              {t("取消")}</Button>
             <Button
               color="red"
               disabled={bulkClosing}
               onClick={() => void bulkClose(bulkCloseReason.trim())}
             >
               {bulkClosing
-                ? `关闭中 ${bulkProgress.done}/${bulkProgress.total}`
-                : "确认关闭"}
+                ? t("关闭中 {1}/{2}", [bulkProgress.done, bulkProgress.total])
+                : t("确认关闭")}
             </Button>
           </div>
         </Dialog.Content>
