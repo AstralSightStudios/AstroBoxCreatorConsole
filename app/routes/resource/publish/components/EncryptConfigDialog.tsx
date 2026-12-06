@@ -4,6 +4,7 @@ import {
   Button,
   Callout,
   Dialog,
+  Select,
   Spinner,
   Switch,
   TextField,
@@ -21,16 +22,20 @@ import {
 import { toast } from "sonner";
 import { parseAfdUrl } from "~/logic/publish/afdian-url";
 import { ExternalAuthorizationPanel } from "~/components/resource/ExternalAuthorizationPanel";
+import { InternationalContactReminder } from "~/components/resource/InternationalContactReminder";
+import { useCcI18n } from "~/i18n/core";
 import { reportFailure } from "~/logic/logging/feedback";
 import {
   deleteResourceSku,
   listDeviceBindingPolicies,
   listSellerPlatformConfigs,
   listSellerResourceConfigs,
+  SUPPORTED_CURRENCIES,
   upsertDeviceBindingPolicy,
   upsertResourceProduct,
   upsertResourceSku,
   type CommercePlatform,
+  type CurrencyCode,
   type ExternalAuthorizationRepoProof,
   type SellerPlatformConfig,
   type SellerResourceConfigListResponse,
@@ -40,8 +45,29 @@ import {
 
 const PLATFORM_META: Record<CommercePlatform, { name: string }> = {
   afd: { name: "爱发电" },
+  dodo: { name: "DodoPayments" },
   cdk: { name: "CDK 激活" },
 };
+
+const DEFAULT_CURRENCIES_BY_PLATFORM: Record<CommercePlatform, CurrencyCode[]> = {
+  afd: ["CNY"],
+  dodo: ["USD", "EUR", "JPY"],
+  cdk: ["CNY", "USD", "EUR", "JPY"],
+};
+
+function minorToDisplayInput(minor: number | null | undefined, currency: CurrencyCode): string {
+  if (typeof minor !== "number" || !Number.isFinite(minor) || minor < 0) return "";
+  if (currency === "JPY") return String(Math.round(minor));
+  return (minor / 100).toFixed(2).replace(/\.00$/, "");
+}
+
+function displayInputToMinor(raw: string, currency: CurrencyCode): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return currency === "JPY" ? Math.round(num) : Math.round(num * 100);
+}
 
 let nextMappingRowId = 0;
 
@@ -74,19 +100,28 @@ interface PlatformMappingRow {
   isPaid: boolean;
   enabled: boolean;
   productType?: number;
+  enabledCurrencies: CurrencyCode[];
+  dodoCurrencyProductIds: Partial<Record<CurrencyCode, string>>;
+  priceCurrency: CurrencyCode;
+  priceAmountInput: string;
 }
 
 type PlatformRows = Record<CommercePlatform, PlatformMappingRow[]>;
 
 function createEmptyRow(platform: CommercePlatform): PlatformMappingRow {
+  const defaultCurrency: CurrencyCode = platform === "dodo" ? "USD" : "CNY";
   return {
     rowId: createMappingRowId(),
     externalProductId: "",
     externalSkuId: "",
     title: "",
     buyUrl: "",
-    isPaid: platform === "afd",
+    isPaid: platform === "afd" || platform === "dodo",
     enabled: true,
+    enabledCurrencies: [...DEFAULT_CURRENCIES_BY_PLATFORM[platform]],
+    dodoCurrencyProductIds: {},
+    priceCurrency: defaultCurrency,
+    priceAmountInput: "",
   };
 }
 
@@ -96,15 +131,24 @@ function buildMappingRow(
   sku?: SellerResourceSku,
 ): PlatformMappingRow {
   const buyUrl = sku?.buyUrl || product?.buyUrl || "";
+  const priceCurrency: CurrencyCode =
+    sku?.priceCurrency ?? (platform === "dodo" ? "USD" : "CNY");
   return {
     rowId: createMappingRowId(),
     externalProductId: sku?.externalProductId || product?.externalProductId || "",
     externalSkuId: sku?.externalSkuId || "",
     title: sku?.title || product?.title || "",
     buyUrl,
-    isPaid: sku?.isPaid ?? platform === "afd",
+    isPaid: sku?.isPaid ?? (platform === "afd" || platform === "dodo"),
     enabled: sku?.enabled ?? product?.enabled ?? true,
     productType: buyUrl ? parseAfdUrl(buyUrl).productType : undefined,
+    enabledCurrencies:
+      sku?.enabledCurrencies && sku.enabledCurrencies.length > 0
+        ? [...sku.enabledCurrencies]
+        : [...DEFAULT_CURRENCIES_BY_PLATFORM[platform]],
+    dodoCurrencyProductIds: { ...(sku?.dodoCurrencyProductIds ?? {}) },
+    priceCurrency,
+    priceAmountInput: minorToDisplayInput(sku?.priceMinor, priceCurrency),
   };
 }
 
@@ -170,6 +214,7 @@ export function EncryptConfigDialog({
   onBatchSaved,
   onMappingStateChange,
 }: EncryptConfigDialogProps) {
+  const { t } = useCcI18n();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -177,6 +222,7 @@ export function EncryptConfigDialog({
   const [persistedSkus, setPersistedSkus] = useState<SellerResourceSku[]>([]);
   const [savingMap, setSavingMap] = useState<Record<CommercePlatform, boolean>>({
     afd: false,
+    dodo: false,
     cdk: false,
   });
   const [batchSaving, setBatchSaving] = useState(false);
@@ -188,6 +234,7 @@ export function EncryptConfigDialog({
   const [savingBinding, setSavingBinding] = useState(false);
   const [formMap, setFormMap] = useState<PlatformRows>({
     afd: [createEmptyRow("afd")],
+    dodo: [createEmptyRow("dodo")],
     cdk: [createEmptyRow("cdk")],
   });
 
@@ -204,6 +251,12 @@ export function EncryptConfigDialog({
     setFormMap({
       afd: buildPlatformRows(
         "afd",
+        deviceId,
+        resourceData.products,
+        resourceData.skus,
+      ),
+      dodo: buildPlatformRows(
+        "dodo",
         deviceId,
         resourceData.products,
         resourceData.skus,
@@ -236,6 +289,12 @@ export function EncryptConfigDialog({
         setFormMap({
           afd: buildPlatformRows(
             "afd",
+            deviceId,
+            resourceData.products,
+            resourceData.skus,
+          ),
+          dodo: buildPlatformRows(
+            "dodo",
             deviceId,
             resourceData.products,
             resourceData.skus,
@@ -350,10 +409,14 @@ export function EncryptConfigDialog({
     );
   };
 
-  const validateRows = (rows: PlatformMappingRow[]) => {
-    const normalizedRows = rows.filter(
-      (row) => row.externalProductId.trim() || row.externalSkuId.trim(),
-    );
+  const validateRows = (platform: CommercePlatform, rows: PlatformMappingRow[]) => {
+    const normalizedRows = rows
+      .filter((row) => row.externalProductId.trim() || row.externalSkuId.trim())
+      .map((row) =>
+        platform === "dodo" && !row.externalSkuId.trim() && row.externalProductId.trim()
+          ? { ...row, externalSkuId: row.externalProductId.trim() }
+          : row,
+      );
     if (
       normalizedRows.some(
         (row) =>
@@ -397,6 +460,14 @@ export function EncryptConfigDialog({
 
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
+      const cleanOverrides: Partial<Record<CurrencyCode, string>> = {};
+      if (platform === "dodo") {
+        for (const curr of SUPPORTED_CURRENCIES) {
+          const val = row.dodoCurrencyProductIds?.[curr]?.trim();
+          if (val) cleanOverrides[curr] = val;
+        }
+      }
+      const priceMinor = displayInputToMinor(row.priceAmountInput, row.priceCurrency);
       await upsertResourceSku({
         resourceId,
         platform,
@@ -408,6 +479,15 @@ export function EncryptConfigDialog({
         isPaid: row.isPaid,
         enabled: row.enabled,
         sortOrder: index,
+        enabledCurrencies:
+          row.enabledCurrencies.length > 0
+            ? row.enabledCurrencies
+            : DEFAULT_CURRENCIES_BY_PLATFORM[platform],
+        ...(platform === "dodo"
+          ? { dodoCurrencyProductIds: cleanOverrides }
+          : {}),
+        priceMinor,
+        ...(priceMinor !== null ? { priceCurrency: row.priceCurrency } : {}),
       });
     }
 
@@ -435,7 +515,7 @@ export function EncryptConfigDialog({
   };
 
   const handleSave = async (platform: CommercePlatform) => {
-    const validated = validateRows(formMap[platform]);
+    const validated = validateRows(platform, formMap[platform]);
     if (validated.error) {
       toast.error(validated.error);
       return;
@@ -452,6 +532,10 @@ export function EncryptConfigDialog({
       );
     } catch (err) {
       const message = getErrorMessage(err);
+      if (/international_contact_required/i.test(message)) {
+        toast.error(t("sku.contactRequired"));
+        return;
+      }
       if (/Resource not found/i.test(message)) {
         toast.warning("资源暂未入库，请先完成发布后再保存平台配置。");
         return;
@@ -470,13 +554,25 @@ export function EncryptConfigDialog({
       return;
     }
 
-    const validated = validateRows(formMap.afd);
-    if (validated.error) {
-      toast.error(validated.error);
-      return;
+    const paidPlatforms: CommercePlatform[] = ["afd", "dodo"].filter((p) =>
+      platformConfigs.some((cfg) => cfg.platform === p),
+    ) as CommercePlatform[];
+    const validatedByPlatform: Array<{
+      platform: CommercePlatform;
+      rows: PlatformMappingRow[];
+    }> = [];
+    for (const p of paidPlatforms) {
+      const v = validateRows(p, formMap[p]);
+      if (v.error) {
+        toast.error(`${PLATFORM_META[p].name}: ${v.error}`);
+        return;
+      }
+      if (v.rows.length > 0) {
+        validatedByPlatform.push({ platform: p, rows: v.rows });
+      }
     }
-    if (validated.rows.length === 0) {
-      toast.info("没有可应用的爱发电映射");
+    if (validatedByPlatform.length === 0) {
+      toast.info("没有可应用的付费映射");
       return;
     }
 
@@ -487,10 +583,11 @@ export function EncryptConfigDialog({
       const targetDeviceId = targetDeviceIds[index];
       setBatchProgress({ done: index, total: targetDeviceIds.length });
       try {
-        await saveRowsForDevice("afd", validated.rows, targetDeviceId, false);
+        for (const item of validatedByPlatform) {
+          await saveRowsForDevice(item.platform, item.rows, targetDeviceId, false);
+        }
         successCount += 1;
       } catch (error) {
-        // 单个设备失败不中断整体应用，但必须有可见反馈与日志。
         reportFailure(
           "encrypt/batch",
           `应用到设备 ${targetDeviceId} 失败：${(error as Error).message ?? "未知错误"}`,
@@ -551,11 +648,15 @@ export function EncryptConfigDialog({
           配置付费平台映射
         </Button>
       </Dialog.Trigger>
-      <Dialog.Content maxWidth="720px">
-        <Dialog.Title>配置付费商品映射</Dialog.Title>
+      <Dialog.Content maxWidth="760px">
+        <Dialog.Title>{t("sku.dialog.title")}</Dialog.Title>
         <Dialog.Description size="2" className="mb-3">
-          设备：{deviceName || deviceId}。一个设备可以关联多个普通商品或捆绑包，对应的爱发电订单都会解锁资源；排在最前的已启用映射是客户端里唯一的购买入口，可通过上下箭头调整顺序。
+          {t("sku.dialog.desc", { device: deviceName || deviceId })}
         </Dialog.Description>
+
+        <div className="mb-3">
+          <InternationalContactReminder />
+        </div>
 
         {loading && (
           <div className="flex items-center gap-2 py-4 text-white/60">
@@ -583,14 +684,20 @@ export function EncryptConfigDialog({
           !error &&
           hasPlatforms &&
           platformConfigs
-            .filter((config) => config.platform === "afd")
+            .filter((config) => config.platform === "afd" || config.platform === "dodo")
             .map((platformConfig) => {
               const platform = platformConfig.platform;
               const rows = formMap[platform];
               // 与服务端 buildPurchaseDevices 一致：停用的映射不下发，第一个启用的才是购买入口
               const primaryRowId = rows.find((row) => row.enabled)?.rowId;
               return (
-                <div key={platform} className="space-y-3">
+                <div key={platform} className="mb-5 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Badge color={platform === "dodo" ? "green" : "purple"} variant="soft">
+                      {PLATFORM_META[platform].name}
+                    </Badge>
+                  </div>
+                  {platform === "afd" && (
                   <div className="rounded-xl border border-blue-400/20 bg-blue-400/[0.06] p-3">
                     <div className="mb-2 flex items-center justify-between gap-3">
                       <div>
@@ -625,6 +732,7 @@ export function EncryptConfigDialog({
                       </Button>
                     </div>
                   </div>
+                  )}
 
                   <ScrollArea className="max-h-[var(--ui-viewport-height-52pct)]">
                     <div className="space-y-3 pr-1">
@@ -694,7 +802,11 @@ export function EncryptConfigDialog({
                           <div className="grid gap-2 sm:grid-cols-2">
                             <TextField.Root
                               size="2"
-                              placeholder="商品 ID / plan_id"
+                              placeholder={
+                                platform === "dodo"
+                                  ? t("sku.dodo.productId")
+                                  : "商品 ID / plan_id"
+                              }
                               value={row.externalProductId}
                               onChange={(event) =>
                                 updateRow(platform, row.rowId, {
@@ -705,7 +817,11 @@ export function EncryptConfigDialog({
                             />
                             <TextField.Root
                               size="2"
-                              placeholder="SKU ID / sku_id"
+                              placeholder={
+                                platform === "dodo"
+                                  ? t("sku.dodo.skuId")
+                                  : "SKU ID / sku_id"
+                              }
                               value={row.externalSkuId}
                               onChange={(event) =>
                                 updateRow(platform, row.rowId, {
@@ -733,10 +849,118 @@ export function EncryptConfigDialog({
                                 const buyUrl = event.target.value;
                                 updateRow(platform, row.rowId, {
                                   buyUrl,
-                                  productType: parseAfdUrl(buyUrl).productType,
+                                  productType:
+                                    platform === "afd"
+                                      ? parseAfdUrl(buyUrl).productType
+                                      : undefined,
                                 });
                               }}
                               radius="large"
+                            />
+                          </div>
+
+                          {/* Visible currencies selector */}
+                          <div className="mt-3 flex flex-col gap-1.5">
+                            <span className="text-xs text-white/55">
+                              {t("sku.currencies.label")}
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {SUPPORTED_CURRENCIES.map((curr) => {
+                                const active = row.enabledCurrencies.includes(curr);
+                                return (
+                                  <button
+                                    key={curr}
+                                    type="button"
+                                    onClick={() => {
+                                      const next = active
+                                        ? row.enabledCurrencies.filter((c) => c !== curr)
+                                        : [...row.enabledCurrencies, curr];
+                                      if (next.length === 0) return;
+                                      updateRow(platform, row.rowId, {
+                                        enabledCurrencies: next,
+                                      });
+                                    }}
+                                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                                      active
+                                        ? "border-emerald-400/50 bg-emerald-400/15 text-emerald-300"
+                                        : "border-white/10 bg-white/[0.03] text-white/45 hover:text-white/75"
+                                    }`}
+                                  >
+                                    {curr}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Dodo per-currency product ID overrides */}
+                          {platform === "dodo" && (
+                            <div className="mt-3 flex flex-col gap-1.5 rounded-lg border border-white/10 bg-black/20 p-2.5">
+                              <span className="text-xs text-white/60">
+                                {t("sku.dodo.overrides")}
+                              </span>
+                              <div className="grid gap-2 sm:grid-cols-2">
+                                {SUPPORTED_CURRENCIES.map((curr) => (
+                                  <TextField.Root
+                                    key={curr}
+                                    size="1"
+                                    placeholder={t("sku.dodo.overridePlaceholder", {
+                                      currency: curr,
+                                    })}
+                                    value={row.dodoCurrencyProductIds?.[curr] ?? ""}
+                                    onChange={(e) =>
+                                      updateRow(platform, row.rowId, {
+                                        dodoCurrencyProductIds: {
+                                          ...row.dodoCurrencyProductIds,
+                                          [curr]: e.target.value,
+                                        },
+                                      })
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Optional fallback display price */}
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            <span className="text-xs text-white/55">
+                              {t("sku.price.fallback")}
+                            </span>
+                            <Select.Root
+                              size="1"
+                              value={row.priceCurrency}
+                              onValueChange={(v) =>
+                                updateRow(platform, row.rowId, {
+                                  priceCurrency: v as CurrencyCode,
+                                })
+                              }
+                            >
+                              <Select.Trigger className="w-24" />
+                              <Select.Content>
+                                {(platform === "afd"
+                                  ? (["CNY"] as CurrencyCode[])
+                                  : SUPPORTED_CURRENCIES
+                                ).map((c) => (
+                                  <Select.Item key={c} value={c}>
+                                    {c}
+                                  </Select.Item>
+                                ))}
+                              </Select.Content>
+                            </Select.Root>
+                            <TextField.Root
+                              size="1"
+                              type="number"
+                              step={row.priceCurrency === "JPY" ? "1" : "0.01"}
+                              min="0"
+                              placeholder={t("sku.price.amount")}
+                              value={row.priceAmountInput}
+                              onChange={(e) =>
+                                updateRow(platform, row.rowId, {
+                                  priceAmountInput: e.target.value,
+                                })
+                              }
+                              className="w-32"
                             />
                           </div>
 

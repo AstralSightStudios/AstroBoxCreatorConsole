@@ -19,11 +19,15 @@ import { EncryptedFilesCard } from "./encrypt/encrypted-files";
 import { EntitlementManager } from "./encrypt/entitlement-manager";
 import { ExternalAuthorizationManager } from "./encrypt/external-authorization-manager";
 import { PlatformSettingsCard } from "./encrypt/platform-settings";
+import { DodoSettingsCard } from "./encrypt/dodo-settings-card";
+import { InternationalContactReminder } from "~/components/resource/InternationalContactReminder";
+import { useCcI18n } from "~/i18n/core";
 
 const TAB_TRIGGER_CLASS =
   "px-4! py-2! text-sm! whitespace-nowrap text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!";
 
 export default function ResourceEncrypt() {
+  const { t } = useCcI18n();
   const displayAccount = useDisplayAccount();
   const embedState = useAbEmbedState();
   const hideAfdian = shouldHideAfdianInEmbed(embedState);
@@ -53,7 +57,12 @@ export default function ResourceEncrypt() {
   };
 
   const panels: Record<EncryptTab, () => ReactNode> = {
-    platform: () => <PlatformSettingsCard isVip={isVip} />,
+    platform: () => (
+      <>
+        <PlatformSettingsCard isVip={isVip} />
+        <DodoSettingsCard isVip={isVip} />
+      </>
+    ),
     files: () => <EncryptedFilesCard isVip={isVip} />,
     cdk: () => <CdkManager />,
     buyers: () => <EntitlementManager />,
@@ -71,17 +80,19 @@ export default function ResourceEncrypt() {
       <div className="mx-auto max-w-6xl px-2 w-full pt-1.5 pb-6 flex flex-col gap-4">
         <div className="px-3 py-3.5">
           <PageHeader
-            title="资源加解密与激活"
-            description="配置付费平台与资源激活方式"
+            title={t("encrypt.title")}
+            description={t("encrypt.description")}
             icon={<FingerprintSimpleIcon size={25} className="text-purple-300" />}
           />
         </div>
+
+        <InternationalContactReminder />
 
         <Tabs.Root value={tab} onValueChange={setTab}>
           <Tabs.List className="flex gap-0 overflow-x-auto border-b border-white/10 [scrollbar-width:none]">
             {tabs.map((item) => (
               <Tabs.Trigger key={item.key} value={item.key} className={TAB_TRIGGER_CLASS}>
-                {item.label}
+                {t(`encrypt.tab.${item.key}`) || item.label}
               </Tabs.Trigger>
             ))}
           </Tabs.List>

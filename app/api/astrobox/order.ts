@@ -1,7 +1,9 @@
 import { sendApiRequest } from "./request";
 import type { AfdianOrder } from "~/api/afdian";
 
-export type CommercePlatform = "afd" | "cdk";
+export type CommercePlatform = "afd" | "dodo" | "cdk";
+export type CurrencyCode = "CNY" | "USD" | "EUR" | "JPY";
+export const SUPPORTED_CURRENCIES: readonly CurrencyCode[] = ["CNY", "USD", "EUR", "JPY"];
 
 export interface SellerPlatformConfig {
     platform: CommercePlatform;
@@ -38,6 +40,10 @@ export interface SellerResourceSku {
     enabled: boolean;
     sortOrder?: number;
     validationStatus?: string;
+    enabledCurrencies?: CurrencyCode[];
+    dodoCurrencyProductIds?: Partial<Record<CurrencyCode, string>>;
+    priceMinor?: number | null;
+    priceCurrency?: CurrencyCode | null;
 }
 
 export interface SellerResourceConfigListResponse {
@@ -65,6 +71,36 @@ export interface UpsertResourceSkuBody {
     isPaid?: boolean;
     enabled?: boolean;
     sortOrder?: number;
+    enabledCurrencies?: CurrencyCode[];
+    dodoCurrencyProductIds?: Partial<Record<CurrencyCode, string>>;
+    priceMinor?: number | null;
+    priceCurrency?: CurrencyCode;
+}
+
+export interface DodoSellerConfigResponse {
+    configured: boolean;
+    enabled: boolean;
+    testMode: boolean;
+    hasApiKey: boolean;
+    hasWebhookSecret: boolean;
+    webhookUrl: string;
+    lastVerifiedAt: string | null;
+    lastError: string;
+    sealConfigured: boolean;
+}
+
+export interface UpsertDodoSellerConfigBody {
+    enabled: boolean;
+    testMode: boolean;
+    apiKey?: string;
+    webhookSecret?: string;
+}
+
+export interface TestDodoSellerConfigResponse {
+    ok: boolean;
+    testMode?: boolean;
+    message?: string;
+    error?: string;
 }
 
 export interface SellerOverviewCounts {
@@ -235,6 +271,36 @@ export function deleteSellerPlatformConfig(body: { platform: CommercePlatform })
         "POST",
         undefined,
         body,
+    );
+}
+
+export function getDodoSellerConfig() {
+    return sendApiRequest<DodoSellerConfigResponse>(
+        "/order/seller/dodo/config",
+        "GET",
+    );
+}
+
+export function upsertDodoSellerConfig(body: UpsertDodoSellerConfigBody) {
+    return sendApiRequest<DodoSellerConfigResponse>(
+        "/order/seller/dodo/config",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function deleteDodoSellerConfig() {
+    return sendApiRequest<{ deleted: boolean }>(
+        "/order/seller/dodo/config",
+        "DELETE",
+    );
+}
+
+export function testDodoSellerConfig() {
+    return sendApiRequest<TestDodoSellerConfigResponse>(
+        "/order/seller/dodo/test",
+        "POST",
     );
 }
 

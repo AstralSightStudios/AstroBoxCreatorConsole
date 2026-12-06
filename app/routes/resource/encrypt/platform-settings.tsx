@@ -26,25 +26,30 @@ import {
   type SellerPlatformConfig,
 } from "~/api/astrobox/order";
 import { SectionCard } from "~/routes/resource/publish/components/shared";
+import { useCcI18n } from "~/i18n/core";
 
+const ALL_PLATFORMS: CommercePlatform[] = ["afd", "dodo", "cdk"];
+
+/** 付费平台设置：管理爱发电 / DodoPayments / CDK 的售卖与激活渠道。 */
+export function PlatformSettingsCard({ isVip }: { isVip: boolean }) {
+const { t } = useCcI18n();
 const PLATFORM_META: Record<
   CommercePlatform,
   { name: string; description: string }
 > = {
   afd: {
-    name: "爱发电",
-    description: "通过爱发电进行资源付费售卖",
+    name: t("platform.afd.name"),
+    description: t("platform.afd.desc"),
+  },
+  dodo: {
+    name: t("platform.dodo.name"),
+    description: t("platform.dodo.desc"),
   },
   cdk: {
-    name: "CDK 激活",
-    description: "通过 CDK 兑换码进行资源激活",
+    name: t("platform.cdk.name"),
+    description: t("platform.cdk.desc"),
   },
 };
-
-const ALL_PLATFORMS: CommercePlatform[] = ["afd", "cdk"];
-
-/** 付费平台设置：管理爱发电 / CDK 的售卖与激活渠道。 */
-export function PlatformSettingsCard({ isVip }: { isVip: boolean }) {
 const [configs, setConfigs] = useState<SellerPlatformConfig[]>([]);
 const [persistedPlatforms, setPersistedPlatforms] = useState<
   Set<CommercePlatform>
@@ -53,6 +58,7 @@ const [loading, setLoading] = useState(true);
 const [savingMap, setSavingMap] = useState<Record<CommercePlatform, boolean>>(
   {
     afd: false,
+    dodo: false,
     cdk: false,
   },
 );
@@ -61,6 +67,7 @@ const [saveErrorMap, setSaveErrorMap] = useState<
   Record<CommercePlatform, string>
 >({
   afd: "",
+  dodo: "",
   cdk: "",
 });
 
@@ -213,18 +220,18 @@ const handleSave = async (platform: CommercePlatform) => {
 
   return (
 <SectionCard
-  title="付费平台设置"
-  description="管理你的资源售卖与激活渠道"
+  title={t("platform.settings.title")}
+  description={t("platform.settings.desc")}
 >
   {!isVip && (
     <div className="relative flex flex-col items-center gap-4 rounded-xl border border-white/10 bg-white/3 px-6 py-9 text-center">
       <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium tracking-wide text-white/55">
         <LockKeyIcon size={12} weight="fill" />
-        会员专属
+        {t("platform.settings.vipBadge")}
       </span>
       <CreatorPlusLogo className="h-7 w-auto text-white/90" />
       <p className="max-w-md text-sm leading-relaxed text-white/55">
-        升级到 CreatorPlus 或更高档位，即可配置爱发电与 CDK 激活渠道。
+        {t("platform.settings.vipDesc")}
       </p>
     </div>
   )}
@@ -259,16 +266,16 @@ const handleSave = async (platform: CommercePlatform) => {
             <Table.Header>
               <Table.Row>
                 <Table.ColumnHeaderCell className="w-35">
-                  平台
+                  {t("platform.settings.colPlatform")}
                 </Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell className="w-22.5">
-                  状态
+                  {t("platform.settings.colStatus")}
                 </Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell>
-                  购买引导链接
+                  {t("platform.settings.colGuide")}
                 </Table.ColumnHeaderCell>
                 <Table.ColumnHeaderCell className="w-37.5">
-                  操作
+                  {t("platform.settings.colActions")}
                 </Table.ColumnHeaderCell>
               </Table.Row>
             </Table.Header>
@@ -376,7 +383,7 @@ const handleSave = async (platform: CommercePlatform) => {
 
       {!loading && configs.length === 0 && (
         <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
-          还没有配置任何付费平台，点击下方按钮添加
+          {t("platform.settings.empty")}
         </div>
       )}
 
@@ -391,7 +398,7 @@ const handleSave = async (platform: CommercePlatform) => {
                 className="max-lg:min-h-12!"
               >
                 <PlusIcon size={16} />
-                添加平台
+                {t("platform.settings.add")}
               </Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Content>
