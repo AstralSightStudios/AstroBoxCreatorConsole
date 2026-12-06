@@ -39,13 +39,16 @@ export default function UpdateAvailableDialog({
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Content maxWidth="560px">
-        <Dialog.Title>发现新版本 {info.name}</Dialog.Title>
+      <Dialog.Content
+        maxWidth="min(560px, calc(var(--ui-viewport-width, 100vw) - 2rem))"
+        className="min-w-0"
+      >
+        <Dialog.Title className="break-words">发现新版本 {info.name}</Dialog.Title>
 
 
 
         <ScrollArea className="mb-4 max-h-[var(--ui-viewport-height-46pct)] overflow-hidden rounded-lg border border-white/10 bg-white/[0.02]">
-          <div className="p-3 text-[13px] leading-relaxed text-white/80">
+          <div className="min-w-0 break-words p-3 text-[13px] leading-relaxed text-white/80">
             {notesHtml ? (
               <div dangerouslySetInnerHTML={{ __html: notesHtml }} />
             ) : (
@@ -54,11 +57,11 @@ export default function UpdateAvailableDialog({
           </div>
         </ScrollArea>
 
-        <Flex justify="between" align="center">
+        <Flex justify="between" align="center" wrap="wrap" gap="2">
           <Button variant="soft" color="gray" onClick={handleIgnore}>
             忽略此版本
           </Button>
-          <Flex gap="2" align="center">
+          <Flex gap="2" align="center" wrap="wrap" justify="end">
             <Button variant="soft" color="gray" onClick={() => onOpenChange(false)}>
               取消
             </Button>
