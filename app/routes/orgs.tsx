@@ -20,6 +20,7 @@ import {
   CheckCircleIcon,
   CubeIcon,
   LockIcon,
+  PencilSimpleIcon,
   PlusIcon,
   SealCheckIcon,
   TrashIcon,
@@ -31,10 +32,12 @@ import {
   addOrganizationMember,
   bindOrganizationResource,
   createOrganization,
+  dissolveOrganization,
   listMyOrganizations,
   removeOrganizationMember,
   setActiveOrgBadge,
   unbindOrganizationResource,
+  updateOrganization,
   type OrganizationDetailDTO,
 } from "~/api/astrobox/org";
 import { getCreatorCommentsSummary } from "~/api/astrobox/interactions";
@@ -51,6 +54,16 @@ export default function OrganizationsPage() {
   const [description, setDescription] = useState("");
   const [avatar, setAvatar] = useState("");
   const [accentColor, setAccentColor] = useState("#6366f1");
+
+  const [editingOrg, setEditingOrg] = useState<OrganizationDetailDTO | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editShortName, setEditShortName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editAvatar, setEditAvatar] = useState("");
+  const [editAccentColor, setEditAccentColor] = useState("#6366f1");
+
+  const [dissolvingOrg, setDissolvingOrg] = useState<OrganizationDetailDTO | null>(null);
+  const [dissolveConfirmText, setDissolveConfirmText] = useState("");
 
   const [memberInputs, setMemberInputs] = useState<
     Record<string, { identity: string; title: string; role: "member" | "admin" }>
@@ -97,6 +110,49 @@ export default function OrganizationsPage() {
         return;
       }
       toast.error(err instanceof Error ? err.message : "创建组织失败");
+    },
+  });
+
+  const openEditDialog = (org: OrganizationDetailDTO) => {
+    setEditingOrg(org);
+    setEditName(org.name);
+    setEditShortName(org.shortName);
+    setEditDescription(org.description ?? "");
+    setEditAvatar(org.avatar ?? "");
+    setEditAccentColor(org.accentColor || "#6366f1");
+  };
+
+  const updateMutation = useMutation({
+    mutationFn: () => {
+      if (!editingOrg) throw new Error("未选择组织");
+      return updateOrganization(editingOrg.id, {
+        name: editName.trim(),
+        shortName: editShortName.trim(),
+        description: editDescription.trim(),
+        avatar: editAvatar.trim(),
+        accentColor: editAccentColor.trim() || "#6366f1",
+      });
+    },
+    onSuccess: () => {
+      toast.success("组织信息已更新");
+      setEditingOrg(null);
+      void queryClient.invalidateQueries({ queryKey: ["my-organizations"] });
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : "更新组织信息失败");
+    },
+  });
+
+  const dissolveMutation = useMutation({
+    mutationFn: (orgId: string) => dissolveOrganization(orgId),
+    onSuccess: () => {
+      toast.success("组织已解散");
+      setDissolvingOrg(null);
+      setDissolveConfirmText("");
+      void queryClient.invalidateQueries({ queryKey: ["my-organizations"] });
+    },
+    onError: (err) => {
+      toast.error(err instanceof Error ? err.message : "解散组织失败");
     },
   });
 
@@ -292,16 +348,43 @@ export default function OrganizationsPage() {
                       </Flex>
                     </Flex>
 
-                    <Button
-                      size="2"
-                      variant={isWearing ? "soft" : "outline"}
-                      color={isWearing ? "green" : "indigo"}
-                      disabled={badgeMutation.isPending}
-                      onClick={() => badgeMutation.mutate(isWearing ? null : org.id)}
-                    >
-                      {isWearing ? <CheckCircleIcon size={15} weight="fill" /> : <SealCheckIcon size={15} />}
-                      {isWearing ? "已佩戴徽标（点击卸下）" : "佩戴此组织徽标"}
-                    </Button>
+                    <Flex align="center" gap="2" wrap="wrap">
+                      <Button
+                        size="2"
+                        variant={isWearing ? "soft" : "outline"}
+                        color={isWearing ? "green" : "indigo"}
+                        disabled={badgeMutation.isPending}
+                        onClick={() => badgeMutation.mutate(isWearing ? null : org.id)}
+                      >
+                        {isWearing ? <CheckCircleIcon size={15} weight="fill" /> : <SealCheckIcon size={15} />}
+                        {isWearing ? "已佩戴徽标（点击卸下）" : "佩戴此组织徽标"}
+                      </Button>
+                      {isManager && (
+                        <Button
+                          size="2"
+                          variant="soft"
+                          color="gray"
+                          onClick={() => openEditDialog(org)}
+                        >
+                          <PencilSimpleIcon size={15} />
+                          编辑信息
+                        </Button>
+                      )}
+                      {org.viewerRole === "owner" && (
+                        <Button
+                          size="2"
+                          variant="soft"
+                          color="red"
+                          onClick={() => {
+                            setDissolvingOrg(org);
+                            setDissolveConfirmText("");
+                          }}
+                        >
+                          <TrashIcon size={15} />
+                          解散组织
+                        </Button>
+                      )}
+                    </Flex>
                   </Flex>
 
                   {/* 成员管理 */}
@@ -625,6 +708,155 @@ export default function OrganizationsPage() {
                 onClick={() => createMutation.mutate()}
               >
                 创建
+              </Button>
+            </Flex>
+          </Flex>
+        </Dialog.Content>
+      </Dialog.Root>
+
+      {/* 编辑组织信息（ID 只读不可编辑） */}
+      <Dialog.Root
+        open={Boolean(editingOrg)}
+        onOpenChange={(open) => {
+          if (!open) setEditingOrg(null);
+        }}
+      >
+        <Dialog.Content maxWidth="460px">
+          <Dialog.Title>编辑组织信息</Dialog.Title>
+          <Dialog.Description size="2" color="gray">
+            修改组织名称、徽标简称、主题色、头像或简介；组织唯一 ID 不可修改。
+          </Dialog.Description>
+          <Flex direction="column" gap="3" mt="4">
+            <label className="flex flex-col gap-1">
+              <Text size="2" weight="medium" color="gray">
+                组织 ID（只读）
+              </Text>
+              <TextField.Root value={editingOrg?.id ?? ""} disabled />
+            </label>
+            <label className="flex flex-col gap-1">
+              <Text size="2" weight="medium">
+                组织全称 *
+              </Text>
+              <TextField.Root
+                value={editName}
+                maxLength={48}
+                placeholder="例如：星际表盘工坊"
+                onChange={(e) => setEditName(e.target.value)}
+              />
+            </label>
+            <Flex gap="3">
+              <label className="flex flex-1 flex-col gap-1">
+                <Text size="2" weight="medium">
+                  徽标简称（2~6字）*
+                </Text>
+                <TextField.Root
+                  value={editShortName}
+                  maxLength={12}
+                  placeholder="星际工坊"
+                  onChange={(e) => setEditShortName(e.target.value)}
+                />
+              </label>
+              <label className="flex w-32 flex-col gap-1">
+                <Text size="2" weight="medium">
+                  徽标主题色
+                </Text>
+                <TextField.Root
+                  value={editAccentColor}
+                  placeholder="#6366f1"
+                  onChange={(e) => setEditAccentColor(e.target.value)}
+                />
+              </label>
+            </Flex>
+            <label className="flex flex-col gap-1">
+              <Text size="2" weight="medium">
+                组织头像 URL（可选）
+              </Text>
+              <TextField.Root
+                value={editAvatar}
+                placeholder="https://..."
+                onChange={(e) => setEditAvatar(e.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <Text size="2" weight="medium">
+                团队简介
+              </Text>
+              <TextArea
+                rows={3}
+                value={editDescription}
+                maxLength={400}
+                placeholder="介绍你们团队专注的穿戴作品方向..."
+                onChange={(e) => setEditDescription(e.target.value)}
+              />
+            </label>
+            <Flex justify="end" gap="2" mt="2">
+              <Dialog.Close>
+                <Button variant="soft" color="gray">
+                  取消
+                </Button>
+              </Dialog.Close>
+              <Button
+                disabled={
+                  editName.trim().length < 2 ||
+                  !editShortName.trim() ||
+                  updateMutation.isPending
+                }
+                onClick={() => updateMutation.mutate()}
+              >
+                {updateMutation.isPending ? "保存中..." : "保存更改"}
+              </Button>
+            </Flex>
+          </Flex>
+        </Dialog.Content>
+      </Dialog.Root>
+
+      {/* 解散组织二次确认 */}
+      <Dialog.Root
+        open={Boolean(dissolvingOrg)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDissolvingOrg(null);
+            setDissolveConfirmText("");
+          }
+        }}
+      >
+        <Dialog.Content maxWidth="440px">
+          <Dialog.Title color="red">解散组织</Dialog.Title>
+          <Dialog.Description size="2" color="gray">
+            确定要永久解散组织「<strong>{dissolvingOrg?.name}</strong>」吗？
+          </Dialog.Description>
+          <Flex direction="column" gap="3" mt="3">
+            <Callout.Root color="red" variant="soft">
+              <Callout.Text>
+                解散后将永久删除该组织，解除全部成员关系与共创作品绑定，并自动卸下所有成员佩戴的组织徽标（关联作品、内测与活动本身不会被删除），同时释放 1 个组织创建名额。此操作不可撤销。
+              </Callout.Text>
+            </Callout.Root>
+            <label className="flex flex-col gap-1">
+              <Text size="2" weight="medium">
+                请输入组织名称「{dissolvingOrg?.name}」以确认解散
+              </Text>
+              <TextField.Root
+                value={dissolveConfirmText}
+                placeholder={dissolvingOrg?.name ?? ""}
+                onChange={(e) => setDissolveConfirmText(e.target.value)}
+              />
+            </label>
+            <Flex justify="end" gap="2" mt="2">
+              <Dialog.Close>
+                <Button variant="soft" color="gray">
+                  取消
+                </Button>
+              </Dialog.Close>
+              <Button
+                color="red"
+                disabled={
+                  !dissolvingOrg ||
+                  dissolveConfirmText.trim() !== dissolvingOrg.name.trim() ||
+                  dissolveMutation.isPending
+                }
+                onClick={() => dissolvingOrg && dissolveMutation.mutate(dissolvingOrg.id)}
+              >
+                {dissolveMutation.isPending ? "解散中..." : "确认解散"}
               </Button>
             </Flex>
           </Flex>

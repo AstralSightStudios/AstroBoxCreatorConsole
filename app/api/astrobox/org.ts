@@ -71,6 +71,33 @@ export function createOrganization(payload: {
     );
 }
 
+export function updateOrganization(
+    orgId: string,
+    payload: {
+        name?: string;
+        shortName?: string;
+        description?: string;
+        avatar?: string;
+        accentColor?: string;
+    },
+) {
+    return sendApiRequest<{ item: OrganizationDetailDTO }>(
+        `/org/${encodeURIComponent(orgId)}/update`,
+        "POST",
+        undefined,
+        payload,
+    );
+}
+
+export function dissolveOrganization(orgId: string) {
+    return sendApiRequest<{ ok: boolean; dissolvedOrgId: string }>(
+        `/org/${encodeURIComponent(orgId)}/dissolve`,
+        "POST",
+        undefined,
+        {},
+    );
+}
+
 export function addOrganizationMember(
     orgId: string,
     payload: { userIdOrUsername: string; role?: "admin" | "member"; title?: string },
