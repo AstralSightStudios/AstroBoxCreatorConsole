@@ -5,6 +5,8 @@ import { useMemo } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   ignoreTag,
+  isTauriRuntime,
+  resolveUpdateDownloadUrl,
   type UpdateInfo,
 } from "~/logic/update/update-checker";
 import { renderCommentMarkdownHtml } from "~/routes/resreview/utils/comment";
@@ -27,9 +29,13 @@ export default function UpdateAvailableDialog({
   if (!info) return null;
 
   const handleDownload = () => {
-    openUrl(info.htmlUrl).catch(() =>
-      window.open(info.htmlUrl, "_blank", "noopener,noreferrer"),
-    );
+    // 直接下载匹配当前平台的安装包，而不是跳转到 release 页面。
+    const url = resolveUpdateDownloadUrl(info);
+    if (isTauriRuntime()) {
+      openUrl(url).catch(() => window.open(url, "_blank", "noopener,noreferrer"));
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const handleIgnore = () => {

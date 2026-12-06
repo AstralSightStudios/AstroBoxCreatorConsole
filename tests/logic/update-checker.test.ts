@@ -148,6 +148,7 @@ describe("fetchLatestRelease", () => {
         "https://github.com/AstralSightStudios/AstroBoxCreatorConsole/releases/tag/v1.2.3",
       body: "- fix bugs",
       publishedAt: "2026-08-13T15:55:25Z",
+      assets: [],
     });
     expect(restore()).toBe(1);
 

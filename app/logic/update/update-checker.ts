@@ -20,6 +20,15 @@ export interface UpdateInfo {
     htmlUrl: string;
     body: string;
     publishedAt: string;
+    /** release 附件；用于直接下载匹配当前平台的安装包。 */
+    assets: UpdateAsset[];
+}
+
+export interface UpdateAsset {
+    /** 附件文件名。 */
+    name: string;
+    /** 直接下载地址（GitHub `browser_download_url`）。 */
+    downloadUrl: string;
 }
 
 interface LatestReleaseResponse {
@@ -28,6 +37,12 @@ interface LatestReleaseResponse {
     html_url?: unknown;
     body?: unknown;
     published_at?: unknown;
+    assets?: unknown;
+}
+
+interface ReleaseAssetResponse {
+    name?: unknown;
+    browser_download_url?: unknown;
 }
 
 // --- Beta update (GitHub Actions artifacts) ---
@@ -124,7 +139,7 @@ function isBrowser() {
     return typeof window !== "undefined" && typeof localStorage !== "undefined";
 }
 
-/** 是否运行在 Tauri 桌面/移动端壳内（浏览器直开时更新检测不可用）。 */
+/** 是否运行在 Tauri 桌面/移动端壳内。 */
 export function isTauriRuntime(): boolean {
     return (
         isBrowser() &&
@@ -134,6 +149,16 @@ export function isTauriRuntime(): boolean {
 
 function readString(value: unknown): string {
     return typeof value === "string" ? value : "";
+}
+
+function parseReleaseAssets(raw: unknown): UpdateAsset[] {
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .map((item: ReleaseAssetResponse) => ({
+            name: readString(item?.name),
+            downloadUrl: readString(item?.browser_download_url),
+        }))
+        .filter((asset) => asset.name !== "" && asset.downloadUrl !== "");
 }
 
 // 后台静默检查用的请求策略：不重试、短超时，失败即放弃
@@ -205,6 +230,7 @@ export async function fetchLatestRelease(): Promise<UpdateInfo | null> {
                 `https://github.com/${UPDATE_REPO}/releases/tag/${encodeURIComponent(tagName)}`,
             body: readString(raw?.body),
             publishedAt: readString(raw?.published_at),
+            assets: parseReleaseAssets(raw?.assets),
         };
     } catch (error) {
         if (isGithubStatus(error, 404)) return null;
@@ -639,6 +665,48 @@ export function selectBetaArtifact(
     return (
         info.artifacts.find((artifact) => artifact.platform === platform) ?? null
     );
+}
+
+/**
+ * 根据 release 附件文件名推断其目标平台；无法判断时返回 null。
+ * 兼容本应用命名，也兼容通用命名（`.apk` → android 等）。
+ */
+export function inferUpdateAssetPlatform(name: string): BetaPlatform | null {
+    const lower = (name || "").toLowerCase();
+    if (lower.endsWith(".apk") || lower.includes("android")) return "android";
+    if (lower.includes("macos") || lower.includes("darwin") || /\.(dmg|pkg)$/.test(lower) || lower.endsWith(".app.tar.gz")) {
+        return "macos";
+    }
+    if (lower.includes("windows") || lower.includes("win32") || lower.includes("win64") || /\.(msi|exe)$/.test(lower) || lower.endsWith(".nsis.zip")) {
+        return "windows";
+    }
+    if (lower.includes("linux") || /\.(appimage|deb|rpm)$/.test(lower) || lower.endsWith(".pkg.tar.zst")) return "linux";
+    return null;
+}
+
+/** 根据当前平台选择 release 附件；无匹配且仅有一个附件时用它，否则 null。 */
+export function selectUpdateAsset(
+    assets: UpdateAsset[],
+    platform: BetaPlatform | null = detectBetaPlatform(),
+): UpdateAsset | null {
+    if (!assets || assets.length === 0) return null;
+    if (platform) {
+        const matched = assets.find(
+            (asset) => inferUpdateAssetPlatform(asset.name) === platform,
+        );
+        if (matched) return matched;
+    }
+    return assets.length === 1 ? assets[0] : null;
+}
+
+/**
+ * 直接下载地址：优先当前平台匹配的附件，其次单附件，最后回退 release 页。
+ */
+export function resolveUpdateDownloadUrl(
+    info: Pick<UpdateInfo, "assets" | "htmlUrl">,
+    platform: BetaPlatform | null = detectBetaPlatform(),
+): string {
+    return selectUpdateAsset(info.assets ?? [], platform)?.downloadUrl || info.htmlUrl;
 }
 
 /** 从 WebView 的 UA 推断当前平台。 */
