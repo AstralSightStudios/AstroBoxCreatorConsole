@@ -210,7 +210,9 @@ body,
     z-index: 60;
 }
 
-.ui-scale-portal-host [data-radix-popper-content-wrapper] {
+.ui-scale-portal-host [data-radix-popper-content-wrapper],
+.ui-scale-portal-host :has(> .rt-SelectContent),
+.ui-scale-portal-host .rt-SelectContent {
     z-index: 130 !important;
 }
 

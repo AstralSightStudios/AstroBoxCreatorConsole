@@ -216,6 +216,7 @@ export function EncryptConfigDialog({
 }: EncryptConfigDialogProps) {
   const { t } = useCcI18n();
   const [open, setOpen] = useState(false);
+  const [selectContainer, setSelectContainer] = useState<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [platformConfigs, setPlatformConfigs] = useState<SellerPlatformConfig[]>([]);
@@ -467,7 +468,20 @@ export function EncryptConfigDialog({
           if (val) cleanOverrides[curr] = val;
         }
       }
-      const priceMinor = displayInputToMinor(row.priceAmountInput, row.priceCurrency);
+      const effectiveEnabledCurrencies =
+        row.enabledCurrencies.length > 0
+          ? row.enabledCurrencies
+          : DEFAULT_CURRENCIES_BY_PLATFORM[platform];
+      const effectivePriceCurrency: CurrencyCode =
+        platform === "afd"
+          ? "CNY"
+          : effectiveEnabledCurrencies.includes(row.priceCurrency)
+            ? row.priceCurrency
+            : (effectiveEnabledCurrencies[0] ?? "USD");
+      const priceMinor = displayInputToMinor(
+        row.priceAmountInput,
+        effectivePriceCurrency,
+      );
       await upsertResourceSku({
         resourceId,
         platform,
@@ -479,15 +493,12 @@ export function EncryptConfigDialog({
         isPaid: row.isPaid,
         enabled: row.enabled,
         sortOrder: index,
-        enabledCurrencies:
-          row.enabledCurrencies.length > 0
-            ? row.enabledCurrencies
-            : DEFAULT_CURRENCIES_BY_PLATFORM[platform],
+        enabledCurrencies: effectiveEnabledCurrencies,
         ...(platform === "dodo"
           ? { dodoCurrencyProductIds: cleanOverrides }
           : {}),
         priceMinor,
-        ...(priceMinor !== null ? { priceCurrency: row.priceCurrency } : {}),
+        ...(priceMinor !== null ? { priceCurrency: effectivePriceCurrency } : {}),
       });
     }
 
@@ -647,7 +658,7 @@ export function EncryptConfigDialog({
           <PencilSimpleIcon size={14} />
           {t("配置付费平台映射")}</Button>
       </Dialog.Trigger>
-      <Dialog.Content maxWidth="760px">
+      <Dialog.Content ref={setSelectContainer} maxWidth="760px">
         <Dialog.Title>{t("sku.dialog.title")}</Dialog.Title>
         <Dialog.Description size="2" className="mb-3">
           {t("sku.dialog.desc", { device: deviceName || deviceId })}
@@ -868,8 +879,13 @@ export function EncryptConfigDialog({
                                         ? row.enabledCurrencies.filter((c) => c !== curr)
                                         : [...row.enabledCurrencies, curr];
                                       if (next.length === 0) return;
+                                      const nextPriceCurrency =
+                                        platform === "dodo" && !next.includes(row.priceCurrency)
+                                          ? next[0]
+                                          : row.priceCurrency;
                                       updateRow(platform, row.rowId, {
                                         enabledCurrencies: next,
+                                        priceCurrency: nextPriceCurrency,
                                       });
                                     }}
                                     className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
@@ -915,46 +931,68 @@ export function EncryptConfigDialog({
                           )}
 
                           {/* Optional fallback display price */}
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <span className="text-xs text-white/55">
-                              {t("sku.price.fallback")}
-                            </span>
-                            <Select.Root
-                              size="1"
-                              value={row.priceCurrency}
-                              onValueChange={(v) =>
-                                updateRow(platform, row.rowId, {
-                                  priceCurrency: v as CurrencyCode,
-                                })
-                              }
-                            >
-                              <Select.Trigger className="w-24" />
-                              <Select.Content>
-                                {(platform === "afd"
-                                  ? (["CNY"] as CurrencyCode[])
-                                  : SUPPORTED_CURRENCIES
-                                ).map((c) => (
-                                  <Select.Item key={c} value={c}>
-                                    {c}
-                                  </Select.Item>
-                                ))}
-                              </Select.Content>
-                            </Select.Root>
-                            <TextField.Root
-                              size="1"
-                              type="number"
-                              step={row.priceCurrency === "JPY" ? "1" : "0.01"}
-                              min="0"
-                              placeholder={t("sku.price.amount")}
-                              value={row.priceAmountInput}
-                              onChange={(e) =>
-                                updateRow(platform, row.rowId, {
-                                  priceAmountInput: e.target.value,
-                                })
-                              }
-                              className="w-32"
-                            />
-                          </div>
+                          {(() => {
+                            const fallbackCurrencies: readonly CurrencyCode[] =
+                              platform === "afd"
+                                ? ["CNY"]
+                                : row.enabledCurrencies.length > 0
+                                  ? row.enabledCurrencies
+                                  : SUPPORTED_CURRENCIES;
+                            const activePriceCurrency: CurrencyCode =
+                              fallbackCurrencies.includes(row.priceCurrency)
+                                ? row.priceCurrency
+                                : fallbackCurrencies[0];
+                            return (
+                              <div className="mt-3 flex flex-col gap-1.5">
+                                <span className="text-xs text-white/55">
+                                  {t("sku.price.fallback")}
+                                </span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {fallbackCurrencies.length === 1 ? (
+                                    <span className="inline-flex h-6 items-center rounded-md border border-white/10 bg-white/[0.04] px-2.5 text-xs font-medium text-white/80">
+                                      {activePriceCurrency}
+                                    </span>
+                                  ) : (
+                                    <Select.Root
+                                      size="1"
+                                      value={activePriceCurrency}
+                                      onValueChange={(v) =>
+                                        updateRow(platform, row.rowId, {
+                                          priceCurrency: v as CurrencyCode,
+                                        })
+                                      }
+                                    >
+                                      <Select.Trigger className="w-24" />
+                                      <Select.Content
+                                        position="popper"
+                                        container={selectContainer}
+                                      >
+                                        {fallbackCurrencies.map((c) => (
+                                          <Select.Item key={c} value={c}>
+                                            {c}
+                                          </Select.Item>
+                                        ))}
+                                      </Select.Content>
+                                    </Select.Root>
+                                  )}
+                                  <TextField.Root
+                                    size="1"
+                                    type="number"
+                                    step={activePriceCurrency === "JPY" ? "1" : "0.01"}
+                                    min="0"
+                                    placeholder={t("sku.price.amount")}
+                                    value={row.priceAmountInput}
+                                    onChange={(e) =>
+                                      updateRow(platform, row.rowId, {
+                                        priceAmountInput: e.target.value,
+                                      })
+                                    }
+                                    className="w-36"
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })()}
 
                           <div className="mt-3 flex items-center gap-4">
                             <label className="flex items-center gap-2 text-sm text-white/80">

@@ -166,11 +166,12 @@ const DropdownMenuSubContent = forwardRef<
 const SelectContent = forwardRef<
     ComponentRef<typeof BaseSelect.Content>,
     ComponentPropsWithoutRef<typeof BaseSelect.Content>
->(function SelectContent({ container, ...props }, ref) {
+>(function SelectContent({ container, position = "popper", ...props }, ref) {
     return (
         <BaseSelect.Content
             {...props}
             ref={ref}
+            position={position}
             container={usePortalContainer(container)}
         />
     );
