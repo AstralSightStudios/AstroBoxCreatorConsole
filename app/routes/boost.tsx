@@ -12,9 +12,11 @@ import {
   Spinner,
   Text,
   TextField,
-} from "@radix-ui/themes";
+} from "~/components/ScaleAwareThemes";
 import { RocketLaunchIcon, StopCircleIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import PageHeader from "~/components/page-header";
+import Page from "~/layout/page";
 import {
   createResourceBoost,
   endResourceBoost,
@@ -54,10 +56,16 @@ export default function ResourceBoostPage() {
   const { astrobox } = useAccountState();
   if (!astrobox?.token) {
     return (
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 md:p-6">
-        <Heading size="6">内容推流</Heading>
-        <Text size="2" color="gray">请登录 AstroBox 账号</Text>
-      </div>
+      <Page>
+        <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
+          <PageHeader
+            title="内容推流"
+            description="为已上架作品或社区专题文章开启限时推荐加权，提升探索页曝光"
+            icon={<RocketLaunchIcon size={25} className="text-purple-300" />}
+          />
+          <Text size="2" color="gray">请登录 AstroBox 账号</Text>
+        </div>
+      </Page>
     );
   }
   const account = astrobox.username || astrobox.email;
@@ -129,8 +137,13 @@ function BoostContent({ account }: { account: string }) {
     quota.starts.remaining > 0 && quota.credits.remaining >= cost && !mutationPending);
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-4 md:p-6">
-      <Heading size="6">内容推流</Heading>
+    <Page>
+      <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
+        <PageHeader
+          title="内容推流"
+          description="为已上架作品或社区专题文章开启限时推荐加权，提升探索页曝光"
+          icon={<RocketLaunchIcon size={25} className="text-purple-300" />}
+        />
 
       {boostsQuery.isLoading && <Flex justify="center" py="6"><Spinner size="3" /></Flex>}
       {boostsQuery.isError && (
@@ -307,6 +320,7 @@ function BoostContent({ account }: { account: string }) {
           </Flex>
         </AlertDialog.Content>
       </AlertDialog.Root>
-    </div>
+      </div>
+    </Page>
   );
 }

@@ -15,7 +15,7 @@ import {
   Text,
   TextArea,
   TextField,
-} from "@radix-ui/themes";
+} from "~/components/ScaleAwareThemes";
 import {
   CheckCircleIcon,
   CubeIcon,
@@ -28,6 +28,8 @@ import {
   UsersThreeIcon,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import PageHeader from "~/components/page-header";
+import Page from "~/layout/page";
 import {
   addOrganizationMember,
   bindOrganizationResource,
@@ -246,34 +248,34 @@ export default function OrganizationsPage() {
     };
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6">
-      <Flex justify="between" align="center" gap="3" wrap="wrap">
-        <div>
-          <Flex align="center" gap="2" wrap="wrap">
-            <Heading size="6">组织共创</Heading>
-            <Badge color="amber" variant="soft">
-              创建需 CreatorPro
-            </Badge>
-            <Badge color={reachedOrgLimit ? "red" : "indigo"} variant="soft">
-              已创建 {ownedCount} / {maxOwned}
-            </Badge>
-          </Flex>
-          <Text size="2" color="gray">
-            创建或管理创作团队：绑定共创作品并标注参与成员（自动汇总至每位成员个人主页）、佩戴组织微型徽标。
-          </Text>
-        </div>
-        <Button
-          disabled={!canCreateOrg || reachedOrgLimit}
-          onClick={() => setCreateOpen(true)}
-        >
-          {!canCreateOrg ? <LockIcon size={15} /> : <PlusIcon size={16} />}
-          {!canCreateOrg
-            ? "需要 CreatorPro"
-            : reachedOrgLimit
-              ? `已达上限 (${maxOwned})`
-              : "创建组织"}
-        </Button>
-      </Flex>
+    <Page>
+      <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
+        <PageHeader
+          title="组织共创"
+          description="创建或管理创作团队：绑定共创作品并标注参与成员（自动汇总至每位成员个人主页）、佩戴组织微型徽标。"
+          icon={<UsersThreeIcon size={25} className="text-purple-300" />}
+          action={
+            <Flex align="center" gap="2" wrap="wrap">
+              <Badge color="amber" variant="soft">
+                创建需 CreatorPro
+              </Badge>
+              <Badge color={reachedOrgLimit ? "red" : "indigo"} variant="soft">
+                已创建 {ownedCount} / {maxOwned}
+              </Badge>
+              <Button
+                disabled={!canCreateOrg || reachedOrgLimit}
+                onClick={() => setCreateOpen(true)}
+              >
+                {!canCreateOrg ? <LockIcon size={15} /> : <PlusIcon size={16} />}
+                {!canCreateOrg
+                  ? "需要 CreatorPro"
+                  : reachedOrgLimit
+                    ? `已达上限 (${maxOwned})`
+                    : "创建组织"}
+              </Button>
+            </Flex>
+          }
+        />
 
       {!canCreateOrg && (
         <Callout.Root color="amber" variant="soft">
@@ -862,6 +864,7 @@ export default function OrganizationsPage() {
           </Flex>
         </Dialog.Content>
       </Dialog.Root>
-    </div>
+      </div>
+    </Page>
   );
 }

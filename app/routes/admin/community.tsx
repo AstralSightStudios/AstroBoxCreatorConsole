@@ -12,9 +12,11 @@ import {
   Tabs,
   Text,
   TextField,
-} from "@radix-ui/themes";
-import { CheckIcon, ProhibitIcon, XIcon } from "@phosphor-icons/react";
+} from "~/components/ScaleAwareThemes";
+import { CheckIcon, ProhibitIcon, ShieldCheckIcon, XIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import PageHeader from "~/components/page-header";
+import Page from "~/layout/page";
 import { listAdminEvents, reviewAdminEvent } from "~/api/astrobox/events";
 import {
   listAdminArticles,
@@ -108,13 +110,13 @@ export default function AdminCommunityPage() {
   const notes = notesQuery.data?.items ?? [];
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6">
-      <div>
-        <Heading size="6">社区审核与推荐池</Heading>
-        <Text size="2" color="gray">
-          审核创作者提交的 Event 活动与社区专题投稿，并治理进入探索页推荐池的精选笔记
-        </Text>
-      </div>
+    <Page>
+      <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
+        <PageHeader
+          title="社区审核与推荐池"
+          description="审核创作者提交的 Event 活动与社区专题投稿，并治理进入探索页推荐池的精选笔记"
+          icon={<ShieldCheckIcon size={25} className="text-purple-300" />}
+        />
 
       <Tabs.Root defaultValue="events">
         <Tabs.List>
@@ -423,6 +425,7 @@ export default function AdminCommunityPage() {
           </Flex>
         </Tabs.Content>
       </Tabs.Root>
-    </div>
+      </div>
+    </Page>
   );
 }

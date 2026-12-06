@@ -7,12 +7,11 @@ import {
   Callout,
   Card,
   Flex,
-  Heading,
   Select,
   Separator,
   Spinner,
   Text,
-} from "@radix-ui/themes";
+} from "~/components/ScaleAwareThemes";
 import {
   GiftIcon,
   HeartIcon,
@@ -20,6 +19,8 @@ import {
   StarIcon,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import PageHeader from "~/components/page-header";
+import Page from "~/layout/page";
 import {
   featureCreatorComment,
   getCreatorCommentsSummary,
@@ -94,39 +95,39 @@ export default function FeaturedNotesPage() {
   const resources = summaryQuery.data?.resources ?? [];
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-4 md:p-6">
-      <Flex justify="between" align="center" wrap="wrap" gap="3">
-        <div>
-          <Heading size="6">精选笔记</Heading>
-          <Text size="2" color="gray">
-            挑选高质量用户长评评测（每作品最多 5 条），进入探索页「社区笔记」推荐池为作品引流
-          </Text>
-        </div>
-        <Flex align="center" gap="2">
-          <Select.Root
-            value={selectedResourceId}
-            onValueChange={setSelectedResourceId}
-          >
-            <Select.Trigger placeholder="筛选作品" />
-            <Select.Content>
-              <Select.Item value="all">全部作品</Select.Item>
-              {resources.map((res) => (
-                <Select.Item key={res.resourceId} value={res.resourceId}>
-                  {res.resourceName}
-                </Select.Item>
-              ))}
-            </Select.Content>
-          </Select.Root>
-          <Button
-            variant={onlyFeatured ? "solid" : "soft"}
-            color="amber"
-            onClick={() => setOnlyFeatured((v) => !v)}
-          >
-            <StarIcon size={15} weight={onlyFeatured ? "fill" : "regular"} />
-            只看已精选
-          </Button>
-        </Flex>
-      </Flex>
+    <Page>
+      <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
+        <PageHeader
+          title="精选笔记"
+          description="挑选高质量用户长评评测（每作品最多 5 条），进入探索页「社区笔记」推荐池为作品引流"
+          icon={<StarIcon size={25} className="text-purple-300" />}
+          action={
+            <Flex align="center" gap="2" wrap="wrap">
+              <Select.Root
+                value={selectedResourceId}
+                onValueChange={setSelectedResourceId}
+              >
+                <Select.Trigger placeholder="筛选作品" />
+                <Select.Content>
+                  <Select.Item value="all">全部作品</Select.Item>
+                  {resources.map((res) => (
+                    <Select.Item key={res.resourceId} value={res.resourceId}>
+                      {res.resourceName}
+                    </Select.Item>
+                  ))}
+                </Select.Content>
+              </Select.Root>
+              <Button
+                variant={onlyFeatured ? "solid" : "soft"}
+                color="amber"
+                onClick={() => setOnlyFeatured((v) => !v)}
+              >
+                <StarIcon size={15} weight={onlyFeatured ? "fill" : "regular"} />
+                只看已精选
+              </Button>
+            </Flex>
+          }
+        />
 
       {!canFeatureNotes && (
         <Callout.Root color="purple" variant="soft">
@@ -251,6 +252,7 @@ export default function FeaturedNotesPage() {
           })}
         </Flex>
       )}
-    </div>
+      </div>
+    </Page>
   );
 }

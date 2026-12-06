@@ -65,11 +65,17 @@ const PAGE_NAME_MAP: Record<string, string> = {
   "review-presets": "预制回复",
   "resreview/detail": "详情",
   interactions: "互动管理",
+  "featured-notes": "精选笔记",
+  events: "活动 Event",
+  articles: "投稿文章",
+  boost: "内容推流",
+  orgs: "组织共创",
   "manage-resources": "资源管理",
   "manage-resources/detail": "详情",
   explorepage: "探索页管理",
   "admin/hotupdate": "热更新管理",
   "admin/feed": "Feed 管理",
+  "admin/community": "社区审核与推荐池",
 };
 
 interface HeaderProps {

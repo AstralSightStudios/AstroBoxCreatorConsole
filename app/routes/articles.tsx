@@ -12,7 +12,7 @@ import {
   Text,
   TextArea,
   TextField,
-} from "@radix-ui/themes";
+} from "~/components/ScaleAwareThemes";
 import {
   ArticleIcon,
   CubeIcon,
@@ -22,6 +22,8 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import PageHeader from "~/components/page-header";
+import Page from "~/layout/page";
 import {
   createMyArticle,
   deleteMyArticle,
@@ -129,19 +131,19 @@ export default function ArticlesPage() {
   const items = articlesQuery.data?.items ?? [];
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6">
-      <Flex justify="between" align="center" gap="3" wrap="wrap">
-        <div>
-          <Heading size="6">专题投稿</Heading>
-          <Text size="2" color="gray">
-            所有登录用户均可投稿社区专题。正文中引用过的作品将自动反向关联到作品详情页「关联专题」中。
-          </Text>
-        </div>
-        <Button onClick={() => setDialogOpen(true)}>
-          <PlusIcon size={16} />
-          撰写新专题
-        </Button>
-      </Flex>
+    <Page>
+      <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
+        <PageHeader
+          title="投稿文章"
+          description="所有登录用户均可投稿社区专题。正文中引用过的作品将自动反向关联到作品详情页「关联专题」中。"
+          icon={<ArticleIcon size={25} className="text-purple-300" />}
+          action={
+            <Button onClick={() => setDialogOpen(true)}>
+              <PlusIcon size={16} />
+              撰写新专题
+            </Button>
+          }
+        />
 
       {articlesQuery.isLoading ? (
         <Flex justify="center" py="9">
@@ -362,6 +364,7 @@ export default function ArticlesPage() {
           </Flex>
         </Dialog.Content>
       </Dialog.Root>
-    </div>
+      </div>
+    </Page>
   );
 }

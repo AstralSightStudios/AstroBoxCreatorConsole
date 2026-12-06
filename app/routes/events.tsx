@@ -12,7 +12,7 @@ import {
   Text,
   TextArea,
   TextField,
-} from "@radix-ui/themes";
+} from "~/components/ScaleAwareThemes";
 import {
   CalendarBlankIcon,
   PlusIcon,
@@ -20,6 +20,8 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import PageHeader from "~/components/page-header";
+import Page from "~/layout/page";
 import {
   createCreatorEvent,
   deleteCreatorEvent,
@@ -186,19 +188,19 @@ export default function CreatorEventsPage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 p-4 md:p-6">
-      <Flex justify="between" align="center" wrap="wrap" gap="3">
-        <div>
-          <Heading size="6">活动 Event</Heading>
-          <Text size="2" color="gray">
-            为单个或多个作品创建 App Store 风格活动卡片，审核通过后将在探索页与资源详情页展示
-          </Text>
-        </div>
-        <Button onClick={() => setDialogOpen(true)}>
-          <PlusIcon size={15} weight="bold" />
-          新建活动
-        </Button>
-      </Flex>
+    <Page>
+      <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
+        <PageHeader
+          title="活动 Event"
+          description="为单个或多个作品创建 App Store 风格活动卡片，审核通过后将在探索页与资源详情页展示"
+          icon={<CalendarBlankIcon size={25} className="text-purple-300" />}
+          action={
+            <Button onClick={() => setDialogOpen(true)}>
+              <PlusIcon size={15} weight="bold" />
+              新建活动
+            </Button>
+          }
+        />
 
       {eventsQuery.isLoading ? (
         <Flex justify="center" py="9">
@@ -495,6 +497,7 @@ export default function CreatorEventsPage() {
           </Flex>
         </Dialog.Content>
       </Dialog.Root>
-    </div>
+      </div>
+    </Page>
   );
 }
