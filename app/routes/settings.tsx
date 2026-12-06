@@ -81,6 +81,12 @@ import UpdateAvailableDialog from "~/components/update/UpdateAvailableDialog";
 import BetaUpdateAvailableDialog from "~/components/update/BetaUpdateAvailableDialog";
 import AccountsSection from "~/components/settings/AccountsSection";
 import AfdianAiAutoReplySection from "~/components/settings/AfdianAiAutoReplySection";
+import SupportContactsSection from "~/components/settings/SupportContactsSection";
+import {
+  CC_SUPPORTED_LANGS,
+  useCcI18n,
+  type CcLangPreference,
+} from "~/i18n/core";
 import {
   checkForBetaUpdate,
   checkForUpdate,
@@ -923,6 +929,7 @@ export default function Settings({
   hideSections?: SettingsSectionId[];
 }) {
   const hiddenSections = new Set(hideSections);
+  const { t, preference: langPref, setPreference: setLangPref } = useCcI18n();
   const embedState = useAbEmbedState();
   const hideAfdian = shouldHideAfdianInEmbed(embedState);
   const location = useLocation();
@@ -1137,6 +1144,46 @@ export default function Settings({
             <AccountsSection />
           </section>
         )}
+        {!hiddenSections.has("accounts") && (
+          <section id="support-contacts">
+            <SupportContactsSection />
+          </section>
+        )}
+        <SectionCard
+          title={t("settings.language.title")}
+          description={t("settings.language.description")}
+        >
+          <SelectRow
+            title={t("settings.language.label")}
+            subtitle={t("settings.language.description")}
+            last
+          >
+            <Select.Root
+              value={langPref}
+              onValueChange={(value) => {
+                const next = value as CcLangPreference;
+                setLangPref(next);
+                const label =
+                  next === "auto"
+                    ? t("settings.language.auto")
+                    : t(`lang.${next}`);
+                toast.success(t("settings.language.updated", { lang: label }));
+              }}
+            >
+              <Select.Trigger aria-label={t("settings.language.label")} />
+              <Select.Content>
+                <Select.Item value="auto">
+                  {t("settings.language.auto")}
+                </Select.Item>
+                {CC_SUPPORTED_LANGS.map((code) => (
+                  <Select.Item key={code} value={code}>
+                    {t(`lang.${code}`)}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select.Root>
+          </SelectRow>
+        </SectionCard>
         {!hiddenSections.has("aiAutoReply") && !hideAfdian && (
           <AfdianAiAutoReplySection />
         )}

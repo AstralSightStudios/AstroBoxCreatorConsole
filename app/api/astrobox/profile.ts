@@ -14,6 +14,45 @@ export interface ProfileStats {
     totalDownloads: number;
 }
 
+export type SupportContactType =
+    | "discord"
+    | "email"
+    | "x"
+    | "telegram"
+    | "website"
+    | "qq"
+    | "wechat";
+
+export const INTERNATIONAL_CONTACT_TYPES: readonly SupportContactType[] = [
+    "discord",
+    "email",
+    "x",
+    "telegram",
+    "website",
+];
+
+export interface SupportContactItem {
+    type: SupportContactType;
+    value: string;
+    label?: string;
+}
+
+export function isInternationalSupportContact(contact: Pick<SupportContactItem, "type" | "value">): boolean {
+    return (
+        INTERNATIONAL_CONTACT_TYPES.includes(contact.type) &&
+        contact.value.trim().length > 0
+    );
+}
+
+export function hasInternationalSupportContact(contacts?: SupportContactItem[] | null): boolean {
+    return Array.isArray(contacts) && contacts.some(isInternationalSupportContact);
+}
+
+export interface SupportContactsResponse {
+    contacts: SupportContactItem[];
+    hasInternationalContact: boolean;
+}
+
 export interface PublicProfile {
     userId: string;
     displayName: string;
@@ -23,6 +62,7 @@ export interface PublicProfile {
     stats: ProfileStats;
     resources: ProfileResourceSummary[];
     plugins: ProfileResourceSummary[];
+    supportContacts?: SupportContactItem[];
 }
 
 export interface GetProfileRequest {
@@ -32,6 +72,21 @@ export interface GetProfileRequest {
 
 export function getPublicProfile(body: GetProfileRequest): Promise<PublicProfile> {
     return sendApiRequest<PublicProfile>("/account/profile", "POST", undefined, body);
+}
+
+export function getMySupportContacts(): Promise<SupportContactsResponse> {
+    return sendApiRequest<SupportContactsResponse>("/account/support-contacts", "GET");
+}
+
+export function updateMySupportContacts(
+    contacts: SupportContactItem[],
+): Promise<SupportContactsResponse> {
+    return sendApiRequest<SupportContactsResponse>(
+        "/account/support-contacts",
+        "POST",
+        undefined,
+        { contacts },
+    );
 }
 
 /**
