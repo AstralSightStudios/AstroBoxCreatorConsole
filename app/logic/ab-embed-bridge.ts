@@ -8,6 +8,7 @@ import {
   setAstroboxServerUrl,
   type AstroboxServerNodeId,
 } from "~/config/abserver";
+import { syncCcHostLocale } from "~/i18n/core";
 
 export const AB_BRIDGE_CHANNEL = "ab-cc-bridge" as const;
 export const AB_BRIDGE_VERSION = 1 as const;
@@ -517,6 +518,9 @@ export function installAbEmbedBridge() {
         }
         if (hostContext?.apiBaseUrl) {
           setAstroboxServerUrl(hostContext.apiBaseUrl, { persist: false });
+        }
+        if (hostContext?.locale) {
+          syncCcHostLocale(hostContext.locale);
         }
         setState({
           embedded: true,

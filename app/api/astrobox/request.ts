@@ -15,6 +15,7 @@ import {
     logoutAccount,
 } from "~/logic/account/store";
 import { notifyAstroboxSessionExpired } from "~/logic/account/session-notice";
+import { getCcLang, getCcLangTag } from "~/i18n/core";
 import { nativeReviewAdapter, shouldUseNativeReviewTransport } from "./native-review-request";
 
 // 统一的接口错误：尽量把服务端返回的真实信息透出来，而不是 axios 默认的
@@ -256,6 +257,9 @@ astroboxApi.interceptors.request.use((config) => {
     const storedToken = getAstroboxToken();
     if (!config.headers["X-ASTROBOX-TOKEN"] && storedToken) {
         config.headers["X-ASTROBOX-TOKEN"] = storedToken;
+    }
+    if (!config.headers["Accept-Language"]) {
+        config.headers["Accept-Language"] = getCcLangTag(getCcLang());
     }
     return config;
 });

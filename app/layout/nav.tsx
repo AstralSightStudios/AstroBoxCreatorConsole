@@ -42,6 +42,7 @@ import AfdianMessagesSidebar from "~/components/afdian/messages-sidebar";
 import { toast } from "sonner";
 import BlurEffect from "react-progressive-blur";
 import { canAccessAnalysisByPlan } from "~/logic/account/permissions";
+import { useCcI18n } from "~/i18n/core";
 const NAV_HEADER_COLLAPSE_THRESHOLD = 56;
 const NAV_HEADER_EXPANDED_HEIGHT = "clamp(218px, var(--ui-viewport-height-30pct), 342px)";
 const NAV_HEADER_MOBILE_EXPANDED_HEIGHT = "clamp(162px, var(--ui-viewport-height-30pct), 286px)";
@@ -238,6 +239,7 @@ function NavContent({
   hideFunctionButton,
   hideHeader,
 }: NavContentProps) {
+  const { t } = useCcI18n();
   const embedState = useAbEmbedState();
   const hideAfdian = shouldHideAfdianInEmbed(embedState);
   const visibleSections = hideAfdian
@@ -315,7 +317,7 @@ function NavContent({
           <div className="absolute inset-x-0 bottom-0 z-50 min-w-0 pb-[max(0.75rem,var(--ui-safe-area-bottom))] pt-3">
             <NavItem
               icon={NAV_PRIMARY_ACTION.icon}
-              label={NAV_PRIMARY_ACTION.label}
+              label={t("nav.primary-action")}
               selected={matchesNavPath(NAV_PRIMARY_ACTION.path, pathname)}
               onClick={() => onNavigate(NAV_PRIMARY_ACTION.path)}
             />
@@ -610,6 +612,7 @@ interface NavSectionProps extends NavSectionConfig {
 }
 
 function NavSection({
+  id: sectionId,
   title,
   items,
   accountState,
@@ -617,6 +620,7 @@ function NavSection({
   pathname,
   onNavigate,
 }: NavSectionProps) {
+  const { t } = useCcI18n();
   const hasAnalysisAccess = canAccessAnalysisByPlan(accountState.astrobox?.plan);
   const roles = accountState.astrobox?.roles ?? [];
   const visibleItems = sortNavItems(
@@ -630,12 +634,17 @@ function NavSection({
 
   if (visibleItems.length === 0) return null;
 
+  const sectionTitleKey = `nav.section.${sectionId}`;
+  const localizedSectionTitle = title
+    ? (t(sectionTitleKey) !== sectionTitleKey ? t(sectionTitleKey) : title)
+    : undefined;
+
   return (
     <section className="flex flex-col gap-0">
-      {title && (
+      {localizedSectionTitle && (
         <div className="px-3 pb-1 pt-4">
           <p className="text-[12px] font-normal leading-4 text-white/45 select-none">
-            {title}
+            {localizedSectionTitle}
           </p>
         </div>
       )}
@@ -643,15 +652,19 @@ function NavSection({
         ({
           id,
           path,
+          label,
           alwaysVisible: _alwaysVisible,
           requireRoles: _requireRoles,
           ...item
         }) => {
           const disabled = path === "/analysis" && !hasAnalysisAccess;
+          const labelKey = `nav.${id}`;
+          const localizedLabel = t(labelKey) !== labelKey ? t(labelKey) : label;
           return (
             <NavItem
               key={id}
               {...item}
+              label={localizedLabel}
               disabled={disabled}
               selected={matchesNavPath(path, pathname)}
               onClick={disabled ? undefined : () => onNavigate(path)}
