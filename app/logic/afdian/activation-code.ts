@@ -17,22 +17,25 @@ export function buildActivationCodeMessage(input: {
 }) {
   return [
     `你好，以下是《${input.resourceName}》的激活码：`,
-    `适用设备：${input.deviceName?.trim() || input.deviceId}`,
+    input.deviceId
+      ? `适用设备：${input.deviceName?.trim() || input.deviceId}`
+      : "适用设备：兑换时选择款式",
     `激活码：${input.code}`,
     "请在 AstroBox 客户端兑换解锁。",
   ].join("\n");
 }
 
 export async function generateActivationCodeDraft(
-  input: { resourceId: string; resourceName: string; deviceId: string; deviceName?: string },
+  input: { resourceId: string; resourceName: string; deviceId?: string; deviceName?: string },
   createBatch: (body: CreateCdkBatchBody) => Promise<CreateCdkBatchResponse>,
 ): Promise<ActivationCodeDraft> {
   if (!input.resourceId.trim()) throw new Error("请先选择资源");
-  if (!input.deviceId.trim()) throw new Error("请选择或填写设备");
+  const deviceId = input.deviceId?.trim();
+  if (deviceId === "") throw new Error("请选择或填写设备");
 
   const result = await createBatch({
     resourceId: input.resourceId,
-    deviceId: input.deviceId.trim(),
+    ...(deviceId !== undefined ? { deviceId } : {}),
     quantity: 1,
   });
   const code = result.codes[0];
@@ -42,8 +45,8 @@ export async function generateActivationCodeDraft(
 
   const draft = {
     ...input,
-    deviceId: input.deviceId.trim(),
-    deviceName: input.deviceName?.trim() || input.deviceId.trim(),
+    deviceId: deviceId ?? "",
+    deviceName: deviceId ? input.deviceName?.trim() || deviceId : undefined,
     code,
   };
   return { ...draft, content: buildActivationCodeMessage(draft) };

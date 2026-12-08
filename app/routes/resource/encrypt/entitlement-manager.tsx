@@ -1189,7 +1189,7 @@ export function EntitlementManager() {
                                   </Button>
                                 </div>
                               </Table.Cell>
-                              <Table.Cell>{deviceLabel(cdk.deviceId)}</Table.Cell>
+                              <Table.Cell>{cdk.universal ? t("通用 CDK") : deviceLabel(cdk.deviceId)}</Table.Cell>
                               <Table.Cell>
                                 <span className="text-xs text-white/70">
                                   {formatTime(cdk.createdAt)}

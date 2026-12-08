@@ -15,6 +15,7 @@ import {
 import type { AfdianDialogUser } from "~/api/afdian-messages";
 import { getAfdianErrorMessage } from "~/api/afdian-account";
 import { createCdkBatch } from "~/api/astrobox/order";
+import { CdkSkuSelect } from "~/components/resource/CdkSkuSelect";
 import { useDisplayAccount } from "~/logic/account/store";
 import { hasCreatorPlusOrAbove } from "~/logic/account/permissions";
 import { loadDeviceNameMap } from "~/logic/devices/catalog";
@@ -53,7 +54,7 @@ export function ActivationCodeDialog({
   const allowed = hasCreatorPlusOrAbove(account.plan);
   const queryClient = useQueryClient();
   const [resourceId, setResourceId] = useState(draft?.resourceId ?? "");
-  const [deviceId, setDeviceId] = useState(draft?.deviceId ?? "");
+  const [deviceId, setDeviceId] = useState<string | undefined>(draft?.deviceId ?? "");
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
   // 下拉浮层挂载在对话框内，避免被缩放容器中的遮罩覆盖。
@@ -98,7 +99,7 @@ export function ActivationCodeDialog({
           resourceId,
           resourceName: selectedResource.entry.name || resourceId,
           deviceId,
-          deviceName: deviceNamesQuery.data?.get(deviceId),
+          deviceName: deviceId ? deviceNamesQuery.data?.get(deviceId) : undefined,
         },
         createCdkBatch,
       );
@@ -200,34 +201,23 @@ export function ActivationCodeDialog({
               </Flex>
               <Flex direction="column" gap="2">
                 <Text as="label" size="2" htmlFor="afdian-cdk-device">
-                  {t("设备")}</Text>
-                {deviceOptions.length ? (
-                  <Select.Root value={deviceId} onValueChange={setDeviceId} disabled={busy}>
-                    <Select.Trigger id="afdian-cdk-device" placeholder={t("选择设备")} />
-                    <Select.Content position="popper" container={selectContainer}>
-                      {deviceOptions.map((device) => (
-                        <Select.Item key={device} value={device}>
-                          {deviceNamesQuery.data?.get(device) || device}
-                        </Select.Item>
-                      ))}
-                    </Select.Content>
-                  </Select.Root>
-                ) : (
-                  <TextField.Root
-                    id="afdian-cdk-device"
-                    placeholder={t("设备 ID")}
-                    value={deviceId}
-                    disabled={busy || !resourceId}
-                    onChange={(event) => setDeviceId(event.target.value)}
-                  />
-                )}
+                  {t("设备款式")}</Text>
+                <CdkSkuSelect
+                  id="afdian-cdk-device"
+                  deviceId={deviceId}
+                  onDeviceChange={setDeviceId}
+                  devices={deviceOptions}
+                  names={deviceNamesQuery.data}
+                  disabled={busy || !resourceId}
+                  container={selectContainer}
+                />
               </Flex>
             </>
           )}
           {draft && (
             <>
               <Text size="2">
-                {t("资源：")}{draft.resourceName}<br />{t("设备：")}{draft.deviceName || draft.deviceId}
+                {t("资源：")}{draft.resourceName}<br />{t("设备：")}{draft.deviceName || draft.deviceId || t("通用 CDK")}
               </Text>
               <Flex direction="column" gap="2">
                 <Text as="label" size="2" htmlFor="afdian-cdk-code">
@@ -279,7 +269,7 @@ export function ActivationCodeDialog({
                 {t("发送")}</Button>
             ) : (
               <Button
-                disabled={busy || !allowed || !connected || !selectedResource || !deviceId.trim() || resourcesQuery.isError}
+                disabled={busy || !allowed || !connected || !selectedResource || deviceId?.trim() === "" || resourcesQuery.isError}
                 onClick={() => void generate()}
               >
                 {generating && <Spinner size="1" />}

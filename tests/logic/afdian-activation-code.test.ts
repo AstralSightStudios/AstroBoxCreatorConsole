@@ -53,7 +53,19 @@ describe("爱发电激活码私信", () => {
     expect(draft.content).not.toContain("device-1");
   });
 
-  test("缺少资源或设备时不调用生成接口", async () => {
+  test("通用激活码发放时不指定 SKU，私信提示兑换时选择", async () => {
+    const draft = await generateActivationCodeDraft(
+      { resourceId: resource.resourceId, resourceName: resource.resourceName },
+      async (body) => {
+        expect(body).toEqual({ resourceId: resource.resourceId, quantity: 1 });
+        return { ...batch(), deviceId: "" };
+      },
+    );
+    expect(draft.deviceId).toBe("");
+    expect(draft.content).toContain("适用设备：兑换时选择款式");
+  });
+
+  test("缺少资源或填写空白设备时不调用生成接口", async () => {
     let calls = 0;
     const create = async () => { calls += 1; return batch(); };
     await expect(generateActivationCodeDraft({ ...resource, resourceId: " " }, create)).rejects.toThrow("请先选择资源");

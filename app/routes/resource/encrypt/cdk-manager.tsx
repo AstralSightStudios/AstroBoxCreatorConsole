@@ -33,7 +33,10 @@ import {
   restoreSellerCdk,
   revokeSellerCdk,
   type CdkStatus,
+  type CreateCdkBatchResponse,
 } from "~/api/astrobox/order";
+import { CdkSkuSelect } from "~/components/resource/CdkSkuSelect";
+import { loadDeviceNameMap } from "~/logic/devices/catalog";
 import { useDebouncedValue } from "~/logic/use-debounced-value";
 import { loadOwnedCatalogResourcesForCurrentUser } from "~/logic/publish/resources";
 import { SectionCard } from "~/routes/resource/publish/components/shared";
@@ -73,11 +76,18 @@ export function CdkManager() {
   const { t } = useCcI18n();
 const queryClient = useQueryClient();
 const [resourceId, setResourceId] = useState("");
-const [deviceId, setDeviceId] = useState("");
+const [deviceId, setDeviceId] = useState<string | undefined>("");
 const [quantity, setQuantity] = useState("10");
 const [statusFilter, setStatusFilter] = useState<"all" | CdkStatus>("all");
 const [keyword, setKeyword] = useState("");
-const [generatedCodes, setGeneratedCodes] = useState<string[]>([]);
+const [generatedBatch, setGeneratedBatch] = useState<CreateCdkBatchResponse>();
+const generatedCodes = generatedBatch?.resourceId === resourceId ? generatedBatch.codes : [];
+const { data: deviceNames } = useQuery({
+  queryKey: ["deviceNameMap"],
+  queryFn: loadDeviceNameMap,
+  staleTime: Infinity,
+  retry: false,
+});
 
 const {
   data: ownedResources = [],
@@ -105,12 +115,11 @@ const deviceOptions = useMemo(() => {
     .filter(Boolean);
 }, [selectedResource]);
 
-// 切换资源后，把设备选择重置到该资源的第一个可用设备
 useEffect(() => {
   setDeviceId((prev) =>
-    deviceOptions.includes(prev) ? prev : deviceOptions[0] ?? "",
+    prev === undefined || deviceOptions.includes(prev) ? prev : deviceOptions[0] ?? "",
   );
-  setGeneratedCodes([]);
+  setGeneratedBatch(undefined);
 }, [resourceId, deviceOptions]);
 
 // 搜索、状态筛选与分页都交给服务端：旧接口一次最多 500 条，超过的部分既看不到也搜不到
@@ -173,15 +182,12 @@ const cdksError = cdksErrorRaw
   : "";
 
 const generateMutation = useMutation({
-  mutationFn: (body: {
-    resourceId: string;
-    deviceId: string;
-    quantity: number;
-  }) => createCdkBatch(body),
+  mutationFn: createCdkBatch,
   onSuccess: (res) => {
-    setGeneratedCodes(res.codes);
+    setGeneratedBatch(res);
     toast.success(t("已生成 {1} 个 CDK", [res.codes.length]));
-    queryClient.invalidateQueries({ queryKey: ["sellerCdks", resourceId] });
+    void queryClient.invalidateQueries({ queryKey: ["sellerCdks", res.resourceId] });
+    void queryClient.invalidateQueries({ queryKey: ["sellerUnredeemedCdks", res.resourceId] });
   },
   onError: (err) => {
     toast.error((err as Error)?.message || ccT("生成失败"));
@@ -213,7 +219,7 @@ const handleGenerate = () => {
     toast.error(ccT("请先选择资源"));
     return;
   }
-  if (!deviceId) {
+  if (deviceId !== undefined && !deviceId.trim()) {
     toast.error(ccT("请选择或填写设备"));
     return;
   }
@@ -226,15 +232,12 @@ const handleGenerate = () => {
     toast.error(ccT("单次最多生成 200 个"));
     return;
   }
-  generateMutation.mutate({ resourceId, deviceId, quantity: qty });
+  generateMutation.mutate({ resourceId, deviceId: deviceId?.trim(), quantity: qty });
 };
 
 
 return (
-  <SectionCard
-    title={t("CDK 激活码管理")}
-    description={t("为单个资源的指定设备批量生成 CDK，用户可在 AstroBox 客户端兑换解锁")}
-  >
+  <SectionCard title={t("CDK 激活码管理")}>
     <div className="flex flex-col gap-4">
       {resourcesError && (
         <Callout.Root color="red" variant="soft" className="bg-transparent! p-3!">
@@ -276,29 +279,17 @@ return (
               </Select.Root>
             </label>
 
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs text-white/55">{t("设备")}</span>
-              {deviceOptions.length > 0 ? (
-                <Select.Root value={deviceId} onValueChange={setDeviceId}>
-                  <Select.Trigger placeholder={t("选择设备")} className="w-full" />
-                  <Select.Content position="popper">
-                    {deviceOptions.map((device) => (
-                      <Select.Item key={device} value={device}>
-                        {device}
-                      </Select.Item>
-                    ))}
-                  </Select.Content>
-                </Select.Root>
-              ) : (
-                <TextField.Root
-                  size="2"
-                  placeholder={t("设备 ID")}
-                  value={deviceId}
-                  onChange={(e) => setDeviceId(e.target.value)}
-                  radius="large"
-                />
-              )}
-            </label>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs text-white/55" htmlFor="batch-cdk-device">{t("设备款式")}</label>
+              <CdkSkuSelect
+                id="batch-cdk-device"
+                deviceId={deviceId}
+                onDeviceChange={setDeviceId}
+                devices={deviceOptions}
+                names={deviceNames}
+                disabled={!resourceId || generateMutation.isPending}
+              />
+            </div>
 
             <label className="flex flex-col gap-1.5">
               <span className="text-xs text-white/55">{t("数量（1-200）")}</span>
@@ -329,7 +320,7 @@ return (
             </Button>
           </div>
 
-          {generatedCodes.length > 0 && (
+          {generatedBatch && generatedCodes.length > 0 && (
             <div className="rounded-xl border border-green-500/20 bg-green-500/5 p-3.5">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-white">
@@ -352,7 +343,7 @@ return (
                     variant="soft"
                     onClick={() =>
                       downloadTextFile(
-                        `cdk-${resourceId}-${deviceId}-${Date.now()}.txt`,
+                        `cdk-${generatedBatch.resourceId}-${generatedBatch.deviceId || "universal"}-${generatedBatch.batchId}.txt`,
                         generatedCodes.join("\n"),
                       )
                     }
@@ -471,7 +462,10 @@ return (
                           {item.code}
                         </code>
                       </Table.Cell>
-                      <Table.Cell>{item.deviceId}</Table.Cell>
+                      <Table.Cell>
+                        {item.universal && <Badge variant="soft" color="gray">{t("通用 CDK")}</Badge>}
+                        {item.deviceId && <span className={item.universal ? "ml-2" : undefined}>{deviceNames?.get(item.deviceId) || item.deviceId}</span>}
+                      </Table.Cell>
                       <Table.Cell>
                         <Badge color={CDK_STATUS_META[item.status].color} variant="soft">
                           {t(CDK_STATUS_META[item.status].label)}

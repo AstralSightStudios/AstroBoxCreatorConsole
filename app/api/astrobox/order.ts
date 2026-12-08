@@ -136,7 +136,8 @@ export interface SellerResourceFileKey {
 
 export interface CreateCdkBatchBody {
     resourceId: string;
-    deviceId: string;
+    /** Omit to let the buyer select a SKU during redemption. */
+    deviceId?: string;
     quantity: number;
     deviceSlots?: number;
 }
@@ -154,6 +155,7 @@ export interface CdkListItem {
     code: string;
     resourceId: string;
     deviceId: string;
+    universal?: boolean;
     status: CdkStatus;
     batchId: string;
     redeemedByUserId: string;
