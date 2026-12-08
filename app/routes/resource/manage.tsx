@@ -1,4 +1,6 @@
-import { useCcI18n, ccT } from "~/i18n/core";
+import { useCcI18n, ccT, getCcLangTag } from "~/i18n/core";
+import { useQuery } from "@tanstack/react-query";
+import { getResourceListStats, type ResourceListStats } from "~/api/astrobox/resource";
 import {
   ArchiveIcon,
   CopyIcon,
@@ -11,7 +13,9 @@ import {
   Spinner,
   Badge,
   Dialog,
+  Button,
   SegmentedControl,
+  Select,
 } from "~/components/ScaleAwareThemes";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -35,11 +39,20 @@ import {
   prefetchOpenSubmissionIndex,
 } from "~/logic/publish/staging-submission";
 import { log } from "~/logic/logging";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatResourceType } from "~/logic/publish/resource-type";
 
+const SORT_LABELS = {
+  default: "resourceManage.sort.default",
+  downloads: "下载量",
+  views: "浏览量",
+  rating: "平均评分",
+} as const;
+type ResourceSort = keyof typeof SORT_LABELS;
+const SORT_MODES = Object.keys(SORT_LABELS) as ResourceSort[];
+
 export default function ResourceManage() {
-  const { t } = useCcI18n();
+  const { t, lang } = useCcI18n();
   const navigate = useNavigate();
   const [items, setItems] = useState<ResourceCatalogContext[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +63,29 @@ export default function ResourceManage() {
   const [deleteTarget, setDeleteTarget] =
     useState<ResourceCatalogContext | null>(null);
   const viewMode = useListViewMode("resource-manage-view");
+  const [sort, setSort] = useState<ResourceSort>("default");
+  const ids = useMemo(() => [...new Set(items.map((item) => item.entry.id))], [items]);
+  const listStats = useQuery({
+    queryKey: ["published-resource-list-stats", ids],
+    queryFn: () => getResourceListStats(ids),
+    enabled: sort !== "default" && ids.length > 0,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const stats = listStats.data;
+  const sortedItems = useMemo(() => {
+    if (sort === "default" || !stats) return items;
+    // Equal or unavailable values keep their relative order in the catalog.
+    const value = (item: ResourceCatalogContext) => stats.get(item.entry.id)?.[sort] ?? 0;
+    return [...items].sort((a, b) => value(b) - value(a));
+  }, [items, sort, stats]);
+  const metric = sort !== "default" && stats ? sort : null;
+  const locale = getCcLangTag(lang);
+  const formatMetric = (entry: ResourceListStats | undefined) => {
+    if (!metric) return null;
+    const value = entry?.[metric] ?? (metric === "rating" ? null : 0);
+    return value === null ? "—" : value.toLocaleString(locale, { maximumFractionDigits: 2 });
+  };
 
   useEffect(() => {
     let active = true;
@@ -227,6 +263,33 @@ export default function ResourceManage() {
         />
 
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2">
+          {!loading && !error && items.length > 0 && (
+            <div className="flex items-center justify-end gap-2">
+              {sort !== "default" && listStats.isFetching && (
+                <span role="status" aria-label={t("正在载入...")}><Spinner size="1" /></span>
+              )}
+              <Select.Root
+                value={sort}
+                size="1"
+                onValueChange={(value) => setSort(value as ResourceSort)}
+              >
+                <Select.Trigger aria-label={t("resourceManage.sort.label")} />
+                <Select.Content position="popper">
+                  {SORT_MODES.map((mode) => (
+                    <Select.Item key={mode} value={mode}>{t(SORT_LABELS[mode])}</Select.Item>
+                  ))}
+                </Select.Content>
+              </Select.Root>
+            </div>
+          )}
+          {sort !== "default" && listStats.isError && (
+            <div className="flex items-center justify-end gap-2 text-sm" role="status">
+              <span>{t("resourceManage.sort.unavailable")}</span>
+              <Button size="1" variant="soft" onClick={() => void listStats.refetch()}>
+                {t("重试")}
+              </Button>
+            </div>
+          )}
           {selectError && (
             <Callout.Root color="yellow" variant="soft" highContrast>
               <Callout.Icon>
@@ -277,11 +340,16 @@ export default function ResourceManage() {
                     <Table.ColumnHeaderCell>{t("名称")}</Table.ColumnHeaderCell>
                     <Table.ColumnHeaderCell>{t("类型")}</Table.ColumnHeaderCell>
                     <Table.ColumnHeaderCell>{t("仓库")}</Table.ColumnHeaderCell>
+                    {metric && (
+                      <Table.ColumnHeaderCell aria-sort="descending">
+                        {t(SORT_LABELS[metric])}
+                      </Table.ColumnHeaderCell>
+                    )}
                     <Table.ColumnHeaderCell>{t("操作")}</Table.ColumnHeaderCell>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
-                  {items.map((item) => (
+                  {sortedItems.map((item) => (
                     <Table.Row
                       key={item.entry.id}
                       className={`cursor-pointer hover:bg-neutral-700 active:bg-neutral-700 ${
@@ -300,6 +368,9 @@ export default function ResourceManage() {
                       <Table.Cell>
                         {item.entry.repo_owner}/{item.entry.repo_name}
                       </Table.Cell>
+                      {metric && (
+                        <Table.Cell>{formatMetric(stats?.get(item.entry.id))}</Table.Cell>
+                      )}
                       <Table.Cell>
                         <ResourceActionMenu
                           item={item}
@@ -316,10 +387,12 @@ export default function ResourceManage() {
           )}
           {!loading && !error && items.length > 0 && viewMode.resolved === "card" && (
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-              {items.map((item) => (
+              {sortedItems.map((item) => (
                 <ManageResourceCard
                   key={item.entry.id}
                   item={item}
+                  metricLabel={metric ? t(SORT_LABELS[metric]) : undefined}
+                  metricValue={formatMetric(stats?.get(item.entry.id))}
                   selecting={selectingId === item.entry.id}
                   onSelect={() => void handleSelect(item)}
                   onDelete={() => setDeleteTarget(item)}
@@ -356,11 +429,15 @@ function paidTypeLabel(paidType: string): string {
  */
 function ManageResourceCard({
   item,
+  metricLabel,
+  metricValue,
   selecting,
   onSelect,
   onDelete,
 }: {
   item: ResourceCatalogContext;
+  metricLabel?: string;
+  metricValue: string | null;
   selecting: boolean;
   onSelect: () => void;
   onDelete: () => void;
@@ -412,6 +489,9 @@ function ManageResourceCard({
             >
               {paidTypeLabel(entry.paid_type)}
             </Badge>
+            {metricValue !== null && (
+              <span className="text-xs text-white/60">{metricLabel} {metricValue}</span>
+            )}
             {selecting ? <Spinner size="1" /> : null}
           </div>
 

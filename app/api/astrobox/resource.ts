@@ -1,5 +1,28 @@
 import { ApiError, sendApiRequest } from "./request";
 
+export interface ResourceListStats {
+  id: string;
+  downloads: number;
+  views: number;
+  rating: number | null;
+  ratingCount: number;
+}
+
+export async function getResourceListStats(ids: readonly string[]) {
+  const batchSize = 200;
+  const byId = new Map<string, ResourceListStats>();
+  for (let start = 0; start < ids.length; start += batchSize) {
+    const { items } = await sendApiRequest<{ items: ResourceListStats[] }>(
+      "/resource/list_stats",
+      "POST",
+      undefined,
+      { ids: ids.slice(start, start + batchSize) },
+    );
+    for (const item of items) byId.set(item.id, item);
+  }
+  return byId;
+}
+
 export interface SubmitResourceCryptoInfoBody {
   id: string;
   deviceId: string;
