@@ -6,7 +6,6 @@ import PageHeader from "~/components/page-header";
 import Page from "~/layout/page";
 import { hasCreatorPlusOrAbove } from "~/logic/account/permissions";
 import { useDisplayAccount } from "~/logic/account/store";
-import { shouldHideAfdianInEmbed, useAbEmbedState } from "~/logic/ab-embed-bridge";
 import {
   availableEncryptTabs,
   resolveEncryptTab,
@@ -29,15 +28,11 @@ const TAB_TRIGGER_CLASS =
 export default function ResourceEncrypt() {
   const { t } = useCcI18n();
   const displayAccount = useDisplayAccount();
-  const embedState = useAbEmbedState();
-  const hideAfdian = shouldHideAfdianInEmbed(embedState);
   const isVip = hasCreatorPlusOrAbove(displayAccount.plan);
   const [params, setParams] = useSearchParams();
-  const allTabs = availableEncryptTabs(isVip);
-  const tabs = hideAfdian ? allTabs.filter((item) => item.key !== "reissue") : allTabs;
-  const resolvedTab = resolveEncryptTab(params.get("tab"), isVip);
-  const tab: EncryptTab =
-    hideAfdian && resolvedTab === "reissue" ? (tabs[0]?.key ?? "platform") : resolvedTab;
+  // 补单使用开发者 API 凭据，无需爱发电网页登录会话。嵌入版保留同样的会员校验。
+  const tabs = availableEncryptTabs(isVip);
+  const tab = resolveEncryptTab(params.get("tab"), isVip);
 
   // 分页签只在首次打开时才挂载（避免一进页面就并发拉取所有管理卡片的数据），
   // 挂载后保持存活、只隐藏：爱发电凭据、已拉取的订单、选中的资源切换页签不会丢。
