@@ -1,3 +1,4 @@
+import { articleParts, ArticlePreview } from "~/components/ArticlePreview";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,6 +28,8 @@ import PageHeader from "~/components/page-header";
 import Page from "~/layout/page";
 import {
   createMyArticle,
+  updateMyArticle,
+  type CommunityArticleItem,
   deleteMyArticle,
   listMyArticles,
   submitMyArticle,
@@ -59,24 +62,53 @@ export default function ArticlesPage() {
   const [insertResourceId, setInsertResourceId] = useState("");
   const [insertPluginName, setInsertPluginName] = useState("");
 
+  const [resourceIds, setResourceIds] = useState<string[]>([]);
+  const [pluginNames, setPluginNames] = useState<string[]>([]);
+  const [editing, setEditing] = useState("");
+  const [preview, setPreview] = useState(false);
+  const [loadedCover, setLoadedCover] = useState("");
+  const openEditor = (item?: CommunityArticleItem) => {
+    const inline = articleParts(item?.bodyMarkdown ?? "").refs;
+    setResourceIds(item?.resourceIds.filter(id => !inline.some(r => r.kind === "resource" && r.value === id)) ?? []);
+    setPluginNames(item?.pluginNames.filter(name => !inline.some(r => r.kind === "plugin" && r.value === name)) ?? []);
+    setInsertPluginName("");
+    setInsertResourceId("");
+    setEditing(item?.id ?? "");
+    setTitle(item?.title ?? "");
+    setTag(item?.tag || t("专题推荐"));
+    setSubtitle(item?.subtitle ?? "");
+    setIntroduction(item?.introduction ?? "");
+    setCoverUrl(item?.coverUrl ?? "");
+    setAccentColor(item?.accentColor ?? "");
+    setTextToBlack(!!item?.textToBlack);
+    setBodyMarkdown(item?.bodyMarkdown ?? "");
+    setPreview(false);
+    setLoadedCover("");
+    setDialogOpen(true);
+  };
+  const { refs, length } = articleParts(bodyMarkdown, resourceIds, pluginNames);
   const articlesQuery = useQuery({
     queryKey: ["my-articles"],
     queryFn: () => listMyArticles(),
   });
 
   const createMutation = useMutation({
-    mutationFn: (submitImmediately: boolean) =>
-      createMyArticle({
+    mutationFn: async (submitImmediately: boolean) => {
+      const payload = {
         title: title.trim(),
-        subtitle: subtitle.trim() || undefined,
+        subtitle: subtitle.trim(),
         tag: tag.trim() || t("社区专题"),
         introduction: introduction.trim(),
         coverUrl: coverUrl.trim(),
-        accentColor: accentColor.trim() || undefined,
+        accentColor: accentColor.trim(),
         textToBlack,
+        resourceIds, pluginNames,
         bodyMarkdown,
-        submitImmediately,
-      }),
+      };
+      if (!editing) return createMyArticle({ ...payload, submitImmediately });
+      const saved = await updateMyArticle(editing, payload);
+      return submitImmediately ? submitMyArticle(editing) : saved;
+    },
     onSuccess: (_, submitImmediately) => {
       toast.success(submitImmediately ? t("专题已提交审核") : t("已保存为草稿"));
       setDialogOpen(false);
@@ -112,14 +144,14 @@ export default function ArticlesPage() {
 
   const appendResourceDirective = () => {
     const id = insertResourceId.trim();
-    if (!id) return;
+    if (!id || /["{}]/.test(id) || refs.length >= 4) return;
     setBodyMarkdown((prev) => `${prev}${prev.endsWith("\n") || !prev ? "" : "\n\n"}::resource{id="${id}"}\n`);
     setInsertResourceId("");
   };
 
   const appendPluginDirective = () => {
     const name = insertPluginName.trim();
-    if (!name) return;
+    if (!name || /["{}]/.test(name) || refs.length >= 4) return;
     setBodyMarkdown((prev) => `${prev}${prev.endsWith("\n") || !prev ? "" : "\n\n"}::plugin{name="${name}"}\n`);
     setInsertPluginName("");
   };
@@ -128,7 +160,7 @@ export default function ArticlesPage() {
     title.trim().length >= 2 &&
     introduction.trim().length >= 5 &&
     /^https?:\/\//.test(coverUrl.trim()) &&
-    bodyMarkdown.trim().length >= 20;
+    length >= 20 && refs.length <= 4 && tag.trim() && loadedCover === coverUrl.trim();
 
   const items = articlesQuery.data?.items ?? [];
 
@@ -140,7 +172,7 @@ export default function ArticlesPage() {
           description={t("所有登录用户均可投稿社区专题。正文中引用过的作品将自动反向关联到作品详情页「关联专题」中。")}
           icon={<ArticleIcon size={25} className="text-purple-300" />}
           action={
-            <Button onClick={() => setDialogOpen(true)}>
+            <Button onClick={() => openEditor()}>
               <PlusIcon size={16} />
               {t("撰写新专题")}</Button>
           }
@@ -156,7 +188,7 @@ export default function ArticlesPage() {
             <ArticleIcon size={36} className="opacity-50" />
             <Text size="2" color="gray">
               {t("还没有投稿过专题文章，分享你的作品盘点、评测或使用指南吧。")}</Text>
-            <Button variant="soft" onClick={() => setDialogOpen(true)}>
+            <Button variant="soft" onClick={() => openEditor()}>
               {t("开始撰写")}</Button>
           </Flex>
         </Card>
@@ -170,7 +202,7 @@ export default function ArticlesPage() {
                   <img
                     src={article.coverUrl}
                     alt={article.title}
-                    className="h-24 w-42 shrink-0 rounded-xl bg-white/5 object-cover"
+                    className="size-24 shrink-0 rounded-xl bg-white/5 object-contain"
                   />
                   <Flex direction="column" gap="1.5" className="min-w-0 flex-1">
                     <Flex align="center" gap="2" wrap="wrap">
@@ -194,6 +226,7 @@ export default function ArticlesPage() {
                     )}
                   </Flex>
                   <Flex gap="2" align="center">
+                    <Button variant="soft" onClick={() => openEditor(article)}>{t("编辑与预览")}</Button>
                     {(article.status === "draft" || article.status === "rejected") && (
                       <Button
                         size="2"
@@ -251,6 +284,7 @@ export default function ArticlesPage() {
               </label>
             </Flex>
 
+            <TextField.Root value={subtitle} maxLength={140} placeholder={t("详情页副标题（选填）")} onChange={e => setSubtitle(e.target.value)} />
             <label className="flex flex-col gap-1">
               <Text size="2" weight="medium">
                 {t("导语简介 *")}</Text>
@@ -265,7 +299,7 @@ export default function ArticlesPage() {
             <Flex gap="3" wrap="wrap" align="end">
               <label className="flex flex-1 min-w-[260px] flex-col gap-1">
                 <Text size="2" weight="medium">
-                  {t("封面图 URL（建议 16:9 横图）*")}</Text>
+                  {t("封面图 URL *")}</Text>
                 <TextField.Root
                   value={coverUrl}
                   placeholder="https://..."
@@ -283,10 +317,20 @@ export default function ArticlesPage() {
               </label>
             </Flex>
 
+            <Text size="1" color="gray">
+              {t("探索主卡接近方形，专题栏为方形，详情封面随屏幕宽度裁切。请将主体放在中央，底部为标题和简介留白。")}
+            </Text>
+            {/^https?:\/\//i.test(coverUrl.trim()) && <Flex gap="3" align="center">
+              <img key={coverUrl} alt="" src={coverUrl.trim()} referrerPolicy="no-referrer" className="size-24 shrink-0 rounded-xl object-contain"
+                onLoad={() => setLoadedCover(coverUrl.trim())} onError={() => setLoadedCover("")} />
+              <Text size="1" color={loadedCover === coverUrl.trim() ? "gray" : "amber"}>
+                {loadedCover === coverUrl.trim() ? t("封面将与正文一并审核，请确保主体清晰且裁切后仍完整。") : t("尚未加载到封面，请检查图片链接。")}
+              </Text>
+            </Flex>}
             <Flex align="center" gap="2">
               <Switch checked={textToBlack} onCheckedChange={setTextToBlack} />
               <Text size="2" color="gray">
-                {t("浅色封面图（使用深色封面文字）")}</Text>
+                {t("探索卡片使用深色文字（详情页始终为白字）")}</Text>
             </Flex>
 
             <Flex direction="column" gap="2" className="rounded-xl border border-white/10 p-3">
@@ -299,9 +343,12 @@ export default function ArticlesPage() {
                   value={insertResourceId}
                   onChange={(e) => setInsertResourceId(e.target.value)}
                 />
-                <Button variant="soft" size="2" type="button" onClick={appendResourceDirective}>
+                <Button variant="soft" size="2" type="button" disabled={!insertResourceId.trim() || refs.length >= 4} onClick={appendResourceDirective}>
                   <CubeIcon size={14} />
                   {t("插入作品卡")}</Button>
+                <Button size="2" variant="outline" disabled={!insertResourceId.trim() || refs.length >= 4}
+                  onClick={() => { setResourceIds([...new Set([...resourceIds, insertResourceId.trim()])]); setInsertResourceId(""); }}>
+                  {t("仅关联")}</Button>
               </Flex>
               <Flex gap="2" wrap="wrap">
                 <TextField.Root
@@ -310,9 +357,18 @@ export default function ArticlesPage() {
                   value={insertPluginName}
                   onChange={(e) => setInsertPluginName(e.target.value)}
                 />
-                <Button variant="soft" size="2" type="button" onClick={appendPluginDirective}>
+                <Button variant="soft" size="2" type="button" disabled={!insertPluginName.trim() || refs.length >= 4} onClick={appendPluginDirective}>
                   <PuzzlePieceIcon size={14} />
                   {t("插入插件卡")}</Button>
+                <Button size="2" variant="outline" disabled={!insertPluginName.trim() || refs.length >= 4}
+                  onClick={() => { setPluginNames([...new Set([...pluginNames, insertPluginName.trim()])]); setInsertPluginName(""); }}>
+                  {t("仅关联")}</Button>
+              </Flex>
+              <Flex wrap="wrap" gap="2">
+                {resourceIds.map(id => <Button variant="soft" size="1" key={id} onClick={() => setResourceIds(resourceIds.filter(i => i !== id))}>
+                  <CubeIcon />{id} ×</Button>)}
+                {pluginNames.map(name => <Button variant="soft" size="1" key={"plugin:" + name} onClick={() => setPluginNames(pluginNames.filter(n => n !== name))}>
+                  <PuzzlePieceIcon />{name} ×</Button>)}
               </Flex>
             </Flex>
 
@@ -320,14 +376,20 @@ export default function ArticlesPage() {
               <Text size="2" weight="medium">
                 {t("正文 Markdown（至少 20 字）*")}</Text>
               <TextArea
-                rows={8}
+                rows={8} maxLength={40000}
                 value={bodyMarkdown}
                 placeholder={t("使用 Markdown 编写正文...")}
                 onChange={(e) => setBodyMarkdown(e.target.value)}
               />
             </label>
 
-            <Flex justify="end" gap="2" mt="2">
+            <Flex gap="2" align="center" justify="between">
+              <Text size="2" color={refs.length > 4 ? "red" : "gray"}>{t("正文")} {length} · {t("作品与插件合计")} {refs.length}/4</Text>
+              <Button variant="soft" onClick={() => setPreview(!preview)}>{preview ? t("收起预览") : t("预览")}</Button>
+            </Flex>
+            {preview && <ArticlePreview article={{ title, subtitle, tag, introduction, bodyMarkdown, textToBlack, coverUrl, accentColor, resourceIds, pluginNames }} />}
+            {editing && <Text color="amber" size="1">{t("保存修改会使原投稿退回草稿，重新审核通过后展示。")}</Text>}
+            <Flex justify="end" gap="2" mt="2" wrap="wrap">
               <Dialog.Close>
                 <Button variant="soft" color="gray">
                   {t("取消")}</Button>

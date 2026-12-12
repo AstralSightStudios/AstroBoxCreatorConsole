@@ -9,15 +9,16 @@ export interface AdminFeaturedNoteItem {
     senderDisplayName: string;
     senderAvatar: string;
     content: string;
+    images?: string[];
     likes: number;
     featuredAt: string | null;
     recommendBlocked: boolean;
     recommendBlockReason: string | null;
 }
 
-export function listAdminFeaturedNotes(blocked?: "all" | "0" | "1") {
-    const query = blocked && blocked !== "all" ? `?blocked=${blocked}` : "";
-    return sendApiRequest<{ items: AdminFeaturedNoteItem[] }>(
+export function listAdminFeaturedNotes(blocked?: "all" | "0" | "1", page = 1) {
+    const query = `?page=${page}` + (blocked && blocked !== "all" ? `&blocked=${blocked}` : "");
+    return sendApiRequest<{ items: AdminFeaturedNoteItem[]; more: boolean }>(
         `/admin/comments/featured${query}`,
         "GET",
     );

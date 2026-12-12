@@ -1,3 +1,4 @@
+import { ArticlePreview } from "~/components/ArticlePreview";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,6 +37,7 @@ export default function AdminCommunityPage() {
   const [articleStatus, setArticleStatus] = useState("pending");
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [articleRejectReasons, setArticleRejectReasons] = useState<Record<string, string>>({});
+  const [notesPage, setNotesPage] = useState(1);
   const [blockedFilter, setBlockedFilter] = useState<"all" | "0" | "1">("all");
 
   const eventsQuery = useQuery({
@@ -49,20 +51,22 @@ export default function AdminCommunityPage() {
   });
 
   const notesQuery = useQuery({
-    queryKey: ["admin-featured-notes", blockedFilter],
-    queryFn: () => listAdminFeaturedNotes(blockedFilter),
+    queryKey: ["admin-featured-notes", blockedFilter, notesPage],
+    queryFn: () => listAdminFeaturedNotes(blockedFilter, notesPage),
   });
 
   const reviewArticleMutation = useMutation({
     mutationFn: ({
       articleId,
       decision,
+      updatedAt,
       reason,
     }: {
       articleId: string;
       decision: "approved" | "rejected";
+      updatedAt: string;
       reason?: string;
-    }) => reviewAdminArticle(articleId, { decision, reason }),
+    }) => reviewAdminArticle(articleId, { decision, reason, updatedAt }),
     onSuccess: (_, vars) => {
       toast.success(vars.decision === "approved" ? t("已通过该专题投稿") : t("已驳回该专题投稿"));
       void queryClient.invalidateQueries({ queryKey: ["admin-articles"] });
@@ -74,12 +78,14 @@ export default function AdminCommunityPage() {
     mutationFn: ({
       eventId,
       decision,
+      updatedAt,
       reason,
     }: {
       eventId: string;
       decision: "approved" | "rejected";
+      updatedAt: string;
       reason?: string;
-    }) => reviewAdminEvent(eventId, { decision, reason }),
+    }) => reviewAdminEvent(eventId, { decision, reason, updatedAt }),
     onSuccess: (_, vars) => {
       toast.success(vars.decision === "approved" ? t("已通过该活动") : t("已驳回该活动"));
       void queryClient.invalidateQueries({ queryKey: ["admin-events"] });
@@ -200,9 +206,10 @@ export default function AdminCommunityPage() {
                       />
                       <Button
                         color="green"
-                        disabled={reviewMutation.isPending}
+                        disabled={reviewMutation.isPending || ev.status !== "pending"}
                         onClick={() =>
                           reviewMutation.mutate({
+                            updatedAt: ev.updatedAt,
                             eventId: ev.id,
                             decision: "approved",
                           })
@@ -212,9 +219,10 @@ export default function AdminCommunityPage() {
                       <Button
                         color="red"
                         variant="soft"
-                        disabled={reviewMutation.isPending}
+                        disabled={reviewMutation.isPending || ev.status !== "pending"}
                         onClick={() =>
                           reviewMutation.mutate({
+                            updatedAt: ev.updatedAt,
                             eventId: ev.id,
                             decision: "rejected",
                             reason: rejectReasons[ev.id],
@@ -261,7 +269,7 @@ export default function AdminCommunityPage() {
                       <img
                         src={article.coverUrl}
                         alt={article.title}
-                        className="h-24 w-42 shrink-0 rounded-xl bg-white/5 object-cover"
+                        className="size-24 shrink-0 rounded-xl bg-white/5 object-contain"
                       />
                       <Flex direction="column" gap="1.5" className="min-w-0 flex-1">
                         <Flex gap="2" align="center" wrap="wrap">
@@ -282,6 +290,10 @@ export default function AdminCommunityPage() {
                         </Text>
                       </Flex>
                     </Flex>
+                    <details>
+                      <summary className="cursor-pointer text-sm">{t("核对封面、正文和引用卡片")}</summary>
+                      <ArticlePreview article={{ ...article, bodyMarkdown: article.bodyMarkdown || "" }} />
+                    </details>
                     {article.bodyMarkdown && (
                       <Text size="2" className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-white/4 p-3">
                         {article.bodyMarkdown}
@@ -301,9 +313,10 @@ export default function AdminCommunityPage() {
                       />
                       <Button
                         color="green"
-                        disabled={reviewArticleMutation.isPending}
+                        disabled={reviewArticleMutation.isPending || article.status !== "pending"}
                         onClick={() =>
                           reviewArticleMutation.mutate({
+                            updatedAt: article.updatedAt,
                             articleId: article.id,
                             decision: "approved",
                           })
@@ -313,9 +326,10 @@ export default function AdminCommunityPage() {
                       <Button
                         color="red"
                         variant="soft"
-                        disabled={reviewArticleMutation.isPending}
+                        disabled={reviewArticleMutation.isPending || article.status !== "pending"}
                         onClick={() =>
                           reviewArticleMutation.mutate({
+                            updatedAt: article.updatedAt,
                             articleId: article.id,
                             decision: "rejected",
                             reason: articleRejectReasons[article.id],
@@ -352,7 +366,7 @@ export default function AdminCommunityPage() {
             <Flex justify="end">
               <Select.Root
                 value={blockedFilter}
-                onValueChange={(v) => setBlockedFilter(v as "all" | "0" | "1")}
+                onValueChange={(v) => { setBlockedFilter(v as "all" | "0" | "1"); setNotesPage(1); }}
               >
                 <Select.Trigger />
                 <Select.Content>
@@ -397,6 +411,9 @@ export default function AdminCommunityPage() {
                       <Text size="2" className="whitespace-pre-wrap">
                         {note.content}
                       </Text>
+                      {!!note.images?.length && <div className="flex flex-wrap gap-2">
+                        {note.images.map((src, i) => <img loading="lazy" key={i} src={src} alt="" referrerPolicy="no-referrer" className="max-h-72 max-w-full rounded-lg object-contain" />)}
+                      </div>}
                     </Flex>
                     <Button
                       size="2"
@@ -417,6 +434,11 @@ export default function AdminCommunityPage() {
                 </Card>
               ))
             )}
+            <Flex justify="end" align="center" gap="2">
+              <Button variant="soft" disabled={notesPage <= 1} onClick={() => setNotesPage(notesPage - 1)}>{t("上一页")}</Button>
+              {notesPage}
+              <Button variant="soft" disabled={!notesQuery.data?.more} onClick={() => setNotesPage(notesPage + 1)}>{t("下一页")}</Button>
+            </Flex>
           </Flex>
         </Tabs.Content>
       </Tabs.Root>

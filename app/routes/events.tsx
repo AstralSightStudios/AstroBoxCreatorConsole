@@ -1,3 +1,4 @@
+import { DiscoverCardPreview } from "~/components/DiscoverCardPreview";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -368,7 +369,7 @@ export default function CreatorEventsPage() {
 
             <div>
               <Text as="label" size="1" color="gray">
-                {t("16:9 封面图 URL（必填）")}</Text>
+                {t("活动封面图 URL（必填）")}</Text>
               <TextField.Root
                 mt="1"
                 value={coverUrl}
@@ -377,6 +378,26 @@ export default function CreatorEventsPage() {
               />
             </div>
 
+            <Text size="1" color="gray">
+              {t("活动在资源页使用 16:9 顶图，探索主卡接近方形。请检查两种裁切，并为底部文字留白。")}
+            </Text>
+            {/^https?:\/\//i.test(coverUrl.trim()) && (
+              <div className="grid min-w-0 gap-3">
+                <Text size="1" color="gray">{t("探索主卡")}</Text>
+                <DiscoverCardPreview title={title} tag={badgeLabel} introduction={subtitle} coverUrl={coverUrl}
+                  accentColor="#1a1a2e" resourceIds={[...new Set([...selectedResources, ...manualResourceIds.split(/[\s,，]+/).filter(Boolean)])]} />
+                <Text size="1" color="gray">{t("活动弹窗")}</Text>
+                <div className="relative mx-auto flex aspect-video min-h-56 w-full max-w-[560px] flex-col justify-end overflow-hidden rounded-3xl bg-gray-900 p-5 text-white">
+                  <img alt="" src={coverUrl.trim()} className="absolute inset-0 size-full object-cover" />
+                  <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+                  <div className="relative flex flex-col gap-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-white/75">{badgeLabel}</span>
+                    <strong className="line-clamp-2 text-2xl font-bold leading-tight">{title}</strong>
+                    <p className="line-clamp-2 text-[13px] text-white/90">{subtitle}</p>
+                  </div>
+                </div>
+              </div>
+            )}
             {myOrgs.length > 0 && (
               <div>
                 <Text as="label" size="1" color="gray">

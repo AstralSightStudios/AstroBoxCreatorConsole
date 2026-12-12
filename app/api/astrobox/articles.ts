@@ -60,6 +60,12 @@ export function createMyArticle(payload: CreateArticlePayload) {
     );
 }
 
+export function updateMyArticle(id: string, payload: CreateArticlePayload) {
+    return sendApiRequest<{ item: CommunityArticleItem }>("/article/mine/update", "POST", undefined, {
+        ...payload, id,
+    });
+}
+
 export function submitMyArticle(id: string) {
     return sendApiRequest<{ item: CommunityArticleItem }>(
         "/article/mine/submit",
@@ -87,7 +93,7 @@ export function listAdminArticles(statusFilter = "pending") {
 
 export function reviewAdminArticle(
     articleId: string,
-    payload: { decision: "approved" | "rejected"; reason?: string },
+    payload: { decision: "approved" | "rejected"; reason?: string; updatedAt: string },
 ) {
     return sendApiRequest<CommunityArticleItem>(
         `/admin/articles/${encodeURIComponent(articleId)}/review`,

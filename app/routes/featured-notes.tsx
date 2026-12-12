@@ -1,5 +1,5 @@
 import { useCcI18n, ccT } from "~/i18n/core";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Avatar,
@@ -38,6 +38,7 @@ export default function FeaturedNotesPage() {
   const account = useDisplayAccount();
   const canFeatureNotes = hasCreatorPlusOrAbove(account.plan);
   const [selectedResourceId, setSelectedResourceId] = useState<string>("all");
+  const [page, setPage] = useState(1);
   const [onlyFeatured, setOnlyFeatured] = useState(false);
 
   const summaryQuery = useQuery({
@@ -46,13 +47,13 @@ export default function FeaturedNotesPage() {
   });
 
   const notesQuery = useQuery({
-    queryKey: ["creator-notes", selectedResourceId, onlyFeatured],
+    queryKey: ["creator-notes", selectedResourceId, onlyFeatured, page],
     queryFn: () =>
       listCreatorComments({
         resourceId: selectedResourceId === "all" ? undefined : selectedResourceId,
         onlyNotes: true,
         onlyFeatured,
-        page: 1,
+        page,
         pageSize: 50,
       }),
   });
@@ -64,7 +65,7 @@ export default function FeaturedNotesPage() {
       toast.success(
         vars.featured
           ? res.entersExplorePool === false
-            ? t("已精选展示在作品页（{1}/{2}，升级 CreatorPlus 后将自动进入探索页推荐池）", [res.featuredCount, res.maxFeatured])
+            ? t("已精选到作品页（{1}/{2}），暂不参与推荐", [res.featuredCount, res.maxFeatured])
             : t("已精选入探索推荐池（当前作品 {1}/{2}）", [res.featuredCount, res.maxFeatured])
           : t("已取消精选（当前作品 {1}/{2}）", [res.featuredCount, res.maxFeatured]),
       );
@@ -84,16 +85,6 @@ export default function FeaturedNotesPage() {
   });
 
   const comments = notesQuery.data?.comments ?? [];
-  const featuredCountMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const item of comments) {
-      if (item.isFeatured) {
-        map.set(item.resourceId, (map.get(item.resourceId) ?? 0) + 1);
-      }
-    }
-    return map;
-  }, [comments]);
-
   const resources = summaryQuery.data?.resources ?? [];
 
   return (
@@ -107,7 +98,7 @@ export default function FeaturedNotesPage() {
             <Flex align="center" gap="2" wrap="wrap">
               <Select.Root
                 value={selectedResourceId}
-                onValueChange={setSelectedResourceId}
+                onValueChange={value => { setSelectedResourceId(value); setPage(1); }}
               >
                 <Select.Trigger placeholder={t("筛选作品")} />
                 <Select.Content>
@@ -122,7 +113,7 @@ export default function FeaturedNotesPage() {
               <Button
                 variant={onlyFeatured ? "solid" : "soft"}
                 color="amber"
-                onClick={() => setOnlyFeatured((v) => !v)}
+                onClick={() => { setOnlyFeatured(v => !v); setPage(1); }}
               >
                 <StarIcon size={15} weight={onlyFeatured ? "fill" : "regular"} />
                 {t("只看已精选")}</Button>
@@ -133,7 +124,7 @@ export default function FeaturedNotesPage() {
       {!canFeatureNotes && (
         <Callout.Root color="purple" variant="soft">
           <Callout.Text>
-            {t("所有作者均可在自己的作品详情页顶部精选最多 5 条优质评测；升级")} <strong>CreatorPlus</strong> {t("或更高档位会员后，你的精选笔记还会自动进入 AstroBox 探索页「社区笔记」推荐池获得全站推流。")}</Callout.Text>
+            {t("精选需要")} <strong>CreatorPlus</strong> {t("或更高档位会员。每件作品最多精选 5 条，已精选的笔记可随时取消。")}</Callout.Text>
         </Callout.Root>
       )}
 
@@ -162,7 +153,7 @@ export default function FeaturedNotesPage() {
       ) : (
         <Flex direction="column" gap="3">
           {comments.map((item: CreatorCommentItem) => {
-            const count = featuredCountMap.get(item.resourceId) ?? 0;
+            const count = item.featuredCount ?? 1;
             return (
               <Card key={item.id} size="2">
                 <Flex direction="column" gap="3">
@@ -188,7 +179,7 @@ export default function FeaturedNotesPage() {
                           )}
                           {item.isFeatured && (
                             <Badge variant="solid" color={canFeatureNotes ? "amber" : "gray"}>
-                              {canFeatureNotes
+                              {canFeatureNotes && !item.recommendBlocked
                                 ? t("已精选 · 探索推流（{1}/5）", [count])
                                 : t("已精选 · 仅作品页展示（{1}/5）", [count])}
                             </Badge>
@@ -208,7 +199,7 @@ export default function FeaturedNotesPage() {
                       size="2"
                       variant={item.isFeatured ? "soft" : "solid"}
                       color={item.isFeatured ? "gray" : "amber"}
-                      disabled={featureMutation.isPending}
+                      disabled={featureMutation.isPending || (!canFeatureNotes && !item.isFeatured)}
                       onClick={() =>
                         featureMutation.mutate({
                           commentId: item.id,
@@ -224,13 +215,16 @@ export default function FeaturedNotesPage() {
                         ? t("取消精选")
                         : canFeatureNotes
                           ? t("精选入池")
-                          : t("精选到作品页")}
+                          : t("需要 CreatorPlus")}
                     </Button>
                   </Flex>
 
                   <Text size="2" className="whitespace-pre-wrap leading-relaxed">
                     {item.content}
                   </Text>
+                  {!!item.images?.length && <div className="flex gap-2 overflow-x-auto">
+                    {item.images.map(src => <img key={src} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-24 rounded-lg object-cover" />)}
+                  </div>}
 
                   <Separator size="4" />
                   <Flex align="center" gap="3">
@@ -247,6 +241,11 @@ export default function FeaturedNotesPage() {
           })}
         </Flex>
       )}
+      {(page > 1 || (notesQuery.data?.total ?? 0) > 50) && <Flex justify="end" align="center" gap="2">
+        <Button variant="soft" disabled={page <= 1} onClick={() => setPage(page - 1)}>{t("上一页")}</Button>
+        {page}
+        <Button variant="soft" disabled={page * 50 >= (notesQuery.data?.total ?? 0)} onClick={() => setPage(page + 1)}>{t("下一页")}</Button>
+      </Flex>}
       </div>
     </Page>
   );

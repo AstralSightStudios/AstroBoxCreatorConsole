@@ -23,6 +23,7 @@ export interface CreatorCommentItem {
     isNote?: boolean;
     images?: string[];
     isFeatured?: boolean;
+    featuredCount?: number;
     featuredAt?: string | null;
     recommendBlocked?: boolean;
 }

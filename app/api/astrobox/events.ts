@@ -108,7 +108,7 @@ export function listAdminEvents(statusFilter = "pending") {
 
 export function reviewAdminEvent(
     eventId: string,
-    payload: { decision: "approved" | "rejected"; reason?: string },
+    payload: { decision: "approved" | "rejected"; reason?: string; updatedAt: string },
 ) {
     return sendApiRequest<CreatorEventItem>(
         `/admin/events/${encodeURIComponent(eventId)}/review`,
