@@ -21,7 +21,10 @@ export interface OrgCoauthoredResourceDTO {
     name: string;
     restype: string;
     icon: string;
+    isOwner?: boolean;
     downloads: number;
+    description?: string;
+    views?: number;
     contributors: Array<{
         userId: string;
         displayName: string;
@@ -49,6 +52,7 @@ export interface OrganizationDetailDTO {
 export function listMyOrganizations() {
     return sendApiRequest<{
         items: OrganizationDetailDTO[];
+        invitations?: Array<{ id: string; name: string; role: string }>;
         activeOrgBadgeId: string | null;
         ownedCount?: number;
         maxOwned?: number;
@@ -147,4 +151,12 @@ export function setActiveOrgBadge(orgId: string | null) {
         undefined,
         { orgId },
     );
+}
+
+export function respondToInvitation(id: string, accept: boolean) {
+    return sendApiRequest<{ ok: boolean }>(`/org/${encodeURIComponent(id)}/invitation`, "POST", undefined, { accept });
+}
+
+export function editSharedInfo(org: string, payload: { resourceId: string; name: string; description: string }) {
+    return sendApiRequest<{ ok: boolean }>(`/org/${encodeURIComponent(org)}/resources/info`, "POST", undefined, payload);
 }

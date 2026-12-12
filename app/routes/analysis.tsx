@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router";
 import { useCcI18n } from "~/i18n/core";
 import { MapPinIcon, WarningOctagonIcon } from "@phosphor-icons/react";
 import { HeatmapLayer, LineLayer, PointLayer, PolygonLayer } from "@antv/l7-layers";
@@ -449,11 +450,14 @@ function HeatmapPanel({
 export default function Analysis() {
   const { t } = useCcI18n();
     const account = useDisplayAccount();
-    const canAccess = canAccessAnalysisByPlan(account.plan);
+    const [params] = useSearchParams();
+    const requested = params.get("resourceId") || "";
+    const planAccess = canAccessAnalysisByPlan(account.plan);
+    const canAccess = planAccess || !!requested;
 
     const [scope, setScope] = useState<AnalysisMapScope>("china");
     const [period] = useState<AnalysisPeriod>("30d");
-    const [selectedResourceId, setSelectedResourceId] = useState("");
+    const [selectedResourceId, setSelectedResourceId] = useState(requested);
     const [resources, setResources] = useState<CreatorAnalysisResource[]>([]);
     const [resourcesLoading, setResourcesLoading] = useState(false);
     const [resourcesError, setResourcesError] = useState("");
@@ -515,10 +519,10 @@ export default function Analysis() {
     }, [canAccess]);
 
     useEffect(() => {
-        if (!selectedResourceId) return;
+        if (!selectedResourceId || !resources.length || !planAccess) return;
         if (resources.some((resource) => resource.id === selectedResourceId)) return;
         setSelectedResourceId("");
-    }, [resources, selectedResourceId]);
+    }, [resources, selectedResourceId, planAccess]);
 
     useEffect(() => {
         if (!canAccess) {
@@ -599,7 +603,7 @@ export default function Analysis() {
                                     value === "__all_resources__" ? "" : value,
                                 )
                             }
-                            disabled={!canAccess || resourcesLoading}
+                            disabled={!planAccess || resourcesLoading}
                         >
                             <Select.Trigger
                                 radius="large"

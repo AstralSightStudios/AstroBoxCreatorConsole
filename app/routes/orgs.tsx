@@ -1,4 +1,5 @@
 import { useCcI18n, ccT } from "~/i18n/core";
+import { Link } from "react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -45,6 +46,7 @@ import {
 } from "~/api/astrobox/org";
 import { getCreatorCommentsSummary } from "~/api/astrobox/interactions";
 import { ApiError } from "~/api/astrobox/request";
+import { respondToInvitation, editSharedInfo } from "~/api/astrobox/org";
 import { hasCreatorPro } from "~/logic/account/permissions";
 import { useDisplayAccount } from "~/logic/account/store";
 
@@ -79,6 +81,22 @@ export default function OrganizationsPage() {
   const orgsQuery = useQuery({
     queryKey: ["my-organizations"],
     queryFn: () => listMyOrganizations(),
+  });
+
+  const [info, setInfo] = useState<{ org: string; resourceId: string; name: string; description: string } | null>(null);
+  const invitation = useMutation({
+    mutationFn: ({ id, accept }: { id: string; accept: boolean }) => respondToInvitation(id, accept),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["my-organizations"] }),
+    onError: err => toast.error(err.message),
+  });
+  const saveInfo = useMutation({
+    mutationFn: ({ org, ...payload }: NonNullable<typeof info>) => editSharedInfo(org, payload),
+    onSuccess: () => {
+      setInfo(null);
+      toast.success(t("作品信息已保存"));
+      void queryClient.invalidateQueries({ queryKey: ["my-organizations"] });
+    },
+    onError: err => toast.error(err.message),
   });
 
   const resourcesQuery = useQuery({
@@ -182,14 +200,14 @@ export default function OrganizationsPage() {
       title: string;
     }) => addOrganizationMember(orgId, { userIdOrUsername, role, title }),
     onSuccess: (_, vars) => {
-      toast.success(t("已添加组织成员"));
+      toast.success(t("已发出邀请，等待对方确认"));
       setMemberInputs((prev) => ({
         ...prev,
         [vars.orgId]: { identity: "", title: "", role: "member" },
       }));
       void queryClient.invalidateQueries({ queryKey: ["my-organizations"] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("添加成员失败")),
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("发送邀请失败")),
   });
 
   const removeMemberMutation = useMutation({
@@ -278,6 +296,26 @@ export default function OrganizationsPage() {
           }
         />
 
+      {orgsQuery.data?.invitations?.map(invite => (
+        <Card key={invite.id} size="3">
+          <Flex align="center" gap="3" wrap="wrap">
+            <Text className="flex-1" weight="medium">{invite.name} · {t("邀请你加入组织")} ({invite.role})</Text>
+            <Button variant="soft" color="gray" disabled={invitation.isPending} onClick={() => invitation.mutate({ id: invite.id, accept: false })}>{t("拒绝")}</Button>
+            <Button disabled={invitation.isPending} onClick={() => invitation.mutate({ id: invite.id, accept: true })}>{t("加入组织")}</Button>
+          </Flex>
+        </Card>
+      ))}
+      <Dialog.Root open={!!info} onOpenChange={open => { if (!open) setInfo(null); }}>
+        <Dialog.Content maxWidth="460px">
+          <Dialog.Title>{t("编辑作品展示信息")}</Dialog.Title>
+          <Dialog.Description size="2">{t("所有组织成员都可以修改资源详情页的名称和简介。留空可恢复原始信息。")}</Dialog.Description>
+          {info && <Flex direction="column" gap="3" mt="4">
+            <TextField.Root placeholder={t("作品名称")} maxLength={80} value={info.name} onChange={e => setInfo({ ...info, name: e.target.value })} />
+            <TextArea placeholder={t("作品简介")} rows={5} maxLength={500} value={info.description} onChange={e => setInfo({ ...info, description: e.target.value })} />
+            <Button loading={saveInfo.isPending} onClick={() => saveInfo.mutate(info)}>{t("保存")}</Button>
+          </Flex>}
+        </Dialog.Content>
+      </Dialog.Root>
       {!canCreateOrg && (
         <Callout.Root color="amber" variant="soft">
           <Callout.Icon>
@@ -504,7 +542,7 @@ export default function OrganizationsPage() {
                             justify="between"
                             align="center"
                             gap="3"
-                            className="rounded-lg bg-white/5 px-3 py-2"
+                            className="flex-wrap rounded-lg bg-white/5 px-3 py-2"
                           >
                             <Flex align="center" gap="2.5">
                               {res.icon ? (
@@ -521,11 +559,15 @@ export default function OrganizationsPage() {
                                   {res.name}
                                 </Text>
                                 <Text size="1" color="gray">
-                                  {t("参与成员：")}{res.contributors.map((c) => c.displayName).join("、")}
+                                  {t("浏览")} {res.views ?? 0} · {t("下载")} {res.downloads} · {t("参与成员：")}{res.contributors.map((c) => c.displayName).join("、")}
                                 </Text>
                               </Flex>
                             </Flex>
-                            {isManager && (
+                            <Button size="1" variant="soft" asChild>
+                              <Link to={`/analysis?resourceId=${encodeURIComponent(res.id)}`}>{t("数据分析")}</Link>
+                            </Button>
+                            <Button size="1" variant="soft" onClick={() => setInfo({ org: org.id, resourceId: res.id, name: res.name, description: res.description ?? "" })}>{t("编辑信息")}</Button>
+                            {(isManager || res.isOwner) && (
                               <Button
                                 size="1"
                                 variant="ghost"
@@ -544,7 +586,7 @@ export default function OrganizationsPage() {
                       </Flex>
                     )}
 
-                    {isManager && (
+                    {(isManager || myResources.length > 0) && (
                       <Flex direction="column" gap="2" mt="1">
                         <Flex gap="2" wrap="wrap" align="center">
                           {myResources.length > 0 ? (
@@ -595,7 +637,7 @@ export default function OrganizationsPage() {
                         </Flex>
                         <Flex gap="3" wrap="wrap" align="center">
                           <Text size="1" color="gray">
-                            {t("参与制作成员：")}</Text>
+                            {t("署名成员（全体成员均可编辑展示信息和查看数据）")}</Text>
                           {org.members.map((m) => {
                             const checked = bindForm.contributorIds.includes(m.userId);
                             return (
