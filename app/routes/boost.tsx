@@ -1,5 +1,5 @@
 import { useCcI18n, ccT } from "~/i18n/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertDialog,
@@ -35,7 +35,7 @@ const WEIGHTS = [
 const creditFormat = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 const credits = (units: number) => creditFormat.format(units / 100);
 const dateTime = (value: string) => new Date(value).toLocaleString(undefined, {
-  year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
+  year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
 });
 
 function refreshInterval(data?: ResourceBoostListResponse) {
@@ -62,7 +62,7 @@ export default function ResourceBoostPage() {
         <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
           <PageHeader
             title={t("内容推流")}
-            description={t("为已上架作品或社区专题文章开启限时推荐加权，提升探索页曝光")}
+            description={t("可为任何公开作品、插件或已过审的专题推流。作品和专题优先列出自己的内容。")}
             icon={<RocketLaunchIcon size={25} className="text-purple-300" />}
           />
           <Text size="2" color="gray">{t("请登录 AstroBox 账号")}</Text>
@@ -78,14 +78,15 @@ function BoostContent({ account }: { account: string }) {
   const { t } = useCcI18n();
   const queryClient = useQueryClient();
   const boostsKey = ["creator-boosts", account];
-  const [targetType, setTargetType] = useState<"resource" | "article">("resource");
+  const [targetType, setTargetType] = useState<"resource" | "plugin" | "article">("resource");
   const [targetId, setTargetId] = useState("");
   const [search, setSearch] = useState("");
   const [targetQuery, setTargetQuery] = useState("");
   const [durationDays, setDurationDays] = useState("7");
   const [weight, setWeight] = useState("15");
   const [note, setNote] = useState("");
-  const [cancelling, setCancelling] = useState<ResourceBoostItem | null>(null);
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const activeSection = useRef<HTMLElement>(null);
 
   const boostsQuery = useQuery({
     queryKey: boostsKey,
@@ -102,11 +103,22 @@ function BoostContent({ account }: { account: string }) {
   });
 
   const refreshBoosts = () => queryClient.invalidateQueries({ queryKey: boostsKey });
+  // 发起或撤销后立即采用写接口返回的记录，随后重新获取共享额度和其他任务状态。
+  const updateRecord = (item: ResourceBoostItem) => {
+    queryClient.setQueryData<ResourceBoostListResponse>(boostsKey, previous => previous && ({
+      ...previous,
+      items: [item, ...previous.items.filter(entry => entry.id !== item.id)],
+    }));
+  };
   const createMutation = useMutation({
     mutationFn: createResourceBoost,
-    onSuccess: async () => {
-      toast.success(t("已开启推流"));
+    onSuccess: async ({ item }) => {
+      updateRecord(item);
+      toast.success(t("已开启推流"), item.canCancel ? {
+        action: { label: t("撤销推流"), onClick: () => setCancelId(item.id) },
+      } : undefined);
       setNote("");
+      requestAnimationFrame(() => activeSection.current?.scrollIntoView({ block: "start" }));
       await refreshBoosts();
     },
     onError: (err) => {
@@ -116,21 +128,25 @@ function BoostContent({ account }: { account: string }) {
   });
   const endMutation = useMutation({
     mutationFn: endResourceBoost,
-    onSuccess: async () => {
-      toast.success(t("推流已取消，次数与额度已退回"));
-      setCancelling(null);
+    onSuccess: async ({ item }) => {
+      updateRecord(item);
+      toast.success(t("推流已撤销，次数与额度已退回"));
+      setCancelId(null);
       await refreshBoosts();
     },
     onError: (err) => {
-      toast.error(err.message || ccT("取消推流失败"));
-      setCancelling(null);
+      toast.error(err.message || ccT("撤销推流失败"));
+      setCancelId(null);
       void refreshBoosts();
     },
   });
 
   const targets = targetsQuery.data?.items ?? [];
   const items = data?.items ?? [];
-  const targetLabel = targetType === "article" ? t("专题文章") : t("作品");
+  const active = items.filter(item => item.effectiveActive);
+  const history = items.filter(item => !item.effectiveActive);
+  const cancelling = active.find(item => item.id === cancelId && item.canCancel);
+  const targetLabel = targetType === "article" ? t("专题文章") : targetType === "plugin" ? t("插件") : t("作品");
   const selectedDuration = quota?.durationOptions.find((option) => String(option.days) === durationDays);
   const cost = Number(durationDays) * Number(weight);
   const blockedAt = (id: string) => data?.blockedTargets?.[`${targetType}:${id}`];
@@ -139,12 +155,62 @@ function BoostContent({ account }: { account: string }) {
   const canCreate = Boolean(quota?.tier && targets.some((target) => target.id === targetId) && selectedDuration && !duplicateUntil &&
     quota.starts.remaining > 0 && quota.credits.remaining >= cost && !mutationPending);
 
+  function renderRecord(item: ResourceBoostItem) {
+    const unlock = item.reuseAt ?? data?.blockedTargets?.[
+      item.targetType === "article" ? `article:${item.articleId}` : `${item.targetType ?? "resource"}:${item.resourceId}`
+    ];
+    const reason = item.cancelUnavailableReason;
+    const withdrawal = item.canCancel && item.cancelDeadlineAt
+      ? t("可在 {1} 前撤销", [dateTime(item.cancelDeadlineAt)])
+      : reason === "expired" ? t("已超过撤销时限")
+      : reason === "membership" || !eligible ? t("撤销需要有效的创作者会员")
+      : reason === "limit" || !quota?.cancellations.remaining ? t("本月撤销次数已用完")
+      : item.cancelDeadlineAt ? t("已超过撤销时限") : t("当前无法撤销");
+    return (
+      <Card key={item.id} size="2">
+        <Flex justify="between" align="center" gap="3" wrap="wrap">
+          <Flex align="center" gap="3" className="min-w-0 flex-1 basis-60">
+            {item.resourceIcon ? (
+              <img src={item.resourceIcon} alt="" className="size-11 shrink-0 rounded-xl object-cover" />
+            ) : (
+              <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/5"><RocketLaunchIcon size={18} /></div>
+            )}
+            <Flex direction="column" gap="1" minWidth="0">
+              <Flex align="center" gap="2" wrap="wrap">
+                <Text weight="medium" className="break-all">{item.resourceName}</Text>
+                <Badge color="gray" variant="outline">{item.targetType === "article" ? t("专题") : item.targetType === "plugin" ? t("插件") : t("作品")}</Badge>
+                <Badge color={item.effectiveActive ? "green" : "gray"}>
+                  {item.cancelledAt ? t("已撤销") : item.effectiveActive ? t("生效中") : t("已结束")}
+                </Badge>
+              </Flex>
+              <Text size="1" color="gray">
+                {dateTime(item.startsAt)} – {dateTime(item.endsAt)} · +{Math.round(item.weight * 100)}%
+                {item.creditUnits != null ? ` · ${item.cancelledAt ? t("已退回") : t("消耗")} ${credits(item.creditUnits)} ${t("额度")}` : ""}
+              </Text>
+              {item.effectiveActive && <Text size="2" color={item.canCancel ? "amber" : "gray"}>{withdrawal}</Text>}
+              {unlock && Date.parse(unlock) > Date.now() && (
+                <Text size="1" color="gray">{t("下次可推流时间为 {1}", [dateTime(unlock)])}</Text>
+              )}
+              {item.note && <Text size="1" color="gray" className="break-all">{item.note}</Text>}
+            </Flex>
+          </Flex>
+          {item.effectiveActive && (
+            <Button size="2" variant="soft" color="amber" disabled={!item.canCancel || mutationPending}
+              onClick={() => setCancelId(item.id)}>
+              <StopCircleIcon size={16} />{t("撤销推流")}
+            </Button>
+          )}
+        </Flex>
+      </Card>
+    );
+  }
+
   return (
     <Page>
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
           title={t("内容推流")}
-          description={t("为已上架作品或社区专题文章开启限时推荐加权，提升探索页曝光")}
+          description={t("可为任何公开作品、插件或已过审的专题推流。作品和专题优先列出自己的内容。")}
           icon={<RocketLaunchIcon size={25} className="text-purple-300" />}
         />
 
@@ -159,6 +225,16 @@ function BoostContent({ account }: { account: string }) {
         <Text size="2" color="gray">{quota ? t("推流需要 CreatorPlus 或 CreatorPro 会员") : t("暂时无法获取推流额度")}</Text>
       )}
 
+      {active.length > 0 && (
+        <section ref={activeSection} className="flex scroll-mt-16 flex-col gap-3">
+          <Flex align="center" gap="2">
+            <Heading size="4">{t("正在推流")}</Heading>
+            <Badge color="green">{active.length}</Badge>
+          </Flex>
+          {active.map(renderRecord)}
+        </section>
+      )}
+
       {quota?.tier && (
         <Card size="3">
           <Flex direction="column" gap="4">
@@ -170,13 +246,14 @@ function BoostContent({ account }: { account: string }) {
               <Text size="2">{t("近")} {quota.windowDays} {t("天剩余次数")} <strong>{quota.starts.remaining} / {quota.starts.limit}</strong></Text>
               <Text size="2">{t("剩余额度")} <strong>{credits(quota.credits.remaining)} / {credits(quota.credits.limit)}</strong></Text>
               <Text size="2" title={t("{1}（本地时间）重置", [dateTime(quota.cancellations.resetsAt)])}>
-                {t("本月剩余取消次数")} <strong>{quota.cancellations.remaining} / {quota.cancellations.limit}</strong>
+                {t("本月剩余撤销次数")} <strong>{quota.cancellations.remaining} / {quota.cancellations.limit}</strong>
               </Text>
             </Flex>
+            <Text size="2" color="gray">{t("三类内容共享近 30 天的次数和额度。额度按天数 × 加权比例计算，到期仍计入用量。同一账号对同一内容从发起时起 30 天内只能推流一次，提前撤销也不会缩短间隔。作品推流也会提高精选笔记的推荐机会。")}</Text>
             <SegmentedControl.Root
               value={targetType}
               onValueChange={(value) => {
-                setTargetType(value === "article" ? "article" : "resource");
+                setTargetType(value === "article" || value === "plugin" ? value : "resource");
                 setTargetId("");
                 setSearch("");
                 setTargetQuery("");
@@ -184,6 +261,7 @@ function BoostContent({ account }: { account: string }) {
               aria-label={t("推流内容类型")}
             >
               <SegmentedControl.Item value="resource">{t("作品")}</SegmentedControl.Item>
+              <SegmentedControl.Item value="plugin">{t("插件")}</SegmentedControl.Item>
               <SegmentedControl.Item value="article">{t("专题文章")}</SegmentedControl.Item>
             </SegmentedControl.Root>
 
@@ -258,7 +336,9 @@ function BoostContent({ account }: { account: string }) {
             </Flex>
             <Flex gap="3" wrap="wrap" aria-live="polite">
               <Text size="2" color={cost > quota.credits.remaining ? "red" : "gray"}>{t("本次消耗")} {credits(cost)} {t("额度")}</Text>
-              {selectedDuration && <Text size="2" color="gray">{t("发起后")} {selectedDuration.cancelWithinDays} {t("天内可取消")}</Text>}
+              {selectedDuration && <Text size="2" color={quota.cancellations.remaining ? "gray" : "amber"}>
+                {quota.cancellations.remaining ? t("发起后 {1} 小时内可撤销", [selectedDuration.cancelWithinDays * 24]) : t("本月撤销次数已用完")}
+              </Text>}
               {duplicateUntil && <Text size="2" color="amber">{t("该内容可于")} {dateTime(duplicateUntil)} {t("再次推流")}</Text>}
               {!quota.starts.remaining && quota.nextReleaseAt && (
                 <Text size="2" color="amber">{t("下一次配额释放于")} {dateTime(quota.nextReleaseAt)}</Text>
@@ -268,55 +348,22 @@ function BoostContent({ account }: { account: string }) {
         </Card>
       )}
 
-      {data && (
+      {history.length > 0 && (
         <Flex direction="column" gap="3">
           <Heading size="4">{t("推流记录")}</Heading>
-          {items.length === 0 && <Text size="2" color="gray">{t("暂无推流记录")}</Text>}
-          {items.map((item) => (
-            <Card key={item.id} size="2">
-              <Flex justify="between" align="center" gap="3" wrap="wrap">
-                <Flex align="center" gap="3" minWidth="0">
-                  {item.resourceIcon ? (
-                    <img src={item.resourceIcon} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
-                  ) : (
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/5">
-                      <RocketLaunchIcon size={18} />
-                    </div>
-                  )}
-                  <Flex direction="column" gap="1" minWidth="0">
-                    <Flex align="center" gap="2" wrap="wrap">
-                      <Text weight="medium" className="break-all">{item.resourceName}</Text>
-                      <Badge color="gray" variant="outline">{item.targetType === "article" ? t("专题") : t("作品")}</Badge>
-                      <Badge color={item.effectiveActive ? "green" : "gray"} variant="soft">
-                        {item.cancelledAt ? t("已取消") : item.effectiveActive ? t("生效中") : t("已结束")}
-                      </Badge>
-                    </Flex>
-                    <Text size="1" color="gray">
-                      {dateTime(item.startsAt)} ~ {dateTime(item.endsAt)} · +{Math.round(item.weight * 100)}%
-                      {item.creditUnits != null ? ` · ${item.cancelledAt ? t("已退回") : t("消耗")} ${credits(item.creditUnits)} 额度` : ""}
-                    </Text>
-                    {item.note && <Text size="1" color="gray" className="break-all">{item.note}</Text>}
-                  </Flex>
-                </Flex>
-                {item.canCancel && (
-                  <Button size="2" variant="soft" color="amber" disabled={mutationPending} onClick={() => setCancelling(item)}>
-                    <StopCircleIcon size={14} />
-                    {t("取消推流")}</Button>
-                )}
-              </Flex>
-            </Card>
-          ))}
+          {history.map(renderRecord)}
         </Flex>
       )}
 
-      <AlertDialog.Root open={cancelling !== null} onOpenChange={(open) => { if (!open && !endMutation.isPending) setCancelling(null); }}>
+      <AlertDialog.Root open={!!cancelling} onOpenChange={(open) => { if (!open && !endMutation.isPending) setCancelId(null); }}>
         <AlertDialog.Content maxWidth="420px">
-          <AlertDialog.Title>{t("取消推流")}</AlertDialog.Title>
+          <AlertDialog.Title>{t("撤销推流")}</AlertDialog.Title>
           <AlertDialog.Description size="2">
-            {t("取消「")}{cancelling?.resourceName}{t("」将退回发起次数和额度，并使用 1 次本月取消机会。")}</AlertDialog.Description>
+            {t("撤销「{1}」将退回发起次数和额度，并使用本月 1 次撤销机会。", [cancelling?.resourceName ?? ""])}
+            {cancelling?.reuseAt && t("下次可推流时间为 {1}", [dateTime(cancelling.reuseAt)])}</AlertDialog.Description>
           <Flex gap="3" mt="4" justify="end">
             <AlertDialog.Cancel><Button variant="soft" color="gray" disabled={endMutation.isPending}>{t("继续推流")}</Button></AlertDialog.Cancel>
-            <Button color="amber" loading={endMutation.isPending} onClick={() => { if (cancelling) endMutation.mutate(cancelling.id); }}>{t("确认取消")}</Button>
+            <Button color="amber" disabled={!cancelling || createMutation.isPending} loading={endMutation.isPending} onClick={() => { if (cancelling) endMutation.mutate(cancelling.id); }}>{t("确认撤销")}</Button>
           </Flex>
         </AlertDialog.Content>
       </AlertDialog.Root>

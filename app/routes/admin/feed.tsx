@@ -1,3 +1,4 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ccT, useCcI18n } from "~/i18n/core";
 import { Badge, Button, Code, Select, Spinner, TextField } from "@radix-ui/themes";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -150,6 +151,7 @@ export default function AdminFeedPage() {
         <div className="flex flex-wrap gap-2">{([ ["bandbbs", t("继续 BandBBS 同步")], ["enrichment", t("扫描 AI 标注")], ["official", t("同步官方目录")], ["stats", t("刷新统计")], ["profiles", t("重建画像")] ] as const).map(([task, label]) => <Button key={task} size="2" variant="soft" onClick={() => void run(task)} disabled={!!action}>{action === task ? <Spinner /> : label}</Button>)}</div>
         <div className="mt-3 text-xs text-white/45">BandBBS：{status?.bandbbsConfigured ? t("已配置") : t("未配置")} · worker：{status?.workerEnabled ? t("运行中") : t("关闭")} {t("· 算法：")}{status?.algorithmVersion}</div>
       </Panel>
+      <WeightPanel />
       <Panel title={t("资源目录")} action={<div className="flex flex-wrap gap-2"><TextField.Root placeholder={t("搜索 key / 标题 / 标签")} value={search} onChange={(e) => setSearch(e.target.value)} /><Select.Root value={source || "all"} onValueChange={(v) => setSource(v === "all" ? "" : v)}><Select.Trigger placeholder={t("来源")} /><Select.Content><Select.Item value="all">{t("全部来源")}</Select.Item><Select.Item value="astrobox">{t("官方")}</Select.Item><Select.Item value="bandbbs">BandBBS</Select.Item></Select.Content></Select.Root><Select.Root value={itemStatus || "all"} onValueChange={(v) => setItemStatus(v === "all" ? "" : v)}><Select.Trigger placeholder={t("状态")} /><Select.Content><Select.Item value="all">{t("全部状态")}</Select.Item><Select.Item value="active">active</Select.Item><Select.Item value="stale">stale</Select.Item><Select.Item value="unavailable">unavailable</Select.Item></Select.Content></Select.Root></div>}>
         <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="text-xs text-white/45"><tr><th className="px-2 py-2">{t("资源")}</th><th className="px-2 py-2">{t("来源")}</th><th className="px-2 py-2">{t("AI 标签")}</th><th className="px-2 py-2">{t("兼容设备")}</th><th className="px-2 py-2">{t("状态")}</th><th /></tr></thead><tbody>{filteredItems.map((item) => <tr key={item.key} className="border-t border-white/5"><td className="max-w-[280px] px-2 py-3"><div className="truncate text-white">{item.title || item.key}</div><Code variant="ghost" className="max-w-full truncate">{item.key}</Code></td><td className="px-2 py-3"><Badge color={item.source === "bandbbs" ? "orange" : "blue"}>{item.source}</Badge></td><td className="max-w-[260px] px-2 py-3"><FeatureList features={item.aiFeatures} /></td><td className="px-2 py-3 text-xs text-white/60">{item.compatibility?.verifiedDeviceIds?.join(", ") || item.compatibility?.possibleDeviceIds?.join(", ") || "--"}</td><td className="px-2 py-3 text-xs text-white/60">{item.hidden ? "hidden" : item.status}</td><td className="px-2 py-3 text-right"><Button size="1" variant="soft" onClick={async () => { try { setSelected(await FeedAdminApi.item(item.key)); } catch (err) { toast.error(errorMessage(err)); } }}>{t("详情")}</Button></td></tr>)}</tbody></table>{!filteredItems.length && <div className="py-12 text-center text-sm text-white/40">{t("没有匹配资源")}</div>}</div>
       </Panel>
@@ -157,4 +159,67 @@ export default function AdminFeedPage() {
       {selected && <ItemDetail item={selected} onClose={() => setSelected(null)} onRefresh={async () => { await load(); setSelected(await FeedAdminApi.item(selected.key)); }} />}
     </AdminPage>
   );
+}
+
+function percent(value: number) {
+  return (value > 0 ? "+" : "") + Math.round(value * 100) + "%";
+}
+
+function WeightPanel() {
+  const { t } = useCcI18n();
+  const client = useQueryClient();
+  const [page, setPage] = useState(1);
+  const [source, setSource] = useState("resource");
+  const [active, setActive] = useState(false);
+  const [q, setQuery] = useState("");
+  const rows = useQuery({
+    queryKey: ["admin-weights", source, page, q, active],
+    queryFn: () => FeedAdminApi.weights({ source, page, q, active: String(active) }),
+  });
+  const save = useMutation({
+    mutationFn: ({ key, value }: { key: string; value: number }) => FeedAdminApi.setWeight(key, value),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["admin-weights"] });
+      toast.success(t("编辑权重已更新"));
+    },
+    onError: err => toast.error(errorMessage(err)),
+  });
+  return <Panel title={t("推荐权重")} action={<Button variant="soft" size="1" onClick={() => void rows.refetch()}>{t("刷新")}</Button>}>
+    <div className="mb-3 flex flex-wrap items-center gap-3">
+      <Select.Root value={source} onValueChange={v => { setSource(v); setPage(1); }}>
+        <Select.Trigger />
+        <Select.Content><Select.Item value="resource">{t("资源")}</Select.Item><Select.Item value="plugin">{t("插件")}</Select.Item></Select.Content>
+      </Select.Root>
+      <form onSubmit={e => { e.preventDefault(); setQuery(String(new FormData(e.currentTarget).get("q") ?? "").trim()); setPage(1); }}>
+        <TextField.Root name="q" maxLength={128} placeholder={t("输入标题或 ID 后回车")} />
+      </form>
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={active} onChange={e => { setActive(e.target.checked); setPage(1); }} />{t("只看有权重调整的内容")}</label>
+    </div>
+    <p className="mb-3 text-xs opacity-65">{t("创作者推流与编辑调整相加，单项合计限制在 ±30%。编辑调整可填负值，填 0 清除。其他按标签、设备等匹配的规则另计。")}</p>
+    {rows.isError && <p>{rows.error.message}</p>}
+    {rows.isPending ? <Spinner /> : <div className="overflow-x-auto">
+      <table className="w-full min-w-[580px] text-left text-sm">
+        <thead><tr><th>{t("内容")}</th><th>{t("创作者推流")}</th><th>{t("编辑调整")}</th><th>{t("合计")}</th><th>{t("编辑权重 (%)")}</th></tr></thead>
+        <tbody>{rows.data?.items.map(row => <tr key={row.key} className="border-t border-white/10">
+          <td className="max-w-56 py-3"><div className="truncate">{row.title}</div><div className="truncate text-xs opacity-55">{row.key}</div></td>
+          <td><Badge color="indigo">{percent(row.creator)}</Badge></td>
+          <td><Badge color={row.editor < 0 ? "red" : "teal"}>{percent(row.editor)}</Badge></td>
+          <td className="font-semibold">{percent(row.total)}</td>
+          <td><form className="flex items-center gap-2" key={row.editor} onSubmit={e => {
+            e.preventDefault();
+            save.mutate({ key: row.key, value: Number(new FormData(e.currentTarget).get("percent")) });
+          }}>
+            <TextField.Root name="percent" type="number" required min={-30} max={30} step={1} className="w-20" defaultValue={Math.round(row.editor * 100)} aria-label={row.title} />
+            <Button size="1" disabled={save.isPending}>{t("应用")}</Button>
+          </form></td>
+        </tr>)}</tbody>
+      </table>
+      {!rows.data?.items.length && <div className="p-5 text-center opacity-60">{t("没有匹配资源")}</div>}
+    </div>}
+    <div className="mt-3 flex items-center justify-end gap-3">
+      <Button size="1" variant="soft" disabled={page === 1} onClick={() => setPage(page - 1)}>{t("上一页")}</Button>
+      {page}
+      <Button size="1" variant="soft" disabled={!rows.data?.more} onClick={() => setPage(page + 1)}>{t("下一页")}</Button>
+    </div>
+  </Panel>;
 }

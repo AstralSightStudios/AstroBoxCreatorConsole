@@ -67,7 +67,13 @@ function query(params: Record<string, string | number | undefined>) {
   return value ? `?${value}` : "";
 }
 
+export type WeightRow = { key: string; title: string; creator: number; editor: number; total: number };
+
 export const FeedAdminApi = {
+  weights: (params: { source: string; q: string; page: number; active: string }) =>
+    sendApiRequest<{ items: WeightRow[]; more: boolean }>(`/admin/feed/weights${query(params)}`, "GET"),
+  setWeight: (key: string, percent: number) =>
+    sendApiRequest<{ ok: boolean }>("/admin/feed/weights", "POST", undefined, { key, percent }),
   status: () => sendApiRequest<FeedStatus>("/admin/feed/status", "GET"),
   items: (params: { source?: string; status?: string; after?: string; limit?: number } = {}) =>
     sendApiRequest<{ items: FeedItem[]; nextCursor: string | null }>(`/admin/feed/items${query(params)}`, "GET"),
