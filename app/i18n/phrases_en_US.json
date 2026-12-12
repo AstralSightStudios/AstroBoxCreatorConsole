@@ -1,4 +1,6 @@
 {
+  "不模糊封面": "Show cover without blur",
+  "仅在封面适合所有人时开启。进入详情页仍需确认，旧版客户端仍会模糊封面。": "Enable only for covers suitable for everyone. Details still require confirmation. Older clients will still blur the cover.",
   "撤销推流": "Cancel boost",
   "已撤销": "Cancelled",
   "正在推流": "Active boosts",

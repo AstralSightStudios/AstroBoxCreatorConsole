@@ -189,6 +189,8 @@ import {
 } from "~/logic/publish/id-migration";
 import {
   NSFW_TAG,
+  NSFW_NO_BLUR_TAG,
+  hasClearNsfwCover,
   hasNsfwTag,
   readNsfwReason,
   setNsfwTag,
@@ -2377,6 +2379,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     setExtRaw((prev) => writeNsfwReason(prev, enabled ? readNsfwReason(prev) : null));
   };
 
+  const handleClearNsfwCoverChange = (clear: boolean) => {
+    setTagsInput(prev => setNsfwTag(parseTagText(prev), true, clear).join(";"));
+  };
+
   const handleNsfwReasonChange = (reason: string) => {
     setExtRaw((prev) => writeNsfwReason(prev, reason));
   };
@@ -2391,7 +2397,12 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     const nextTag = tagInput.trim();
     if (!nextTag) return;
     // 手动把系统标记当标签输入：等同于切换对应的开关
-    if (nextTag === NSFW_TAG) {
+    if (nextTag.toUpperCase() === NSFW_NO_BLUR_TAG) {
+      handleClearNsfwCoverChange(true);
+      setTagInput("");
+      return;
+    }
+    if (nextTag.toUpperCase() === NSFW_TAG) {
       handleNsfwChange(true);
       setTagInput("");
       return;
@@ -2414,7 +2425,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     setTagsInput((prev) => {
       const existing = parseTagText(prev);
       // 系统标记始终留在最后，普通标签插在它们前面
-      const withNsfw = setNsfwTag([...visibleTags(existing), nextTag], hasNsfwTag(existing));
+      const withNsfw = setNsfwTag([...visibleTags(existing), nextTag], hasNsfwTag(existing), hasClearNsfwCover(existing));
       return setVisibilityTags(withNsfw, readVisibilityFromTags(existing)).join(";");
     });
     setTagInput("");
@@ -2428,7 +2439,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       const existing = parseTagText(prev);
       const next = visibleTags(existing);
       next.splice(index, 1);
-      const withNsfw = setNsfwTag(next, hasNsfwTag(existing));
+      const withNsfw = setNsfwTag(next, hasNsfwTag(existing), hasClearNsfwCover(existing));
       return setVisibilityTags(withNsfw, readVisibilityFromTags(existing)).join(";");
     });
   };
@@ -4057,6 +4068,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 tags={displayTags}
                 tagInput={tagInput}
                 nsfwEnabled={nsfwEnabled}
+                clearNsfwCover={hasClearNsfwCover(tags)}
+                onClearNsfwCoverChange={handleClearNsfwCoverChange}
                 nsfwReason={nsfwReason}
                 onNsfwChange={handleNsfwChange}
                 onNsfwReasonChange={handleNsfwReasonChange}

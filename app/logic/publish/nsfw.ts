@@ -14,11 +14,16 @@
 import { isUnlistedTag } from "./visibility";
 
 export const NSFW_TAG = "<__NSFW__>";
+export const NSFW_NO_BLUR_TAG = "<__NSFW_NO_BLUR__>";
+
+export function hasClearNsfwCover(tags: readonly string[]) {
+  return tags.some(tag => tag.trim() === NSFW_NO_BLUR_TAG);
+}
 
 /** 原因按 Unicode 码点计的长度上限：要放进一个确认弹窗里。 */
 export const NSFW_REASON_MAX = 120;
 
-const isMarker = (tag: string) => tag.trim() === NSFW_TAG;
+const isMarker = (tag: string) => tag.trim() === NSFW_TAG || tag.trim() === NSFW_NO_BLUR_TAG;
 const codePoints = (value: string) => Array.from(value);
 
 export function hasNsfwTag(tags: readonly string[]): boolean {
@@ -31,9 +36,11 @@ export function visibleTags(tags: readonly string[]): string[] {
 }
 
 /** 打开或关闭 NSFW 标记。保留普通标签与其他系统标记（如隐藏可见性标记）。 */
-export function setNsfwTag(tags: readonly string[], enabled: boolean): string[] {
+export function setNsfwTag(tags: readonly string[], enabled: boolean, clearCover = hasClearNsfwCover(tags)): string[] {
   const rest = tags.filter((tag) => !isMarker(tag));
-  return enabled ? [...rest, NSFW_TAG] : rest;
+  if (!enabled) return rest;
+  // 主标记保留给旧客户端，只有显式选择清晰封面才附加修饰标记。
+  return clearCover ? [...rest, NSFW_TAG, NSFW_NO_BLUR_TAG] : [...rest, NSFW_TAG];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -96,6 +103,9 @@ export function inspectNsfw(tags: readonly string[], ext: unknown): NsfwInspecti
   const problems: string[] = [];
   let reason = "";
 
+  if (hasClearNsfwCover(tags) && !tags.some(tag => tag.trim() === NSFW_TAG)) {
+    problems.push("不模糊封面必须同时保留敏感内容标记，请重新打开敏感内容开关。");
+  }
   if (raw !== undefined) {
     if (!isRecord(raw)) {
       problems.push("ext.nsfw 需要是一个对象，形如 { \"reason\": \"含血腥画面\" }");

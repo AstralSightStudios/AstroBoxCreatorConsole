@@ -14,7 +14,7 @@ import {
   type AuthorProStatus,
 } from "../owner-pro";
 import { EyeSlash } from "@phosphor-icons/react";
-import { inspectNsfw, visibleTags } from "~/logic/publish/nsfw";
+import { hasClearNsfwCover, inspectNsfw, visibleTags } from "~/logic/publish/nsfw";
 import { formatVisibilityLabel, inspectVisibility } from "~/logic/publish/visibility";
 import { pickRatioAuthorName, usePaidRatioStatus } from "../utils/paid-ratio";
 import type { PrResourcePreview } from "../types";
@@ -376,7 +376,7 @@ function ResourceDetailView({
               <div className="flex flex-col gap-1 rounded-lg border border-rose-400/25 bg-rose-500/10 px-3 py-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-100">
                   <EyeSlash size={14} weight="duotone" />
-                  {t("敏感内容（NSFW）")}</span>
+                  {t("敏感内容（NSFW）")}{hasClearNsfwCover(allTags) && " · " + t("不模糊封面")}</span>
                 <span className="break-words text-sm text-white/85">
                   {nsfw.reason || t("未填写原因")}
                 </span>

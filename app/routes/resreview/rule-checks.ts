@@ -122,7 +122,7 @@ import {
   partitionPendingManifestSkus,
 } from "./utils/purchase-gate";
 import { inspectResPack } from "~/logic/publish/crpack-validate";
-import { inspectNsfw } from "~/logic/publish/nsfw";
+import { hasClearNsfwCover, inspectNsfw } from "~/logic/publish/nsfw";
 import { formatVisibilityLabel, inspectVisibility } from "~/logic/publish/visibility";
 import {
   findEnabledPaidSkus,
@@ -1536,7 +1536,7 @@ export async function runResourceRuleChecks(options: {
     checks.push({
       title: "敏感内容（NSFW）声明",
       status: "manual",
-      detail: `创作者声明含敏感内容，原因：${nsfw.reason}。客户端会默认模糊封面并在进入详情页前提示。请确认原因与实际内容相符、内容未越过准则 1.1（色情、低俗等加了声明也不能上架），且名称与图标仍适合所有用户`,
+      detail: `创作者声明含敏感内容，原因：${nsfw.reason}。${hasClearNsfwCover(parsedTags) ? "封面将直接展示，请核对封面适合所有人。" : "客户端默认模糊封面。"}进入详情页前会提示。请确认原因与实际内容相符、内容未越过准则 1.1（色情、低俗等加了声明也不能上架），且名称与图标仍适合所有用户`,
     });
   }
 

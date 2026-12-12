@@ -1,5 +1,5 @@
 import { useCcI18n } from "~/i18n/core";
-import { hasNsfwTag } from "~/logic/publish/nsfw";
+import { hasClearNsfwCover, hasNsfwTag } from "~/logic/publish/nsfw";
 import { PackageIcon } from "@phosphor-icons/react";
 import { Badge } from "@radix-ui/themes";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -75,7 +75,7 @@ export function ResourceBadges({
       )}
       {hasNsfwTag(entry.tags) && (
         <Badge size={size} variant="soft" color="crimson" title={t("创作者声明含敏感内容")}>
-          {t("敏感内容")}</Badge>
+          {t("敏感内容")}{hasClearNsfwCover(entry.tags) && " · " + t("不模糊封面")}</Badge>
       )}
     </>
   );

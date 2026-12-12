@@ -168,6 +168,8 @@ interface BasicInfoSectionProps {
   idMigrationNotes?: IdMigrationNote[];
   /** 是否声明为敏感内容 */
   nsfwEnabled: boolean;
+  clearNsfwCover: boolean;
+  onClearNsfwCoverChange: (clear: boolean) => void;
   /** 敏感内容原因，写入 manifest 的 ext.nsfw.reason */
   nsfwReason: string;
   onNsfwChange: (enabled: boolean) => void;
@@ -208,6 +210,8 @@ export function BasicInfoSection({
   onCancelIdChange,
   idMigrationNotes,
   nsfwEnabled,
+  clearNsfwCover,
+  onClearNsfwCoverChange,
   nsfwReason,
   onNsfwChange,
   onNsfwReasonChange,
@@ -509,6 +513,13 @@ export function BasicInfoSection({
         </div>
         {nsfwEnabled && (
           <div className="mt-3 flex flex-col gap-1.5 border-t border-white/10 pt-3">
+            <label className="mb-2 flex items-center justify-between gap-3">
+              <span className="grid gap-1">
+                <span className="text-sm font-medium">{t("不模糊封面")}</span>
+                <span className="text-xs text-white/60">{t("仅在封面适合所有人时开启。进入详情页仍需确认，旧版客户端仍会模糊封面。")}</span>
+              </span>
+              <Switch checked={clearNsfwCover} onCheckedChange={onClearNsfwCoverChange} />
+            </label>
             <p className="text-xs text-white/60">
               {t("原因（必填，会原样展示给用户）")}<span className="ml-2 text-white/40">
                 {Array.from(nsfwReason).length}/{NSFW_REASON_MAX}

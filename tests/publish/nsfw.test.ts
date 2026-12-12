@@ -117,3 +117,14 @@ describe("敏感内容声明核对", () => {
     expect(result.problems.some((problem) => problem.includes("超过"))).toBe(true);
   });
 });
+
+test("清晰封面保留旧版主标记、隐藏系统标签并继续校验原因", () => {
+  const clear = "<__NSFW_NO_BLUR__>";
+  const tags = setNsfwTag(["工具", NSFW_TAG], true, true);
+  expect(tags).toEqual(["工具", NSFW_TAG, clear]);
+  expect(visibleTags(tags)).toEqual(["工具"]);
+  expect(inspectNsfw(tags, {}).problems).toHaveLength(1);
+  expect(inspectNsfw(tags, { nsfw: { reason: "恐怖" } }).problems).toEqual([]);
+  expect(setNsfwTag(tags, true, false)).toEqual(["工具", NSFW_TAG]);
+  expect(setNsfwTag(tags, false)).toEqual(["工具"]);
+});
