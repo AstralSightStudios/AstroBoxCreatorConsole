@@ -2,6 +2,7 @@ import axios from "axios";
 import Sdk from "casdoor-js-sdk";
 import { CASDOOR_CONFIG } from "~/config/casdoor";
 import { ASTROBOX_SERVER_CONFIG } from "~/config/abserver";
+import { reviewPathFromDeepLink } from "../review-deep-link";
 import { loadLoginMethod } from "~/config/loginMethod";
 import { ApiError, isUserBannedError } from "~/api/astrobox/request";
 import { notifyAstroboxSessionExpired } from "./session-notice";
@@ -102,31 +103,25 @@ async function handleAuthUrl(rawUrl: string) {
     }
 }
 
-// astroboxcc://open?pr=NNN —— 从 NG 信箱「在 CC 中查看」跳回对应 PR 审核详情。
-async function handleOpenUrl(rawUrl: string) {
+let navigateToReview: ((path: string) => Promise<void>) | undefined;
+
+export function installAppDeepLinks(navigate: (path: string) => Promise<void>) {
+    navigateToReview = navigate;
+    void ensureDeepLinkHandler();
+}
+
+async function openReview(path: string) {
+    // 通过路由切换页面，避免 WebView 重载后再次读取启动链接。
+    await navigateToReview?.(path);
+    if (/Android/i.test(navigator.userAgent)) return;
     try {
-        const url = new URL(rawUrl);
-        const pr = url.searchParams.get("pr");
-        if (pr) {
-            window.location.assign(
-                `/resreview/detail?pr=${encodeURIComponent(pr)}`,
-            );
-            if (isTauri) {
-                try {
-                    const { getCurrentWindow } = await import(
-                        "@tauri-apps/api/window"
-                    );
-                    const win = getCurrentWindow();
-                    await win.show();
-                    await win.unminimize();
-                    await win.setFocus();
-                } catch (err) {
-                    console.warn("Failed to focus app window after deep link", err);
-                }
-            }
-        }
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        const win = getCurrentWindow();
+        await win.show();
+        await win.unminimize();
+        await win.setFocus();
     } catch (err) {
-        console.warn("Failed to handle open deep link", err);
+        console.warn("Failed to focus app window after deep link", err);
     }
 }
 
@@ -137,14 +132,21 @@ async function ensureDeepLinkHandler() {
         const { onOpenUrl, getCurrent } = await import(
             "@tauri-apps/plugin-deep-link"
         );
-        const dispatch = (urls: string[]) => {
+        let receivedReview = false;
+        const dispatch = (urls: string[], initial = false) => {
             for (const url of urls) {
                 if (url.startsWith("astroboxcc://auth/callback")) {
                     void handleAuthUrl(url);
                     return;
                 }
-                if (url.startsWith("astroboxcc://open")) {
-                    void handleOpenUrl(url);
+                const path = reviewPathFromDeepLink(url);
+                if (path) {
+                    // 读取启动链接期间如果已有新事件，保留最新的审核页。
+                    if (initial && receivedReview) return;
+                    receivedReview = true;
+                    void openReview(path).catch((err) => {
+                        console.warn("Failed to open review", err);
+                    });
                     return;
                 }
             }
@@ -154,17 +156,12 @@ async function ensureDeepLinkHandler() {
         // Cold-start case: app was launched by a deep link.
         const initial = await getCurrent();
         if (initial && initial.length) {
-            dispatch(initial);
+            dispatch(initial, true);
         }
     } catch (err) {
         console.warn("Failed to install deep-link handler", err);
         deepLinkHandlerInstalled = false;
     }
-}
-
-// Install handler at module load so cold-start deep links are not missed.
-if (isTauri) {
-    void ensureDeepLinkHandler();
 }
 
 export async function startAstroboxLogin() {

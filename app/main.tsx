@@ -40,6 +40,7 @@ import LoginCallback from "./pages/callback";
 import LoginPage from "./routes/login";
 import Welcome from "~/routes/welcome";
 import { isDesktopMac } from "~/config/uiScale";
+import { installAppDeepLinks } from "~/logic/account/astrobox";
 import { installFrontendLogBridge } from "~/logic/logging";
 import {
   installAbStorageBridge,
@@ -125,6 +126,11 @@ const router = createBrowserRouter([
     element: <LoginCallback />,
   },
 ]);
+
+installAppDeepLinks(async (path) => {
+  const { pathname, search } = router.state.location;
+  if (pathname + search !== path) await router.navigate(path);
+});
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <StrictMode>

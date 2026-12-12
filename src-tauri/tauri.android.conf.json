@@ -1,0 +1,13 @@
+{
+  "plugins": {
+    "deep-link": {
+      "mobile": [
+        {
+          "scheme": ["astroboxcc"],
+          "host": "open",
+          "appLink": false
+        }
+      ]
+    }
+  }
+}
