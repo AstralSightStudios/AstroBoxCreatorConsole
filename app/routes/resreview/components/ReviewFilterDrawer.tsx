@@ -14,17 +14,19 @@ const STATE_OPTIONS: Array<{ value: ReviewState | "all"; label: string }> = [
 
 interface FilterOptionProps {
   active: boolean;
+  disabled?: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }
 
-function FilterOption({ active, onClick, children }: FilterOptionProps) {
+function FilterOption({ active, disabled, onClick, children }: FilterOptionProps) {
   return (
     <button
       type="button"
       aria-pressed={active}
+      disabled={disabled}
       onClick={onClick}
-      className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
+      className={`rounded-lg px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed ${
         active
           ? "bg-white/15 text-white"
           : "bg-white/[0.04] text-white/55 hover:bg-white/10 hover:text-white/80"
@@ -40,6 +42,8 @@ interface ReviewFilterDrawerProps {
   onClose: () => void;
   stateFilter: ReviewState | "all";
   sourceFilter: ReviewSource | "all";
+  /** 快速筛选开启时状态选择由快速筛选接管，抽屉里的状态选项禁用。 */
+  pendingOnly: boolean;
   canReviewResource: boolean;
   canReviewPlugin: boolean;
   onStateFilterChange: (value: ReviewState | "all") => void;
@@ -52,6 +56,7 @@ export default function ReviewFilterDrawer({
   onClose,
   stateFilter,
   sourceFilter,
+  pendingOnly,
   canReviewResource,
   canReviewPlugin,
   onStateFilterChange,
@@ -102,11 +107,17 @@ export default function ReviewFilterDrawer({
       <div className="mt-4 flex-1 overflow-y-auto px-5.5 pb-5">
         <section>
           <h2 className="text-sm font-medium text-white/70">{t("审核状态")}</h2>
+          {pendingOnly && (
+            <p className="mt-1.5 text-[12px] text-sky-200/80">
+              {t("已开启快速筛选，状态由快速筛选接管")}
+            </p>
+          )}
           <div className="mt-2 flex flex-wrap gap-2">
             {STATE_OPTIONS.map((option) => (
               <FilterOption
                 key={option.value}
                 active={stateFilter === option.value}
+                disabled={pendingOnly}
                 onClick={() => onStateFilterChange(option.value)}
               >
                 {t(option.label)}

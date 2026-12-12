@@ -11,6 +11,7 @@ import {
   FunnelSimple,
   MagnifyingGlass,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useSetHeaderActions } from "~/layout/header-actions";
@@ -40,6 +41,10 @@ type CcNoticeSendResult = "sent" | "skipped" | "failed";
 import { resolveAuthorProStatuses } from "./owner-pro";
 import { useRepoEnv } from "~/config/repoEnv";
 import { useReviewMode } from "~/config/publishMode";
+import {
+  isPendingOnlyState,
+  usePendingOnlyFilter,
+} from "~/config/reviewQuickFilter";
 import {
   deriveReviewStatus,
   deriveNeedFixAuthors,
@@ -223,6 +228,7 @@ export default function ResourceReviewPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [stateFilter, setStateFilter] = useState<ReviewState | "all">("all");
   const [sourceFilter, setSourceFilter] = useState<ReviewSource | "all">("all");
+  const [pendingOnly, setPendingOnly] = usePendingOnlyFilter();
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [generalComment, setGeneralComment] = useState("");
   const [replyTarget, setReplyTarget] = useState<import("./components/CommentComposer").ReplyTarget | null>(null);
@@ -584,6 +590,12 @@ export default function ResourceReviewPage() {
     setRefreshTick((prev) => prev + 1);
   };
 
+  /** 快速筛选接管审核状态：开启时清空抽屉里的单状态选择，避免叠加出空列表。 */
+  const togglePendingOnly = (enabled: boolean) => {
+    setPendingOnly(enabled);
+    if (enabled) setStateFilter("all");
+  };
+
   /**
    * 处理评论里携带的 REFUSE / CLOSE / REOPEN 标签副作用。
    * 回查模式只读取历史提交，不能因为历史标签再次改变 PR 状态。
@@ -930,12 +942,19 @@ export default function ResourceReviewPage() {
       sourceFilter === "all"
         ? list
         : list.filter((pull) => pull.source === sourceFilter);
+    if (pendingOnly) {
+      return sourceFiltered.filter((pull) =>
+        isPendingOnlyState(
+          statusByKey[reviewPullKey(pull)] ?? "waiting_review",
+        ),
+      );
+    }
     if (stateFilter === "all") return sourceFiltered;
     return sourceFiltered.filter((pull) => {
       const status = statusByKey[reviewPullKey(pull)] ?? "waiting_review";
       return status === stateFilter;
     });
-  }, [commentsByPr, pulls, stateFilter, sourceFilter, statusByKey, intelligentSort, reviewQueue.available, reviewQueue.entries]);
+  }, [commentsByPr, pulls, stateFilter, sourceFilter, pendingOnly, statusByKey, intelligentSort, reviewQueue.available, reviewQueue.entries]);
 
   const refreshDetail = () => {
     if (!openNumber) return;
@@ -1984,6 +2003,12 @@ export default function ResourceReviewPage() {
                           >
                             <FunnelSimple size={15} />
                             {t("筛选")}</DropdownMenu.Item>
+                          <DropdownMenu.CheckboxItem
+                            className="gap-2"
+                            checked={pendingOnly}
+                            onCheckedChange={togglePendingOnly}
+                          >
+                            {t("只看待审核和已修复待审核")}</DropdownMenu.CheckboxItem>
                           {reviewQueue.available && (
                             <DropdownMenu.Item onSelect={() => setIntelligentSort(value => !value)}>
                               {intelligentSort ? t("改按最近更新排序") : t("使用智能优先级排序")}
@@ -2009,6 +2034,19 @@ export default function ResourceReviewPage() {
                     </>
                   )}
                 </div>
+                {pendingOnly && (
+                  <button
+                    type="button"
+                    onClick={() => togglePendingOnly(false)}
+                    className="flex w-full items-center gap-2 rounded-[12px] border border-sky-300/30 bg-sky-300/10 px-3 py-2 text-left text-sm text-sky-100 transition-colors hover:bg-sky-300/15"
+                  >
+                    <FunnelSimple size={16} className="shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">
+                      {t("正在筛选：待审核、已修复待审核 · 点击取消")}
+                    </span>
+                    <X size={14} className="shrink-0" />
+                  </button>
+                )}
                 {batchFailures.length > 0 && (
                   <button
                     type="button"
@@ -2075,6 +2113,7 @@ export default function ResourceReviewPage() {
         onClose={() => setFilterDrawerOpen(false)}
         stateFilter={stateFilter}
         sourceFilter={sourceFilter}
+        pendingOnly={pendingOnly}
         canReviewResource={canReviewResource}
         canReviewPlugin={canReviewPlugin}
         onStateFilterChange={setStateFilter}

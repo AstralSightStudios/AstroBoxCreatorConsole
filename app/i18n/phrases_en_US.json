@@ -3483,5 +3483,8 @@
   "：免费": ": Free",
   "：未填写 versionCode": ": versionCode not filled in",
   "； 分支名不能包含": "; branch name cannot contain",
-  "；另有 {1} 项": "; additionally, {1} items"
+  "；另有 {1} 项": "; additionally, {1} items",
+  "只看待审核和已修复待审核": "Pending review + fixed awaiting review only",
+  "正在筛选：待审核、已修复待审核 · 点击取消": "Filtering: pending review + fixed awaiting review · Click to clear",
+  "已开启快速筛选，状态由快速筛选接管": "Quick filter is on — review status is controlled by the quick filter"
 }
