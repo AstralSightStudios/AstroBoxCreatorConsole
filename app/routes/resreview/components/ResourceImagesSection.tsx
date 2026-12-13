@@ -15,6 +15,8 @@ import {
 } from "~/logic/media-proxy";
 import { inspectImageFile, type ImageMeta as ImageContentMeta } from "~/logic/publish/image-meta";
 import { hasCoverRatio } from "~/logic/publish/pre-publish-checks";
+import { hasNsfwTag } from "~/logic/publish/nsfw";
+import { formatResourceType } from "~/logic/publish/resource-type";
 import type { PrResourcePreview } from "../types";
 
 /** 在系统浏览器打开 GitHub 文件页；非 Tauri 环境回退 window.open。 */
@@ -136,6 +138,63 @@ function DimensionTrackedImage({
           {t("加载失败，点击重试")}</span>
       )}
     </>
+  );
+}
+
+/** AstroBox 资源网格以 190px 为基准卡宽，左右各留 7px。审核面板只负责排版，不参与封面缩放。 */
+export function ResourceCoverPreview({
+  resource,
+  rawUrl,
+  name,
+  enabled,
+  onLoad,
+}: {
+  resource: PrResourcePreview;
+  rawUrl: string;
+  name?: string;
+  enabled?: boolean;
+  onLoad?: React.ReactEventHandler<HTMLImageElement>;
+}) {
+  const { t } = useCcI18n();
+  const { entry } = resource;
+  const sensitive = hasNsfwTag((entry.tags || "").split(";"));
+  const sourceTitle = t("在 GitHub 查看 Cover 源文件");
+
+  return (
+    <div className="mt-2 overflow-x-auto">
+      <div className="squircle relative mx-auto flex w-[190px] flex-col gap-[6px] overflow-hidden rounded-[14px] bg-nav-item p-[7px] text-left text-[15px] leading-[1.5] text-white">
+        <button
+          type="button"
+          title={sourceTitle}
+          aria-label={sourceTitle}
+          onClick={() => openExternalSource(rawGithubUrlToBlobUrl(rawUrl) ?? rawUrl)}
+          className="absolute inset-0 z-10 cursor-pointer rounded-[14px] hover:ring-1 hover:ring-white/30 hover:ring-inset focus-visible:outline-2 focus-visible:-outline-offset-2"
+        />
+        <div className="squircle relative aspect-3/2 max-h-[136px] min-h-[48px] w-full overflow-hidden rounded-[8px] bg-white/[0.08] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-white/[0.12]">
+          <DimensionTrackedImage
+            rawUrl={rawUrl}
+            alt={t("Cover 预览")}
+            className="absolute inset-0 size-full object-cover object-center"
+            onLoad={onLoad}
+            enabled={enabled}
+          />
+          <PaidCoverTag paidType={entry.paid_type} size="client" />
+        </div>
+        <div className="mx-[2px] min-w-0">
+          <div className="truncate font-[380]" dir="auto">{name || entry.name || resource.manifest?.item?.name}</div>
+          <div className="-mt-[2px] flex items-center justify-between gap-2">
+            <span className="truncate font-[450] text-white/50">
+              {t(formatResourceType(entry.restype || resource.manifest?.item?.restype))}
+            </span>
+            {sensitive && (
+              <span className="shrink-0 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-rose-300">
+                NSFW
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -453,9 +512,9 @@ export function ResourceImagesSection({
           <span className="font-semibold text-white/55">{t("图片资源")}</span>
           <span className="text-white/35">{t("点击 Icon / Cover 在 GitHub 查看源文件")}</span>
         </div>
-        <div className="space-y-3">
+        <div className="@container space-y-3">
           {(resource.iconUrl || resource.coverUrl) && (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-[220px_minmax(0,1fr)] md:items-start">
+            <div className="grid grid-cols-1 items-start gap-3 @min-[454px]:grid-cols-[226px_minmax(0,1fr)]">
               {resource.iconUrl && (
                 <div ref={iconRef} className={`rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm`}>
                   <div className="break-all text-xs text-white/55">Icon · {resource.iconUrl.split("/").pop() || "icon"}</div>
@@ -480,7 +539,7 @@ export function ResourceImagesSection({
                 </div>
               )}
               {resource.coverUrl && (
-                <div ref={coverRef} className={`rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm`}>
+                <div ref={coverRef} className="min-w-0 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm">
                   <div className="break-all text-xs text-white/55">Cover · {resource.coverUrl.split("/").pop() || "cover"}</div>
                   <div className="mt-1 text-xs text-white/55">
                     {t("像素：")}{formatImageDimensions(resource.coverUrl)} ·
@@ -488,19 +547,13 @@ export function ResourceImagesSection({
                       {" "}{t("宽高比：")}{formatAspectRatio(resource.coverUrl)}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    title={t("在 GitHub 查看 Cover 源文件")}
-                    onClick={() =>
-                      openExternalSource(
-                        rawGithubUrlToBlobUrl(resource.coverUrl) ?? resource.coverUrl,
-                      )
-                    }
-                    className="relative mt-2 block w-full cursor-pointer overflow-hidden rounded-lg border border-white/10 bg-black/40 transition hover:border-white/30"
-                  >
-                    <DimensionTrackedImage rawUrl={resource.coverUrl} alt={t("Cover 预览")} className="max-h-[var(--ui-viewport-height-30pct)] w-full object-contain" onLoad={handleCoverLoad} enabled={enabled} />
-                    <PaidCoverTag paidType={resource.entry.paid_type} />
-                  </button>
+                  <ResourceCoverPreview
+                    key={resource.coverUrl}
+                    resource={resource}
+                    rawUrl={resource.coverUrl}
+                    onLoad={handleCoverLoad}
+                    enabled={enabled}
+                  />
                 </div>
               )}
             </div>

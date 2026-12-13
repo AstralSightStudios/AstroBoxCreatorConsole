@@ -24,8 +24,10 @@ export function normalizeResourcePaidType(
 
 export default function PaidCoverTag({
   paidType,
+  size = "scaled",
 }: {
   paidType?: string | null;
+  size?: "scaled" | "client";
 }) {
   const { t } = useCcI18n();
   const normalized = normalizeResourcePaidType(paidType);
@@ -33,7 +35,7 @@ export default function PaidCoverTag({
   const label = PAID_TYPE_LABELS[normalized];
 
   return (
-    <span className={styles.host}>
+    <span className={size === "scaled" ? `${styles.host} ${styles.scaled}` : styles.host}>
       <span
         className={styles.tag}
         title={label}
