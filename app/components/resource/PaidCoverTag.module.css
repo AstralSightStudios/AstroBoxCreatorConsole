@@ -1,11 +1,9 @@
 /*
  * 资源封面右上角付费标签。
- * 形状、模糊背景与文字排版全部对齐 AstroBox 的
+ * 形状与文字排版对齐 AstroBox 的
  * web/src/components/reslist/rescard.module.css 中 .resourcePaidLabel。
  *
- * AstroBox 的封面基准宽度是 176px（190px 卡片减左右各 7px 内边距），
- * 标签尺寸是相对封面的固定比例。ABCC 的封面预览远大于客户端卡片，
- * 因此这里用容器查询单位按封面宽度等比缩放，而不是写死 27px。
+ * 审核卡片使用客户端固定尺寸。发布和管理页的大图以 176px 封面为基准等比缩放。
  */
 
 @font-face {
@@ -20,7 +18,6 @@
     position: absolute;
     z-index: 10;
     inset: 0;
-    container-type: inline-size;
     pointer-events: none;
 }
 
@@ -31,20 +28,15 @@
     display: inline-flex;
     box-sizing: border-box;
     max-width: 100%;
-    /* 27 / 176 */
     height: 27px;
-    height: 15.3409cqw;
     align-items: center;
     justify-content: flex-end;
-    /* 4 / 176 */
     padding-inline-end: 4px;
-    padding-inline-end: 2.2727cqw;
     --paid-label-bg: color-mix(
         in srgb,
         var(--color-bg) 60%,
         var(--text-color) 7%
     );
-    --paid-label-filter: blur(10px) saturate(1.5);
     --paid-label-mask-image:
         url("./paid-label-left.svg"),
         url("./paid-label-center.svg"),
@@ -59,14 +51,8 @@
         42px 40px,
         calc(100% - 20px) 40px,
         20px 40px;
-    --paid-label-mask-size:
-        23.8636cqw 22.7273cqw,
-        calc(100% - 11.3636cqw) 22.7273cqw,
-        11.3636cqw 22.7273cqw;
     color: color-mix(in srgb, var(--text-color) 75%, transparent);
-    /* 14 / 176 */
     font-size: 14px;
-    font-size: 7.9545cqw;
     font-weight: 600;
     line-height: 1;
     pointer-events: none;
@@ -77,16 +63,10 @@
     z-index: 0;
     top: 0;
     right: 0;
-    /* -32 / 176 */
     left: -32px;
-    left: -18.1818cqw;
-    /* 40 / 176 */
     height: 40px;
-    height: 22.7273cqw;
     background: var(--paid-label-bg);
     content: "";
-    backdrop-filter: var(--paid-label-filter);
-    -webkit-backdrop-filter: var(--paid-label-filter);
     mask-image: var(--paid-label-mask-image);
     mask-position: var(--paid-label-mask-position);
     mask-repeat: var(--paid-label-mask-repeat);
@@ -102,8 +82,37 @@
     position: relative;
     z-index: 1;
     white-space: nowrap;
-    /* 0 7 / 0 -10 */
     margin: 0 7px 0 -10px;
-    margin: 0 3.9773cqw 0 -5.6818cqw;
     font-family: "Etira Compact Medium", MiSans, sans-serif;
+}
+
+/* 审核卡片保留清晰的遮罩边缘，只有大图预览使用背景模糊。 */
+.scaled .tag::before {
+    backdrop-filter: blur(10px) saturate(1.5);
+    -webkit-backdrop-filter: blur(10px) saturate(1.5);
+}
+
+@supports (width: 1cqw) {
+    .scaled {
+        container-type: inline-size;
+    }
+
+    .scaled .tag {
+        height: 15.3409cqw;
+        padding-inline-end: 2.2727cqw;
+        font-size: 7.9545cqw;
+        --paid-label-mask-size:
+            23.8636cqw 22.7273cqw,
+            calc(100% - 11.3636cqw) 22.7273cqw,
+            11.3636cqw 22.7273cqw;
+    }
+
+    .scaled .tag::before {
+        left: -18.1818cqw;
+        height: 22.7273cqw;
+    }
+
+    .scaled .text {
+        margin: 0 3.9773cqw 0 -5.6818cqw;
+    }
 }
