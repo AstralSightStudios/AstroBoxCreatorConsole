@@ -156,6 +156,58 @@ describe("publish validation", () => {
     }
   });
 
+  test("表盘、模块与资源包只需一张预览图", () => {
+    const singlePreview = [{ ...coverImage, id: "preview-1" }];
+    // 发布页实际提交的形态：预览图与封面是两份独立素材（usePreviewAsCover=false）。
+    const independentCover = {
+      ...coverImage,
+      id: "cover",
+      name: "cover.png",
+      file: imageFile("cover.png", 16),
+    };
+    const independentPreview = {
+      ...coverImage,
+      id: "p-1",
+      name: "shot-1.png",
+      file: imageFile("shot-1.png", 16),
+    };
+    for (const resourceType of ["watchface", "canopus", "res_pack"] as const) {
+      expect(
+        validatePublish({
+          ...validInput,
+          resourceType,
+          previews: singlePreview,
+          coverPreviewId: "preview-1",
+        }).issues.filter((issue) => issue.field === "previews"),
+      ).toEqual([]);
+      expect(
+        validatePublish({
+          ...validInput,
+          resourceType,
+          usePreviewAsCover: false,
+          coverPreviewId: null,
+          cover: independentCover,
+          previews: [independentPreview],
+        }).issues.filter((issue) => issue.field === "previews"),
+      ).toEqual([]);
+      const emptyIssue = validatePublish({
+        ...validInput,
+        resourceType,
+        previews: [],
+        coverPreviewId: null,
+      }).issues.find((issue) => issue.field === "previews");
+      expect(emptyIssue?.message).toContain("至少上传 1 张");
+    }
+    // 快应用仍要求三张。
+    const quickAppIssue = validatePublish({
+      ...validInput,
+      resourceType: "quick_app",
+      previews: singlePreview,
+      coverPreviewId: "preview-1",
+    }).issues.find((issue) => issue.field === "previews");
+    expect(quickAppIssue?.message).toContain("至少上传 3 张");
+  });
+
   test("复用封面的预览图不占用最低数量名额", () => {
     const coverFile = imageFile("cover.png", 16);
     const reused = { ...coverImage, id: "p-reused", name: "cover.png", file: coverFile };

@@ -4152,6 +4152,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 icon={icon}
                 iconUploading={iconUploading}
                 cover={cover}
+                resourceType={resourceType}
                 paidType={effectivePaidType}
                 onPreviewUpload={handlePreviewUpload}
                 onRemovePreview={handleRemovePreview}

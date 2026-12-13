@@ -17,10 +17,11 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import { Badge, Button } from "@radix-ui/themes";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import PaidCoverTag from "~/components/resource/PaidCoverTag";
 import { Dialog, Spinner } from "~/components/ScaleAwareThemes";
-import { PUBLISH_PREVIEWS_MIN } from "~/logic/publish/pre-publish-checks";
+import { publishPreviewsMin } from "~/logic/publish/pre-publish-checks";
+import type { ResourceType } from "~/logic/publish/resource-type";
 import {
   countIndependentPreviews,
   previewReusesCover,
@@ -37,6 +38,8 @@ interface MediaSectionProps {
   icon: UploadItem | null;
   iconUploading?: boolean;
   cover: UploadItem | null;
+  /** 当前资源类型；决定预览图数量下限（表盘/模块/资源包只需一张）。 */
+  resourceType?: ResourceType;
   /** 目录里的付费类型；封面预览据此显示与客户端一致的右上角付费标签。 */
   paidType?: string;
   onPreviewUpload: (files: File[]) => void | Promise<void>;
@@ -59,7 +62,8 @@ interface MediaSectionProps {
   ) => Promise<void>;
 }
 
-const MEDIA_FIELD_HELP: FieldHelpItem[] = [
+function buildMediaFieldHelp(previewsMin: number): FieldHelpItem[] {
+  return [
   {
     group: "上传",
     label: "上传方式",
@@ -91,7 +95,7 @@ const MEDIA_FIELD_HELP: FieldHelpItem[] = [
     group: "规格",
     label: "预览图",
     icon: <ImagesSquareIcon size={16} weight="duotone" />,
-    description: `至少 ${PUBLISH_PREVIEWS_MIN} 张；图标与封面各需一张。与封面相同的图片会复用封面文件，不计入最低数量。`,
+    description: `预览图至少 ${previewsMin} 张；图标与封面各需一张。与封面相同的图片会复用封面文件，不计入最低数量。`,
   },
   {
     group: "规格",
@@ -111,7 +115,8 @@ const MEDIA_FIELD_HELP: FieldHelpItem[] = [
     icon: <PlayCircleIcon size={16} weight="duotone" />,
     description: "建议提供一张动图预览，直观展示表盘的动画效果。",
   },
-];
+  ];
+}
 
 function formatFileSize(size?: number): string {
   if (size == null || !Number.isFinite(size)) return "-";
@@ -450,6 +455,7 @@ export function MediaSection({
   icon,
   iconUploading,
   cover,
+  resourceType,
   paidType,
   onPreviewUpload,
   onRemovePreview,
@@ -463,6 +469,11 @@ export function MediaSection({
   onRetryMedia,
 }: MediaSectionProps) {
   const { t } = useCcI18n();
+  const previewsMin = publishPreviewsMin(resourceType);
+  const mediaFieldHelp = useMemo(
+    () => buildMediaFieldHelp(previewsMin),
+    [previewsMin],
+  );
   const viewportRef = useRef<HTMLDivElement>(null);
   const previewScrollerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -962,17 +973,17 @@ export function MediaSection({
             <div className="flex items-center gap-2">
               <p className="text-sm font-semibold text-white">{t("预览图")}</p>
               <Badge color="gray" variant="soft">
-                {t("至少")} {PUBLISH_PREVIEWS_MIN} {t("张")}</Badge>
+                {t("至少")} {previewsMin} {t("张")}</Badge>
               {previews.length > 0 && (
                 <span
                   className={`text-xs ${
-                    independentPreviews.count < PUBLISH_PREVIEWS_MIN
+                    independentPreviews.count < previewsMin
                       ? "text-amber-300/80"
                       : "text-white/45"
                   }`}
                 >
-                  {t("共")} {independentPreviews.count} {t("张有效")}{independentPreviews.count < PUBLISH_PREVIEWS_MIN
-                    ? t("（还需 {1} 张）", [PUBLISH_PREVIEWS_MIN - independentPreviews.count])
+                  {t("共")} {independentPreviews.count} {t("张有效")}{independentPreviews.count < previewsMin
+                    ? t("（还需 {1} 张）", [previewsMin - independentPreviews.count])
                     : ""}
                   {independentPreviews.reusedCoverCount > 0
                     ? t("（复用封面 {1} 张不计入）", [independentPreviews.reusedCoverCount])
@@ -1016,7 +1027,7 @@ export function MediaSection({
               onClick={() => void pickMediaFiles("previews")}
             >
               <ImagesSquareIcon size={28} weight="duotone" />
-              {t("尚未上传预览图，点击选择或将图片拖入（至少")} {PUBLISH_PREVIEWS_MIN} {t("张）")}</button>
+              {t("尚未上传预览图，点击选择或将图片拖入（至少")} {previewsMin} {t("张）")}</button>
           ) : (
             <>
             <div ref={viewportRef} className="relative overflow-hidden">
@@ -1230,7 +1241,7 @@ export function MediaSection({
         open={helpOpen}
         onOpenChange={setHelpOpen}
         title={t("媒体素材字段说明")}
-        items={MEDIA_FIELD_HELP}
+        items={mediaFieldHelp}
       />
     </SectionCard>
   );

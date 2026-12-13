@@ -169,13 +169,35 @@ export function checkPreviewTotalSize(totalBytes: number): PreviewIssue | null {
 }
 
 /**
- * 预览图数量下限。
+ * 预览图数量默认下限。
  *
  * 单张或少量的预览图无法展示资源的主界面、功能页与设置项，用户只能凭封面
- * 猜测实际效果，商店页的信息量也不足以支撑下载决策。发布页提交前与审核页
- * 自动检查共用这一下限，避免两边口径漂移。
+ * 猜测实际效果，商店页的信息量也不足以支撑下载决策。快应用等未放宽的类型
+ * 仍按这一下限要求，发布页提交前与审核页自动检查共用 publishPreviewsMin，
+ * 避免两边口径漂移。
  */
 export const PUBLISH_PREVIEWS_MIN = 3;
+
+/**
+ * 表盘、模块与资源包（图标包）放宽后的预览图下限：只需至少一张。
+ *
+ * 这三类作品的展示重心就是封面与一张预览图，多图不是必要信息；快应用仍
+ * 保留默认下限，避免商店页缺少功能细节。
+ */
+export const PUBLISH_PREVIEWS_MIN_RELAXED = 1;
+const RELAXED_PREVIEW_MIN_TYPES: readonly string[] = [
+  "watchface",
+  "canopus",
+  "res_pack",
+];
+
+/** 按资源类型取预览图数量下限；未知或未选择类型时用默认下限。 */
+export function publishPreviewsMin(restype?: string | null): number {
+  const normalized = (restype ?? "").trim().toLowerCase();
+  return RELAXED_PREVIEW_MIN_TYPES.includes(normalized)
+    ? PUBLISH_PREVIEWS_MIN_RELAXED
+    : PUBLISH_PREVIEWS_MIN;
+}
 
 /**
  * 预览图数量检查：达到下限返回 null，否则返回给创作者看的文案。
@@ -183,17 +205,22 @@ export const PUBLISH_PREVIEWS_MIN = 3;
  * `reusedCoverCount` 是其中与封面相同、被排除在数量之外的预览图张数。
  * 这些图只是复用了封面文件，不能拿来凑最低数量，文案里要说明原因，
  * 否则创作者会疑惑明明上传了足够张数却被拦下。
+ * `min` 由调用方按资源类型传入，默认走 PUBLISH_PREVIEWS_MIN。
  */
 export function checkPreviewCount(
   count: number,
   reusedCoverCount = 0,
+  min = PUBLISH_PREVIEWS_MIN,
 ): string | null {
-  if (count >= PUBLISH_PREVIEWS_MIN) return null;
+  if (count >= min) return null;
   const reusedNote =
     reusedCoverCount > 0
       ? `其中 ${reusedCoverCount} 张与封面相同，已复用封面文件，不计入预览图数量。`
       : "";
-  return `请至少上传 ${PUBLISH_PREVIEWS_MIN} 张预览图。预览图是用户判断资源效果的主要依据，少于 ${PUBLISH_PREVIEWS_MIN} 张无法展示足够的界面与功能细节。${reusedNote}`;
+  if (min <= 1) {
+    return `请至少上传 ${min} 张预览图。预览图是用户判断资源效果的主要依据，请至少保留一张能展示实际界面的图片。${reusedNote}`;
+  }
+  return `请至少上传 ${min} 张预览图。预览图是用户判断资源效果的主要依据，少于 ${min} 张无法展示足够的界面与功能细节。${reusedNote}`;
 }
 
 /** 尺寸可缺失：读取失败时 width/height 为空，判定函数会给出「无法读取」。 */

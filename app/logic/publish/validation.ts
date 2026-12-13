@@ -10,6 +10,7 @@ import {
   checkPreviewTotalSize,
   checkStaticPreviewSize,
   isBannedImageName,
+  publishPreviewsMin,
 } from "./pre-publish-checks";
 import type { ImageMeta } from "./image-meta";
 import { countIndependentPreviews } from "./preview-reuse";
@@ -438,11 +439,13 @@ export function validatePublish(
   issues.push(...validateBannedImageFormats(input));
   // 复用封面的预览图只是同一条仓库素材，不计入最低数量：否则「封面 + 两张
   // 截图」就能凑够三张，商店页实际仍只有两张截图。
+  // 表盘、模块与资源包只需一张预览图，下限按资源类型取值。
   if (!input.allowFewerPreviews) {
     const independentPreviews = countIndependentPreviews(input.previews, input.cover);
     const previewCountError = checkPreviewCount(
       independentPreviews.count,
       independentPreviews.reusedCoverCount,
+      publishPreviewsMin(input.resourceType),
     );
     if (previewCountError) push("previews", previewCountError);
   }

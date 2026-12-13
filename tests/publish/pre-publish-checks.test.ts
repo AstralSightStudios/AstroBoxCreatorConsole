@@ -6,6 +6,7 @@ import {
   ICON_COMPRESS_TARGET_BYTES,
   ICON_MAX_DIMENSION,
   PUBLISH_PREVIEWS_MIN,
+  PUBLISH_PREVIEWS_MIN_RELAXED,
   applyPublishedBaseline,
   checkCoverFileSize,
   checkCoverRatio,
@@ -16,6 +17,7 @@ import {
   hasCoverRatio,
   isBannedImageName,
   isSvgContent,
+  publishPreviewsMin,
   rowHasPackage,
   rowsMissingVersionCode,
   rowsWithIdentityMismatch,
@@ -31,6 +33,23 @@ describe("pre-publish checks: checkPreviewCount", () => {
     expect(checkPreviewCount(2)).toContain("至少上传 3 张");
     expect(checkPreviewCount(3)).toBeNull();
     expect(checkPreviewCount(5)).toBeNull();
+  });
+
+  test("表盘、模块与资源包下限放宽到一张", () => {
+    for (const restype of ["watchface", "canopus", "res_pack"]) {
+      const min = publishPreviewsMin(restype);
+      expect(min).toBe(PUBLISH_PREVIEWS_MIN_RELAXED);
+      expect(checkPreviewCount(1, 0, min)).toBeNull();
+      expect(checkPreviewCount(0, 0, min)).toContain("至少上传 1 张");
+      // 原始 restype 的大小写与空白不影响判定。
+      expect(publishPreviewsMin(` ${restype.toUpperCase()} `)).toBe(
+        PUBLISH_PREVIEWS_MIN_RELAXED,
+      );
+    }
+    // 快应用与未知类型仍走默认下限。
+    expect(publishPreviewsMin("quick_app")).toBe(PUBLISH_PREVIEWS_MIN);
+    expect(publishPreviewsMin(undefined)).toBe(PUBLISH_PREVIEWS_MIN);
+    expect(publishPreviewsMin("")).toBe(PUBLISH_PREVIEWS_MIN);
   });
 
   test("复用封面的预览图会说明不计入数量", () => {

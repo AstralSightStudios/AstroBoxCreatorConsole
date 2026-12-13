@@ -74,13 +74,13 @@ import {
   PREVIEW_COMPRESS_TARGET_BYTES,
   PREVIEW_TOTAL_MAX_BYTES,
   PREVIEW_TOTAL_WARN_BYTES,
-  PUBLISH_PREVIEWS_MIN,
   SVG_SNIFF_BYTES,
   checkPreviewTotalSize,
   getAnimatedPreviewIssues,
   hasCoverRatio,
   isBannedImageName,
   isSvgContent,
+  publishPreviewsMin,
 } from "~/logic/publish/pre-publish-checks";
 import { countIndependentPreviewUrls } from "~/logic/publish/preview-reuse";
 import { findTextLinks } from "~/logic/publish/description-links";
@@ -1279,7 +1279,8 @@ export async function runResourceRuleChecks(options: {
   });
 
   // --- check: 预览图数量下限 ---
-  // 与发布页共用 PUBLISH_PREVIEWS_MIN：发布页在提交前拦截，这里在合入前兜底。
+  // 与发布页共用同一口径：表盘、模块与资源包只需一张预览图，快应用仍要求
+  // PUBLISH_PREVIEWS_MIN 张；发布页在提交前拦截，这里在合入前兜底。
   // 与封面指向同一文件的预览图只是复用封面，不能占用最低数量名额，否则
   // 「封面 + 两张截图」就能通过检查，商店页实际仍只有两张截图。
   // manifest 缺失时预览图数量必然为 0，但根因是 manifest 没解析出来，
@@ -1289,18 +1290,19 @@ export async function runResourceRuleChecks(options: {
     preview.coverUrl,
   );
   const previewCount = previewCounts.count;
+  const previewsMin = publishPreviewsMin(restype);
   const reusedCoverNote =
     previewCounts.reusedCoverCount > 0
       ? `（另有 ${previewCounts.reusedCoverCount} 张与封面相同，复用封面文件，不计入数量）`
       : "";
-  const previewCountMissing = previewCount < PUBLISH_PREVIEWS_MIN;
+  const previewCountMissing = previewCount < previewsMin;
   checks.push({
-    title: `预览图不少于 ${PUBLISH_PREVIEWS_MIN} 张`,
+    title: `预览图不少于 ${previewsMin} 张`,
     status: !manifest ? "warn" : previewCountMissing ? "fail" : "pass",
     detail: !manifest
       ? "manifest 未解析，无法确认预览图数量"
       : previewCountMissing
-        ? `manifest 仅声明 ${previewCount} 张有效预览图${reusedCoverNote}，发布要求至少 ${PUBLISH_PREVIEWS_MIN} 张`
+        ? `manifest 仅声明 ${previewCount} 张有效预览图${reusedCoverNote}，发布要求至少 ${previewsMin} 张`
         : `manifest 声明 ${previewCount} 张有效预览图${reusedCoverNote}`,
     anchor: manifest && previewCountMissing ? "images" : undefined,
   });
