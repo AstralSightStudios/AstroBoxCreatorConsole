@@ -241,7 +241,7 @@ export function PresetPickerDialog({
           </div>
 
           <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
-            <div className="min-h-[180px] flex-1 overflow-y-auto rounded-xl border border-white/10 bg-black/20 md:max-w-[340px]">
+            <div className="min-h-[180px] min-w-0 flex-1 overflow-y-auto rounded-xl border border-white/10 bg-black/20 md:max-w-[340px]">
               {!presets.signedIn ? (
                 <p className="px-3 py-6 text-center text-sm text-amber-200">
                   {t("请先登录 AstroBox 账号。")}</p>
@@ -262,7 +262,7 @@ export function PresetPickerDialog({
               ) : (
                 groups.map((group) => (
                   <div key={group.category}>
-                    <p className="sticky top-0 border-b border-white/5 bg-[var(--color-panel-solid)] px-3 py-1.5 text-xs font-medium text-white/45">
+                    <p className="sticky top-0 border-b border-white/5 bg-[var(--color-panel-solid)] px-3 py-1.5 text-xs font-medium wrap-anywhere text-white/45">
                       {group.category}
                     </p>
                     {group.items.map((preset) => (
@@ -297,7 +297,7 @@ export function PresetPickerDialog({
               )}
             </div>
 
-            <div className="flex min-h-[160px] flex-1 flex-col rounded-xl border border-white/10 bg-white/[0.03]">
+            <div className="flex min-h-[160px] min-w-0 flex-1 flex-col rounded-xl border border-white/10 bg-white/[0.03]">
               {active && expanded ? (
                 <>
                   <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
@@ -310,7 +310,7 @@ export function PresetPickerDialog({
                   <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
                     {expanded.text ? (
                       <div
-                        className="break-words text-sm leading-6 text-white/80"
+                        className="text-sm leading-6 wrap-anywhere text-white/80"
                         dangerouslySetInnerHTML={{
                           __html: renderCommentMarkdownHtml(expanded.text),
                         }}
