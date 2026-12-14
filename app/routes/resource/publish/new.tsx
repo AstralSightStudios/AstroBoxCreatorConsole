@@ -4139,6 +4139,16 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               <ResourceI18nSection
                 value={resourceI18n ?? loadedI18n.translations}
                 issues={resourceI18n === undefined ? loadedI18n.issues : undefined}
+                resourceName={itemName}
+                resourceType={resourceType}
+                paidType={effectivePaidType}
+                sensitive={nsfwEnabled}
+                resolveMediaUrl={editContext ? (path) => buildRawFileUrl(
+                  editContext.catalog.entry.repo_owner,
+                  editContext.catalog.entry.repo_name,
+                  editContext.catalog.entry.repo_commit_hash || MAIN_RESOURCE_BRANCH,
+                  path,
+                ) : undefined}
                 onChange={(next) => {
                   setResourceI18n(next);
                   invalidateUploadedAssets(t("资源多语言已变更"));
@@ -4152,6 +4162,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 icon={icon}
                 iconUploading={iconUploading}
                 cover={cover}
+                resourceName={itemName}
+                sensitive={nsfwEnabled}
                 resourceType={resourceType}
                 paidType={effectivePaidType}
                 onPreviewUpload={handlePreviewUpload}

@@ -17,8 +17,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import { Badge, Button } from "@radix-ui/themes";
-import { useEffect, useMemo, useRef, useState } from "react";
-import PaidCoverTag from "~/components/resource/PaidCoverTag";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Dialog, Spinner } from "~/components/ScaleAwareThemes";
 import { publishPreviewsMin } from "~/logic/publish/pre-publish-checks";
 import type { ResourceType } from "~/logic/publish/resource-type";
@@ -30,6 +29,7 @@ import { useMediaFileDrop } from "~/logic/publish/use-media-file-drop";
 import type { PublishFieldKey } from "~/logic/publish/validation";
 import type { FieldHelpItem, UploadItem } from "./shared";
 import { FieldHelpButton, FieldHelpDialog, SectionCard } from "./shared";
+import { PublishCoverPreview } from "./PublishCoverPreview";
 
 interface MediaSectionProps {
   previews: UploadItem[];
@@ -38,6 +38,8 @@ interface MediaSectionProps {
   icon: UploadItem | null;
   iconUploading?: boolean;
   cover: UploadItem | null;
+  resourceName: string;
+  sensitive: boolean;
   /** 当前资源类型；决定预览图数量下限（表盘/模块/资源包只需一张）。 */
   resourceType?: ResourceType;
   /** 目录里的付费类型；封面预览据此显示与客户端一致的右上角付费标签。 */
@@ -222,21 +224,20 @@ function MediaTile({
   imageClassName,
   fieldKey,
   dropActive,
-  mediaOverlay,
+  coverPreview,
   onPick,
   onRemove,
   onDimensions,
   onRetry,
 }: {
   label: string;
-  hint: string;
+  hint: ReactNode;
   media: UploadItem | null;
   uploading?: boolean;
   emptyClassName?: string;
   mediaClassName?: string;
   imageClassName?: string;
-  /** 图片上方与客户端一致的角标（目前只有封面用付费标签）。 */
-  mediaOverlay?: React.ReactNode;
+  coverPreview?: Omit<ComponentProps<typeof PublishCoverPreview>, "renderImage">;
   /** 校验失败时滚动闪烁的锚点，取值见 PublishFieldKey。 */
   fieldKey?: PublishFieldKey;
   dropActive?: boolean;
@@ -246,6 +247,14 @@ function MediaTile({
   onRetry?: () => Promise<void>;
 }) {
   const { t } = useCcI18n();
+  const renderImage = (className: string) => media && (
+    <MediaImage
+      item={media}
+      className={className}
+      onLoad={onDimensions}
+      onRetry={onRetry ?? (async () => {})}
+    />
+  );
   return (
     <div
       data-publish-field={fieldKey}
@@ -279,17 +288,13 @@ function MediaTile({
       ) : media ? (
         <div
           data-media-image={fieldKey}
-          className={`relative flex min-h-56 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-black/25 ${
-            mediaClassName || ""
-          }`}
+          className={coverPreview
+            ? "min-w-0"
+            : `relative flex min-h-56 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-black/25 ${mediaClassName || ""}`}
         >
-          <MediaImage
-            item={media}
-            className={imageClassName || "h-full w-full object-cover"}
-            onLoad={onDimensions}
-            onRetry={onRetry ?? (async () => {})}
-          />
-          {mediaOverlay}
+          {coverPreview ? (
+            <PublishCoverPreview key={media.id} {...coverPreview} renderImage={renderImage} />
+          ) : renderImage(imageClassName || "h-full w-full object-cover")}
         </div>
       ) : (
         <button
@@ -455,6 +460,8 @@ export function MediaSection({
   icon,
   iconUploading,
   cover,
+  resourceName,
+  sensitive,
   resourceType,
   paidType,
   onPreviewUpload,
@@ -942,13 +949,17 @@ export function MediaSection({
           />
           <MediaTile
             label={t("封面")}
-            hint={t("宽高比 3:2")}
+            hint={(
+              <>
+                {t("宽高比 3:2")}{" "}
+                <span className="text-red-400">{t("请保障封面在真实渲染下的清晰度!")}</span>
+              </>
+            )}
             fieldKey="cover"
             dropActive={mediaDropTarget === "cover"}
             media={cover}
             emptyClassName="aspect-[3/2]"
-            mediaClassName="aspect-[3/2]"
-            mediaOverlay={<PaidCoverTag paidType={paidType} />}
+            coverPreview={{ name: resourceName, resourceType, paidType, sensitive }}
             onPick={() => void pickMediaFiles("cover")}
             onRemove={onRemoveCover}
             onDimensions={(width, height) =>
