@@ -47,7 +47,7 @@ export function ResourceI18nReview({ resource, imagesEnabled }: {
           {current.name !== undefined && <div><dt className="text-xs text-white/55">{t("名称")}</dt><dd dir="auto" lang={locale} className="break-words">{current.name || "—"}</dd></div>}
           {current.description !== undefined && <div><dt className="text-xs text-white/55">{t("描述")}</dt><dd dir="auto" lang={locale} className="break-words whitespace-pre-wrap">{current.description || "—"}</dd></div>}
           {(current.icon || current.cover) && (
-            <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-3">
+            <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,241px),1fr))] gap-3">
               {current.icon && <div className="min-w-0"><dt className="text-xs text-white/55">{t("图标")}</dt><dd>{renderImage(current.icon)}</dd></div>}
               {coverUrl && (
                 <div className="min-w-0">

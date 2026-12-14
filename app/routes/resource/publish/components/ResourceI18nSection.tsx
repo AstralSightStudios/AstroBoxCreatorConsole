@@ -2,6 +2,7 @@ import { useCcI18n, ccT } from "~/i18n/core";
 import { PlusIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Switch, TextArea, TextField } from "~/components/ScaleAwareThemes";
+import { useProxiedMediaUrl } from "~/logic/media-proxy";
 import { pickFiles } from "~/logic/publish/file-picker";
 import { extensionForFormat, inspectImageFile } from "~/logic/publish/image-meta";
 import {
@@ -25,6 +26,8 @@ import {
 } from "~/logic/publish/resource-i18n";
 import { compressIconImage, compressImageFile, getImageDimensions, normalizeImageFile } from "./uploadUtils";
 import { SectionCard, type UploadItem } from "./shared";
+import type { ResourceType } from "~/logic/publish/resource-type";
+import { PublishCoverPreview } from "./PublishCoverPreview";
 
 type Translation = ResourceTranslation<LocalizedMedia>;
 type MediaKind = (typeof LOCALIZED_IMAGE_FIELDS)[number];
@@ -60,19 +63,51 @@ async function prepareMedia(file: File, kind: MediaKind): Promise<UploadItem> {
   return { id, name: processed.name, file: processed, url: "", imageMeta };
 }
 
-function LocalImageThumb({ file }: { file: File }) {
+function useLocalImageUrl(file?: File) {
   const [url, setUrl] = useState("");
   useEffect(() => {
+    if (!file) {
+      setUrl("");
+      return;
+    }
     const next = URL.createObjectURL(file);
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [file]);
+  return url;
+}
+
+function LocalImageThumb({ file }: { file: File }) {
+  const url = useLocalImageUrl(file);
   return <img src={url || undefined} alt="" className="size-9 shrink-0 rounded object-contain" />;
 }
 
-export function ResourceI18nSection({ value, issues, onChange }: {
+function LocalizedCoverImage({ file, rawUrl, className }: { file?: File; rawUrl?: string; className: string }) {
+  const { t } = useCcI18n();
+  const localUrl = useLocalImageUrl(file);
+  const remoteUrl = useProxiedMediaUrl(rawUrl);
+  const url = localUrl || remoteUrl;
+
+  return url ? <img src={url} alt={t("Cover 预览")} className={className} /> : null;
+}
+
+export function ResourceI18nSection({
+  value,
+  issues,
+  resourceName,
+  resourceType,
+  paidType,
+  sensitive,
+  resolveMediaUrl,
+  onChange,
+}: {
   value: ResourceI18n<LocalizedMedia>;
   issues?: string[];
+  resourceName: string;
+  resourceType: ResourceType;
+  paidType?: string;
+  sensitive: boolean;
+  resolveMediaUrl?: (path: string) => string;
   onChange: (next: ResourceI18n<LocalizedMedia>) => void;
 }) {
   const { t } = useCcI18n();
@@ -83,6 +118,8 @@ export function ResourceI18nSection({ value, issues, onChange }: {
   const [error, setError] = useState("");
   const [picking, setPicking] = useState(false);
   const importPending = useRef(false);
+  const localCover = typeof draft.cover === "object" ? draft.cover : undefined;
+  const rawCoverUrl = typeof draft.cover === "string" ? resolveMediaUrl?.(draft.cover) : undefined;
 
   function edit(locale?: string) {
     setOriginalTag(locale);
@@ -187,9 +224,25 @@ export function ResourceI18nSection({ value, issues, onChange }: {
                         <UploadSimpleIcon size={14} /> {t("选择图片")}</Button>
                     )}
                   </div>
+                  {kind === "cover" && (localCover || rawCoverUrl) && (
+                    <PublishCoverPreview
+                      key={localCover?.id ?? rawCoverUrl}
+                      name={draft.name?.trim() || resourceName}
+                      resourceType={resourceType}
+                      paidType={paidType}
+                      sensitive={sensitive}
+                      renderImage={(className) => (
+                        <LocalizedCoverImage
+                          file={localCover?.file}
+                          rawUrl={rawCoverUrl}
+                          className={className}
+                        />
+                      )}
+                    />
+                  )}
                   {items.map((item, index) => (
                     <div key={typeof item === "string" ? `${index}:${item}` : item.id} className="flex items-center gap-2 px-1">
-                      {typeof item !== "string" && <LocalImageThumb file={item.file} />}
+                      {kind !== "cover" && typeof item !== "string" && <LocalImageThumb file={item.file} />}
                       <span className="min-w-0 flex-1 break-all text-xs text-white/70">{typeof item === "string" ? item : item.name}</span>
                       <Button type="button" size="1" variant="ghost" aria-label={t("移除{1} {2}", [MEDIA_LABEL[kind], index + 1])} onClick={() => setDraft(kind === "preview"
                         ? { ...draft, preview: items.filter((_, position) => index !== position) }
