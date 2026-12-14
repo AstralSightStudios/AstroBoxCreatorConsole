@@ -155,6 +155,7 @@ export function ResourceCoverPreview({
 }) {
   const { t } = useCcI18n();
   const { entry } = resource;
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   return (
     <div className="mt-2">
       <ResourceCoverCard
@@ -163,8 +164,8 @@ export function ResourceCoverPreview({
         paidType={entry.paid_type}
         sensitive={hasNsfwTag((entry.tags || "").split(";"))}
         action={{
-          label: t("在 GitHub 查看 Cover 源文件"),
-          onClick: () => openExternalSource(rawGithubUrlToBlobUrl(rawUrl) ?? rawUrl),
+          label: t("预览大图"),
+          onClick: () => setLightboxOpen(true),
         }}
       >
         <DimensionTrackedImage
@@ -175,6 +176,9 @@ export function ResourceCoverPreview({
           enabled={enabled}
         />
       </ResourceCoverCard>
+      {lightboxOpen && (
+        <PreviewLightbox url={rawUrl} onClose={() => setLightboxOpen(false)} />
+      )}
     </div>
   );
 }
@@ -491,7 +495,6 @@ export function ResourceImagesSection({
       <div className="rounded-lg border border-white/10 bg-black/20 p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs">
           <span className="font-semibold text-white/55">{t("图片资源")}</span>
-          <span className="text-white/35">{t("点击 Icon / Cover 在 GitHub 查看源文件")}</span>
         </div>
         <div className="@container space-y-3">
           {(resource.iconUrl || resource.coverUrl) && (
