@@ -200,6 +200,13 @@ export interface SellerPublicOrder {
     updatedAt: string;
 }
 
+export function listDodoNotices(page: number) {
+    return sendApiRequest<{ more: boolean; items: {
+        _id: string; paymentId: string; resourceId?: string; deviceId?: string; eventType: string;
+        occurredAt: string; reference: string; partial?: boolean;
+    }[] }>(`/order/seller/dodo/notices?page=${page}`, "GET");
+}
+
 export interface ListSellerPublicOrdersBody {
     resourceId?: string;
     deviceId?: string;

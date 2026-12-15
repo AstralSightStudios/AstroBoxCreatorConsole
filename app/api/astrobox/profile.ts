@@ -19,6 +19,7 @@ export type SupportContactType =
     | "email"
     | "x"
     | "telegram"
+    | "whatsapp"
     | "website"
     | "qq"
     | "wechat";
@@ -28,6 +29,7 @@ export const INTERNATIONAL_CONTACT_TYPES: readonly SupportContactType[] = [
     "email",
     "x",
     "telegram",
+    "whatsapp",
     "website",
 ];
 

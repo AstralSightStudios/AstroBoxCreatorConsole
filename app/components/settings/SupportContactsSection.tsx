@@ -30,6 +30,7 @@ const CONTACT_TYPES: readonly SupportContactType[] = [
   "email",
   "x",
   "telegram",
+  "whatsapp",
   "website",
   "qq",
   "wechat",
@@ -171,7 +172,7 @@ export default function SupportContactsSection() {
                     <Select.Content>
                       {CONTACT_TYPES.map((ct) => (
                         <Select.Item key={ct} value={ct}>
-                          {t(`contacts.type.${ct}`)}
+                          {ct === "whatsapp" ? "WhatsApp" : t(`contacts.type.${ct}`)}
                         </Select.Item>
                       ))}
                     </Select.Content>
@@ -186,7 +187,7 @@ export default function SupportContactsSection() {
                 <TextField.Root
                   size="2"
                   className="min-w-0 flex-1"
-                  placeholder={t("contacts.valuePlaceholder")}
+                  placeholder={item.type === "whatsapp" ? "+14155550123" : t("contacts.valuePlaceholder")}
                   value={item.value}
                   onChange={(e) =>
                     handleUpdate(index, { value: e.target.value })

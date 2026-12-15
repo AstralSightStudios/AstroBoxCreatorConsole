@@ -36,6 +36,7 @@ import {
   pageSellerDeviceBlacklist,
   pageSellerEntitlementGroups,
   pageSellerPublicOrders,
+  listDodoNotices,
   removeSellerDeviceBlacklist,
   restoreSellerCdk,
   restoreSellerDeviceBinding,
@@ -66,6 +67,28 @@ import { loadOwnedCatalogResourcesForCurrentUser } from "~/logic/publish/resourc
 import { SectionCard } from "~/routes/resource/publish/components/shared";
 
 type ManagerView = "entitlements" | "pendingOrders" | "unredeemedCdks" | "blacklist";
+
+function DodoNotices() {
+  const { t } = useCcI18n();
+  const [page, setPage] = useState(1);
+  const notices = useQuery({ queryKey: ["dodo-notices", page], queryFn: () => listDodoNotices(page) });
+  return <div className="grid gap-3 rounded-xl border border-gray-6 p-3">
+    <div>{t("全部作品的退款、争议与失败通知，仅记录状态，不自动变更权益。")}</div>
+    {notices.isLoading && <Spinner />}
+    {notices.error && <span>{notices.error.message}</span>}
+    {notices.data?.items.length === 0 && <span>{t("暂无通知")}</span>}
+    {notices.data?.items.map(item => <div key={item._id} className="break-all border-t border-gray-6 pt-2">
+      <strong>{item.eventType} {item.partial === true ? t("部分退款") : item.partial === false ? t("全额退款") : ""}</strong>
+      <div>{new Date(item.occurredAt).toLocaleString()} · {item.resourceId} {item.deviceId}</div>
+      <div>{item.paymentId} {item.reference}</div>
+    </div>)}
+    <div className="flex gap-2">
+      <Button disabled={page === 1} onClick={() => setPage(page - 1)}>{t("上一页")}</Button>
+      <Button disabled={!notices.data?.more} onClick={() => setPage(page + 1)}>{t("下一页")}</Button>
+      <Button variant="soft" onClick={() => void notices.refetch()}>{t("刷新")}</Button>
+    </div>
+  </div>;
+}
 type StatusFilter = "all" | "active" | "revoked";
 
 type RevokeModalTarget =
@@ -691,7 +714,7 @@ export function EntitlementManager() {
                 {t("刷新")}</Button>
             </div>
 
-            {/* 子筛选视图切换 */}
+            <details className="mb-3"><summary className="cursor-pointer py-2">DodoPayments · {t("支付状态通知")}</summary><DodoNotices /></details>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <SegmentedControl.Root
                 value={view}
