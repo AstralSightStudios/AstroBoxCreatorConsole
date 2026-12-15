@@ -10,7 +10,7 @@ export interface AdminCommentView extends CommentView {
 
 export type AdminRole = "admin" | "moderator" | "pr-reviewer" | string;
 export type BanKind = "platform" | "social";
-export type VipTier = "None" | "Pro" | "CreatorPlus" | "CreatorPro";
+export type VipTier = "None" | "Pro" | "CreatorPlus" | "CreatorPro" | "TeamSeat";
 export type ReportStatus = "pending" | "resolved" | "dismissed";
 export type ReportType = "comment" | "resource";
 export type CommercePlatform = "afd" | "cdk";

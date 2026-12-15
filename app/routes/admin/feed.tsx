@@ -188,7 +188,7 @@ function WeightPanel() {
     <div className="mb-3 flex flex-wrap items-center gap-3">
       <Select.Root value={source} onValueChange={v => { setSource(v); setPage(1); }}>
         <Select.Trigger />
-        <Select.Content><Select.Item value="resource">{t("资源")}</Select.Item><Select.Item value="plugin">{t("插件")}</Select.Item></Select.Content>
+        <Select.Content><Select.Item value="resource">{t("资源")}</Select.Item><Select.Item value="plugin">{t("插件")}</Select.Item><Select.Item value="article">{t("专题文章")}</Select.Item></Select.Content>
       </Select.Root>
       <form onSubmit={e => { e.preventDefault(); setQuery(String(new FormData(e.currentTarget).get("q") ?? "").trim()); setPage(1); }}>
         <TextField.Root name="q" maxLength={128} placeholder={t("输入标题或 ID 后回车")} />

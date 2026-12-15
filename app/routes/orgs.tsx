@@ -34,12 +34,15 @@ import PageHeader from "~/components/page-header";
 import Page from "~/layout/page";
 import {
   addOrganizationMember,
+  assignOrganizationTeamSeat,
   bindOrganizationResource,
   createOrganization,
   dissolveOrganization,
   listMyOrganizations,
   removeOrganizationMember,
+  revokeOrganizationTeamSeat,
   setActiveOrgBadge,
+  setResourcePublishedByOrg,
   unbindOrganizationResource,
   updateOrganization,
   type OrganizationDetailDTO,
@@ -67,6 +70,7 @@ export default function OrganizationsPage() {
   const [editDescription, setEditDescription] = useState("");
   const [editAvatar, setEditAvatar] = useState("");
   const [editAccentColor, setEditAccentColor] = useState("#6366f1");
+  const [editJoinPolicy, setEditJoinPolicy] = useState<"open" | "invite_only">("open");
 
   const [dissolvingOrg, setDissolvingOrg] = useState<OrganizationDetailDTO | null>(null);
   const [dissolveConfirmText, setDissolveConfirmText] = useState("");
@@ -142,6 +146,7 @@ export default function OrganizationsPage() {
     setEditDescription(org.description ?? "");
     setEditAvatar(org.avatar ?? "");
     setEditAccentColor(org.accentColor || "#6366f1");
+    setEditJoinPolicy(org.joinPolicy ?? "open");
   };
 
   const updateMutation = useMutation({
@@ -153,6 +158,7 @@ export default function OrganizationsPage() {
         description: editDescription.trim(),
         avatar: editAvatar.trim(),
         accentColor: editAccentColor.trim() || "#6366f1",
+        joinPolicy: editJoinPolicy,
       });
     },
     onSuccess: () => {
@@ -251,6 +257,36 @@ export default function OrganizationsPage() {
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("解绑失败")),
   });
 
+  const assignSeatMutation = useMutation({
+    mutationFn: ({ orgId, userId, durationDays = 30 }: { orgId: string; userId: string; durationDays?: number }) =>
+      assignOrganizationTeamSeat(orgId, { userId, durationDays }),
+    onSuccess: () => {
+      toast.success(t("已为成员分配 / 续期 Team Seat（+30 天）"));
+      void queryClient.invalidateQueries({ queryKey: ["my-organizations"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("分配席位失败")),
+  });
+
+  const revokeSeatMutation = useMutation({
+    mutationFn: ({ orgId, userId }: { orgId: string; userId: string }) =>
+      revokeOrganizationTeamSeat(orgId, userId),
+    onSuccess: () => {
+      toast.success(t("已回收该成员的 Team Seat"));
+      void queryClient.invalidateQueries({ queryKey: ["my-organizations"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("回收席位失败")),
+  });
+
+  const publishClaimMutation = useMutation({
+    mutationFn: ({ orgId, resourceId, publishedByOrg }: { orgId: string; resourceId: string; publishedByOrg: boolean }) =>
+      setResourcePublishedByOrg(orgId, { resourceId, publishedByOrg }),
+    onSuccess: (_, vars) => {
+      toast.success(vars.publishedByOrg ? t("已切换为以组织身份发布（客户端仅显示组织名）") : t("已恢复个人署名"));
+      void queryClient.invalidateQueries({ queryKey: ["my-organizations"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("更新发布主体失败")),
+  });
+
   const orgs = orgsQuery.data?.items ?? [];
   const activeOrgBadgeId = orgsQuery.data?.activeOrgBadgeId ?? null;
   const ownedCount = orgsQuery.data?.ownedCount ?? 0;
@@ -343,10 +379,13 @@ export default function OrganizationsPage() {
       ) : (
         <Flex direction="column" gap="4">
           {orgs.map((org) => {
-            const isManager = org.viewerRole === "owner" || org.viewerRole === "admin";
+            const hasTeamAccess = Boolean(org.viewerHasTeamAccess || org.viewerRole === "owner");
+            const isManager = org.viewerRole === "owner" || (org.viewerRole === "admin" && hasTeamAccess);
             const isWearing = activeOrgBadgeId === org.id;
             const memberForm = getMemberForm(org.id);
             const bindForm = getBindForm(org);
+            const activeSeats = org.activeTeamSeatCount ?? 0;
+            const totalSlots = org.teamSeatSlots ?? 0;
 
             return (
               <Card key={org.id} size="3">
@@ -423,10 +462,23 @@ export default function OrganizationsPage() {
                     </Flex>
                   </Flex>
 
-                  {/* 成员管理 */}
+                  {/* 成员与 Team Seat 席位管理 */}
                   <Flex direction="column" gap="2" className="rounded-xl bg-white/4 p-3">
-                    <Text size="2" weight="bold">
-                      {t("组织成员（")}{org.members.length}）
+                    <Flex align="center" justify="between" wrap="wrap" gap="2">
+                      <Text size="2" weight="bold">
+                        {t("组织成员（")}{org.members.length}）
+                      </Text>
+                      <Flex align="center" gap="2" wrap="wrap">
+                        <Badge variant="soft" color={org.joinPolicy === "invite_only" ? "gray" : "green"}>
+                          {org.joinPolicy === "invite_only" ? t("仅限邀请加入") : t("开放加入（挂名）")}
+                        </Badge>
+                        <Badge variant="soft" color="indigo">
+                          Team Seat：{activeSeats} / {totalSlots}
+                        </Badge>
+                      </Flex>
+                    </Flex>
+                    <Text size="1" color="gray">
+                      {t("普通加入仅挂名展示；创始人天然拥有全部权限，为成员配备 Team Seat 后可访问组织全量数据并以组织身份发布资源。")}
                     </Text>
                     <Flex gap="2" wrap="wrap">
                       {org.members.map((m) => (
@@ -450,20 +502,61 @@ export default function OrganizationsPage() {
                               · {m.title}
                             </Text>
                           )}
+                          {m.role === "owner" ? (
+                            <Badge size="1" color="amber" variant="soft">{t("创始人")}</Badge>
+                          ) : m.hasTeamSeat ? (
+                            <Badge size="1" color="indigo" variant="soft">
+                              Team Seat{m.teamSeatExpiresAt ? ` · ${new Date(m.teamSeatExpiresAt).toLocaleDateString()}` : ""}
+                            </Badge>
+                          ) : (
+                            <Badge size="1" color="gray" variant="soft">{t("挂名")}</Badge>
+                          )}
                           {isManager && m.role !== "owner" && (
-                            <button
-                              type="button"
-                              aria-label={t("移除成员")}
-                              className="opacity-60 hover:opacity-100"
-                              onClick={() =>
-                                removeMemberMutation.mutate({
-                                  orgId: org.id,
-                                  userId: m.userId,
-                                })
-                              }
-                            >
-                              <TrashIcon size={12} />
-                            </button>
+                            <>
+                              <Button
+                                size="1"
+                                variant="ghost"
+                                disabled={assignSeatMutation.isPending}
+                                onClick={() =>
+                                  assignSeatMutation.mutate({
+                                    orgId: org.id,
+                                    userId: m.userId,
+                                    durationDays: 30,
+                                  })
+                                }
+                              >
+                                {m.hasTeamSeat ? t("续期席位") : t("分配 Team Seat")}
+                              </Button>
+                              {m.hasTeamSeat && (
+                                <Button
+                                  size="1"
+                                  variant="ghost"
+                                  color="amber"
+                                  disabled={revokeSeatMutation.isPending}
+                                  onClick={() =>
+                                    revokeSeatMutation.mutate({
+                                      orgId: org.id,
+                                      userId: m.userId,
+                                    })
+                                  }
+                                >
+                                  {t("回收")}
+                                </Button>
+                              )}
+                              <button
+                                type="button"
+                                aria-label={t("移除成员")}
+                                className="opacity-60 hover:opacity-100"
+                                onClick={() =>
+                                  removeMemberMutation.mutate({
+                                    orgId: org.id,
+                                    userId: m.userId,
+                                  })
+                                }
+                              >
+                                <TrashIcon size={12} />
+                              </button>
+                            </>
                           )}
                         </Flex>
                       ))}
@@ -555,38 +648,64 @@ export default function OrganizationsPage() {
                                 <CubeIcon size={18} />
                               )}
                               <Flex direction="column">
-                                <Text size="2" weight="medium">
-                                  {res.name}
-                                </Text>
+                                <Flex align="center" gap="2">
+                                  <Text size="2" weight="medium">
+                                    {res.name}
+                                  </Text>
+                                  {res.publishedByOrg && (
+                                    <Badge size="1" color="indigo" variant="soft">{t("组织发布")}</Badge>
+                                  )}
+                                </Flex>
                                 <Text size="1" color="gray">
                                   {t("浏览")} {res.views ?? 0} · {t("下载")} {res.downloads} · {t("参与成员：")}{res.contributors.map((c) => c.displayName).join("、")}
                                 </Text>
                               </Flex>
                             </Flex>
-                            <Button size="1" variant="soft" asChild>
-                              <Link to={`/analysis?resourceId=${encodeURIComponent(res.id)}`}>{t("数据分析")}</Link>
-                            </Button>
-                            <Button size="1" variant="soft" onClick={() => setInfo({ org: org.id, resourceId: res.id, name: res.name, description: res.description ?? "" })}>{t("编辑信息")}</Button>
-                            {(isManager || res.isOwner) && (
-                              <Button
-                                size="1"
-                                variant="ghost"
-                                color="red"
-                                onClick={() =>
-                                  unbindResourceMutation.mutate({
-                                    orgId: org.id,
-                                    resourceId: res.id,
-                                  })
-                                }
-                              >
-                                {t("解绑")}</Button>
+                            {hasTeamAccess && (
+                              <>
+                                <Button size="1" variant="soft" asChild>
+                                  <Link to={`/analysis?resourceId=${encodeURIComponent(res.id)}`}>{t("数据分析")}</Link>
+                                </Button>
+                                <Button size="1" variant="soft" onClick={() => setInfo({ org: org.id, resourceId: res.id, name: res.name, description: res.description ?? "" })}>{t("编辑信息")}</Button>
+                                {(isManager || res.isOwner) && (
+                                  <Button
+                                    size="1"
+                                    variant="soft"
+                                    color={res.publishedByOrg ? "gray" : "indigo"}
+                                    disabled={publishClaimMutation.isPending}
+                                    onClick={() =>
+                                      publishClaimMutation.mutate({
+                                        orgId: org.id,
+                                        resourceId: res.id,
+                                        publishedByOrg: !res.publishedByOrg,
+                                      })
+                                    }
+                                  >
+                                    {res.publishedByOrg ? t("取消组织署名") : t("设为组织发布")}
+                                  </Button>
+                                )}
+                                {(isManager || res.isOwner) && (
+                                  <Button
+                                    size="1"
+                                    variant="ghost"
+                                    color="red"
+                                    onClick={() =>
+                                      unbindResourceMutation.mutate({
+                                        orgId: org.id,
+                                        resourceId: res.id,
+                                      })
+                                    }
+                                  >
+                                    {t("解绑")}</Button>
+                                )}
+                              </>
                             )}
                           </Flex>
                         ))}
                       </Flex>
                     )}
 
-                    {(isManager || myResources.length > 0) && (
+                    {hasTeamAccess && (isManager || myResources.length > 0) && (
                       <Flex direction="column" gap="2" mt="1">
                         <Flex gap="2" wrap="wrap" align="center">
                           {myResources.length > 0 ? (
@@ -808,6 +927,20 @@ export default function OrganizationsPage() {
                 placeholder={t("介绍你们团队专注的穿戴作品方向...")}
                 onChange={(e) => setEditDescription(e.target.value)}
               />
+            </label>
+            <label className="flex flex-col gap-1">
+              <Text size="2" weight="medium">
+                {t("成员加入方式")}</Text>
+              <Select.Root
+                value={editJoinPolicy}
+                onValueChange={(v) => setEditJoinPolicy(v as "open" | "invite_only")}
+              >
+                <Select.Trigger />
+                <Select.Content>
+                  <Select.Item value="open">{t("开放加入（任何人可进入挂名）")}</Select.Item>
+                  <Select.Item value="invite_only">{t("仅限邀请加入")}</Select.Item>
+                </Select.Content>
+              </Select.Root>
             </label>
             <Flex justify="end" gap="2" mt="2">
               <Dialog.Close>

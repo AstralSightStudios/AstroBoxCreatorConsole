@@ -12,8 +12,11 @@ import {
     AlertDialog,
     Button,
     Callout,
+    Select,
     Switch,
 } from "~/components/ScaleAwareThemes";
+import { useQuery } from "@tanstack/react-query";
+import { listMyOrganizations } from "~/api/astrobox/org";
 import {
     type Dispatch,
     type SetStateAction,
@@ -69,14 +72,60 @@ interface AuthorsSectionProps {
     authors: AuthorInput[];
     setAuthors: Dispatch<SetStateAction<AuthorInput[]>>;
     defaultAuthorName?: string;
+    extRaw?: string;
+    onExtRawChange?: (next: string) => void;
+}
+
+function readPublisherOrgId(extRaw: string | undefined): string {
+    if (!extRaw?.trim()) return "";
+    try {
+        const parsed = JSON.parse(extRaw);
+        return typeof parsed?.publisherOrgId === "string" ? parsed.publisherOrgId.trim() : "";
+    } catch {
+        return "";
+    }
+}
+
+function writePublisherOrg(extRaw: string | undefined, org: { id: string; name: string } | null): string {
+    let base: Record<string, unknown> = {};
+    if (extRaw?.trim()) {
+        try {
+            const parsed = JSON.parse(extRaw);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                base = { ...parsed };
+            }
+        } catch {
+            base = {};
+        }
+    }
+    if (org) {
+        base.publisherOrgId = org.id;
+        base.publisherOrgName = org.name;
+    } else {
+        delete base.publisherOrgId;
+        delete base.publisherOrgName;
+    }
+    return Object.keys(base).length > 0 ? JSON.stringify(base, null, 2) : "";
 }
 
 export function AuthorsSection({
     authors,
     setAuthors,
     defaultAuthorName = "",
+    extRaw,
+    onExtRawChange,
 }: AuthorsSectionProps) {
   const { t } = useCcI18n();
+    const orgsQuery = useQuery({
+        queryKey: ["my-organizations"],
+        queryFn: () => listMyOrganizations(),
+        enabled: Boolean(onExtRawChange),
+        staleTime: 60_000,
+    });
+    const publishableOrgs = (orgsQuery.data?.items ?? []).filter(
+        (org) => org.viewerHasTeamAccess || org.viewerRole === "owner",
+    );
+    const publisherOrgId = readPublisherOrgId(extRaw);
     const [helpOpen, setHelpOpen] = useState(false);
     const [pendingFirstAuthorName, setPendingFirstAuthorName] = useState("");
     const [confirmEditFirstAuthor, setConfirmEditFirstAuthor] = useState(false);
@@ -129,6 +178,43 @@ export function AuthorsSection({
                 </div>
             }
         >
+            {onExtRawChange && publishableOrgs.length > 0 && (
+                <div className="mb-3 flex flex-col gap-2 rounded-lg border border-white/10 bg-white/[0.03] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-white/80">
+                            {t("发布主体")}
+                        </span>
+                        <Select.Root
+                            value={publisherOrgId || "__personal__"}
+                            onValueChange={(value) => {
+                                if (value === "__personal__") {
+                                    onExtRawChange(writePublisherOrg(extRaw, null));
+                                    return;
+                                }
+                                const org = publishableOrgs.find((o) => o.id === value);
+                                if (org) {
+                                    onExtRawChange(writePublisherOrg(extRaw, { id: org.id, name: org.name }));
+                                }
+                            }}
+                        >
+                            <Select.Trigger />
+                            <Select.Content>
+                                <Select.Item value="__personal__">{t("以个人身份发布")}</Select.Item>
+                                {publishableOrgs.map((org) => (
+                                    <Select.Item key={org.id} value={org.id}>
+                                        {t("以组织发布：")}{org.name}
+                                    </Select.Item>
+                                ))}
+                            </Select.Content>
+                        </Select.Root>
+                    </div>
+                    <p className="m-0 text-xs leading-relaxed text-white/55">
+                        {publisherOrgId
+                            ? t("已选择以组织身份发布：在 AstroBox 客户端中此资源将仅显示该组织名称，并跳转至组织主页；下方第一作者仍保留当前账号以校验仓库与团队权限。")
+                            : t("团队创始人与持有有效 Team Seat 的成员可选择以组织身份发布资源。")}
+                    </p>
+                </div>
+            )}
             {authors.length === 0 ? (
                 <p className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-sm text-white/45">
                     {t("还未添加作者")}</p>

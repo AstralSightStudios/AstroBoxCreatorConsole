@@ -15,11 +15,12 @@ const ROLE_LABELS: Record<string, string> = {
     "pr-reviewer": "PR审核员",
 };
 
-const VIP_BADGE_COLOR: Record<VipTier, "gray" | "blue" | "purple" | "amber"> = {
+const VIP_BADGE_COLOR: Record<VipTier, "gray" | "blue" | "purple" | "amber" | "indigo"> = {
     None: "gray",
     Pro: "blue",
     CreatorPlus: "purple",
     CreatorPro: "amber",
+    TeamSeat: "indigo",
 };
 
 export function getErrorMessage(error: unknown) {

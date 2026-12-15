@@ -14,6 +14,8 @@ export interface OrgMemberDTO {
     displayName: string;
     avatar: string;
     joinedAt: string;
+    hasTeamSeat?: boolean;
+    teamSeatExpiresAt?: string | null;
 }
 
 export interface OrgCoauthoredResourceDTO {
@@ -22,6 +24,7 @@ export interface OrgCoauthoredResourceDTO {
     restype: string;
     icon: string;
     isOwner?: boolean;
+    publishedByOrg?: boolean;
     downloads: number;
     description?: string;
     views?: number;
@@ -40,9 +43,14 @@ export interface OrganizationDetailDTO {
     avatar: string;
     accentColor: string;
     ownerId: string;
+    joinPolicy?: "open" | "invite_only";
+    teamSeatSlots?: number;
+    activeTeamSeatCount?: number;
     memberCount: number;
     resourceCount: number;
     viewerRole: "owner" | "admin" | "member" | null;
+    viewerIsMember?: boolean;
+    viewerHasTeamAccess?: boolean;
     badge: OrgBadgeDTO;
     members: OrgMemberDTO[];
     resources: OrgCoauthoredResourceDTO[];
@@ -66,6 +74,7 @@ export function createOrganization(payload: {
     description?: string;
     avatar?: string;
     accentColor?: string;
+    joinPolicy?: "open" | "invite_only";
 }) {
     return sendApiRequest<{ item: OrganizationDetailDTO }>(
         "/org/create",
@@ -83,6 +92,7 @@ export function updateOrganization(
         description?: string;
         avatar?: string;
         accentColor?: string;
+        joinPolicy?: "open" | "invite_only";
     },
 ) {
     return sendApiRequest<{ item: OrganizationDetailDTO }>(
@@ -159,4 +169,31 @@ export function respondToInvitation(id: string, accept: boolean) {
 
 export function editSharedInfo(org: string, payload: { resourceId: string; name: string; description: string }) {
     return sendApiRequest<{ ok: boolean }>(`/org/${encodeURIComponent(org)}/resources/info`, "POST", undefined, payload);
+}
+
+export function assignOrganizationTeamSeat(orgId: string, payload: { userId: string; durationDays?: number }) {
+    return sendApiRequest<{ item: OrganizationDetailDTO }>(
+        `/org/${encodeURIComponent(orgId)}/team-seat/assign`,
+        "POST",
+        undefined,
+        payload,
+    );
+}
+
+export function revokeOrganizationTeamSeat(orgId: string, userId: string) {
+    return sendApiRequest<{ item: OrganizationDetailDTO }>(
+        `/org/${encodeURIComponent(orgId)}/team-seat/revoke`,
+        "POST",
+        undefined,
+        { userId },
+    );
+}
+
+export function setResourcePublishedByOrg(orgId: string, payload: { resourceId: string; publishedByOrg: boolean }) {
+    return sendApiRequest<{ ok: boolean; item: OrganizationDetailDTO }>(
+        `/org/${encodeURIComponent(orgId)}/resources/publish-claim`,
+        "POST",
+        undefined,
+        payload,
+    );
 }

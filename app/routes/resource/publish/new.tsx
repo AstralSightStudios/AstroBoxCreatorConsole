@@ -4183,6 +4183,11 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 authors={authors}
                 setAuthors={setAuthors}
                 defaultAuthorName={accountState.astrobox?.username?.trim() ?? ""}
+                extRaw={extRaw}
+                onExtRawChange={(value) => {
+                  setExtRaw(value);
+                  logFieldChange("extRaw", t("发布主体"), value, 1000);
+                }}
               />
               <LinksSection links={links} setLinks={setLinks} />
               <PluginInstallSection

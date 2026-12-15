@@ -22,16 +22,17 @@ import {
 import NavIconButton from "~/components/nav-icon-button";
 import { useAccountState } from "~/logic/account/store";
 
-const VIP_TIERS: VipTier[] = ["None", "Pro", "CreatorPlus", "CreatorPro"];
+const VIP_TIERS: VipTier[] = ["None", "Pro", "CreatorPlus", "CreatorPro", "TeamSeat"];
 const BAN_STATUS_OPTIONS = ["any", "none", "platform", "social"] as const;
 const ADMIN_ROLES = ["admin", "moderator", "pr-reviewer"] as const;
 const PAGE_SIZE = 100;
 
-const VIP_BADGE_COLOR: Record<VipTier, "gray" | "blue" | "purple" | "amber"> = {
+const VIP_BADGE_COLOR: Record<VipTier, "gray" | "blue" | "purple" | "amber" | "indigo"> = {
   None: "gray",
   Pro: "blue",
   CreatorPlus: "purple",
   CreatorPro: "amber",
+  TeamSeat: "indigo",
 };
 
 const ROLE_LABELS: Record<string, string> = {
