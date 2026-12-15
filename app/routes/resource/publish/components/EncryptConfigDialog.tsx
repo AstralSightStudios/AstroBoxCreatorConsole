@@ -22,6 +22,14 @@ import {
 import { toast } from "sonner";
 import { parseAfdUrl } from "~/logic/publish/afdian-url";
 import { ExternalAuthorizationPanel } from "~/components/resource/ExternalAuthorizationPanel";
+import { DecryptLimitFields } from "~/components/resource/DecryptLimitFields";
+import {
+  decryptLimitInputs,
+  findAfdianLimits,
+  limitsForSkuSave,
+  parseDecryptLimits,
+  type DecryptLimitInputs,
+} from "~/logic/publish/decrypt-limits";
 import { InternationalContactReminder } from "~/components/resource/InternationalContactReminder";
 import { useCcI18n , ccT } from "~/i18n/core";
 import { reportFailure } from "~/logic/logging/feedback";
@@ -93,6 +101,7 @@ function hasAnyMapping(data: SellerResourceConfigListResponse): boolean {
 
 interface PlatformMappingRow {
   rowId: string;
+  limitInputs?: DecryptLimitInputs;
   externalProductId: string;
   externalSkuId: string;
   title: string;
@@ -411,6 +420,17 @@ export function EncryptConfigDialog({
   };
 
   const validateRows = (platform: CommercePlatform, rows: PlatformMappingRow[]) => {
+    if (platform === "afd") {
+      for (const row of rows) {
+        if (!row.isPaid || !row.limitInputs) continue;
+        if (!parseDecryptLimits(row.limitInputs)) {
+          return { error: t("decryptLimits.invalid"), rows: [] };
+        }
+        if (!row.externalProductId.trim() || !row.externalSkuId.trim()) {
+          return { error: t("每条映射都必须填写商品 ID 和 SKU ID"), rows: [] };
+        }
+      }
+    }
     const normalizedRows = rows
       .filter((row) => row.externalProductId.trim() || row.externalSkuId.trim())
       .map((row) =>
@@ -482,6 +502,9 @@ export function EncryptConfigDialog({
         row.priceAmountInput,
         effectivePriceCurrency,
       );
+      const limits = platform === "afd" && row.isPaid
+        ? limitsForSkuSave(persistedSkus, deviceId, targetDeviceId, row)
+        : undefined;
       await upsertResourceSku({
         resourceId,
         platform,
@@ -493,6 +516,7 @@ export function EncryptConfigDialog({
         isPaid: row.isPaid,
         enabled: row.enabled,
         sortOrder: index,
+        ...(limits ? { decryptLimits: limits } : {}),
         enabledCurrencies: effectiveEnabledCurrencies,
         ...(platform === "dodo"
           ? { dodoCurrencyProductIds: cleanOverrides }
@@ -814,6 +838,7 @@ export function EncryptConfigDialog({
                               onChange={(event) =>
                                 updateRow(platform, row.rowId, {
                                   externalProductId: event.target.value,
+                                  limitInputs: undefined,
                                 })
                               }
                               radius="large"
@@ -829,6 +854,7 @@ export function EncryptConfigDialog({
                               onChange={(event) =>
                                 updateRow(platform, row.rowId, {
                                   externalSkuId: event.target.value,
+                                  limitInputs: undefined,
                                 })
                               }
                               radius="large"
@@ -1012,6 +1038,16 @@ export function EncryptConfigDialog({
                               />
                               {t("启用")}</label>
                           </div>
+                          {platform === "afd" && row.isPaid && (
+                            <div className="mt-3">
+                              <DecryptLimitFields
+                                scope="afd"
+                                value={row.limitInputs ?? decryptLimitInputs(findAfdianLimits(persistedSkus, deviceId, row))}
+                                onChange={limitInputs => updateRow(platform, row.rowId, { limitInputs })}
+                                disabled={savingMap[platform] || batchSaving || !row.externalProductId.trim() || !row.externalSkuId.trim()}
+                              />
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

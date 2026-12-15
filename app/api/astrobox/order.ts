@@ -29,6 +29,7 @@ export interface SellerResourceProduct {
 }
 
 export interface SellerResourceSku {
+    decryptLimits?: DecryptLimits;
     resourceId: string;
     platform: CommercePlatform;
     externalProductId: string;
@@ -61,6 +62,7 @@ export interface UpsertResourceProductBody {
 }
 
 export interface UpsertResourceSkuBody {
+    decryptLimits?: DecryptLimits;
     resourceId: string;
     platform: CommercePlatform;
     externalProductId: string;

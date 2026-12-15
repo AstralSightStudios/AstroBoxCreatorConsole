@@ -2,6 +2,8 @@ import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { DecryptLimitFields } from "./DecryptLimitFields";
+import { decryptLimitInputs, parseDecryptLimits, type DecryptLimitInputs } from "~/logic/publish/decrypt-limits";
 import {
   CheckCircleIcon,
   CopyIcon,
@@ -35,6 +37,7 @@ import {
   getExternalAuthorizationDraft,
   setExternalAuthorizationDraft,
   subscribeExternalAuthorizationDrafts,
+  type ExternalAuthorizationDraft,
 } from "~/logic/publish/external-authorization-drafts";
 
 interface ExternalAuthorizationPanelProps {
@@ -123,6 +126,7 @@ function buyUrlParamListFromMap(map: BuyUrlParamDraftMap): ExternalBuyUrlParam[]
 }
 
 interface FormState {
+  decryptLimits: DecryptLimitInputs;
   displayName: string;
   authorizationUrl: string;
   buyUrl: string;
@@ -133,6 +137,7 @@ interface FormState {
 }
 
 const EMPTY_FORM: FormState = {
+  decryptLimits: decryptLimitInputs(),
   displayName: "",
   authorizationUrl: "",
   buyUrl: "",
@@ -144,6 +149,7 @@ const EMPTY_FORM: FormState = {
 
 function formFromConfig(config: ExternalAuthorizationConfig): FormState {
   return {
+    decryptLimits: decryptLimitInputs(config.decryptLimits),
     displayName: config.displayName,
     authorizationUrl: config.authorizationUrl,
     buyUrl: config.buyUrl,
@@ -192,7 +198,7 @@ export function ExternalAuthorizationPanel({
     () => getExternalAuthorizationDraft(resourceId, deviceId),
   );
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: externalAuthorizationQueryKey(resourceId),
     queryFn: () => listExternalAuthorizations({ resourceId }),
     enabled: Boolean(resourceId),
@@ -206,6 +212,7 @@ export function ExternalAuthorizationPanel({
   useEffect(() => {
     if (draft) {
       setForm({
+        decryptLimits: decryptLimitInputs(draft.decryptLimits ?? config?.decryptLimits),
         displayName: draft.displayName ?? "",
         authorizationUrl: draft.authorizationUrl,
         buyUrl: draft.buyUrl ?? "",
@@ -225,19 +232,12 @@ export function ExternalAuthorizationPanel({
     () => buyUrlParamListFromMap(form.buyUrlParams),
     [form.buyUrlParams],
   );
+  const limits = parseDecryptLimits(form.decryptLimits);
 
   const saveMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (payload: ExternalAuthorizationDraft) =>
       upsertExternalAuthorization({
-        resourceId,
-        deviceId,
-        enabled: form.enabled,
-        displayName: form.displayName.trim(),
-        authorizationUrl: form.authorizationUrl.trim(),
-        buyUrl: form.buyUrl.trim(),
-        buyUrlParams: serializedBuyUrlParams,
-        issuer: form.issuer.trim(),
-        publicKey: form.publicKey.trim(),
+        ...payload,
         ...(repoProof?.repoOwner && repoProof.repoName && repoProof.commitSha
           ? {
               repoOwner: repoProof.repoOwner,
@@ -246,30 +246,20 @@ export function ExternalAuthorizationPanel({
             }
           : {}),
       }),
-    onSuccess: () => {
-      clearExternalAuthorizationDraft(resourceId, deviceId);
+    onSuccess: (saved) => {
+      clearExternalAuthorizationDraft(saved.resourceId, saved.deviceId);
       toast.success(t("自有网站授权已保存并生效"));
-      queryClient.invalidateQueries({
-        queryKey: externalAuthorizationQueryKey(resourceId),
+      return queryClient.invalidateQueries({
+        queryKey: externalAuthorizationQueryKey(saved.resourceId),
       });
     },
-    onError: (err) => {
+    onError: (err, payload) => {
       const message = (err as Error)?.message || t("保存失败");
       const shouldStageDraft =
         message === EXTERNAL_AUTHORIZATION_PROOF_REQUIRED ||
         (allowDraftFallback && message === EXTERNAL_AUTHORIZATION_DEVICE_NOT_DECLARED);
       if (shouldStageDraft) {
-        setExternalAuthorizationDraft({
-          resourceId,
-          deviceId,
-          enabled: form.enabled,
-          displayName: form.displayName.trim(),
-          authorizationUrl: form.authorizationUrl.trim(),
-          buyUrl: form.buyUrl.trim(),
-          buyUrlParams: serializedBuyUrlParams,
-          issuer: form.issuer.trim(),
-          publicKey: form.publicKey.trim(),
-        });
+        setExternalAuthorizationDraft(payload);
         toast.info(
           message === EXTERNAL_AUTHORIZATION_DEVICE_NOT_DECLARED
             ? ccT("该设备尚未合入目录，配置将在本次发布提交后自动登记")
@@ -374,7 +364,12 @@ export function ExternalAuthorizationPanel({
           <Callout.Icon>
             <WarningOctagonIcon size={16} weight="fill" />
           </Callout.Icon>
-          <Callout.Text>{t("加载失败：")}{(error as Error).message}</Callout.Text>
+          <Callout.Text>
+            {t("加载失败：")}{(error as Error).message}
+            <Button type="button" size="1" variant="soft" className="ml-2" onClick={() => void refetch()}>
+              {t("重试")}
+            </Button>
+          </Callout.Text>
         </Callout.Root>
       )}
 
@@ -495,6 +490,14 @@ export function ExternalAuthorizationPanel({
             value={form.publicKey}
             onChange={(event) => update({ publicKey: event.target.value })}
           />
+          <div className="min-w-0 sm:col-span-2">
+            <DecryptLimitFields
+              scope="external"
+              value={form.decryptLimits}
+              onChange={decryptLimits => update({ decryptLimits })}
+              disabled={saveMutation.isPending || disableMutation.isPending}
+            />
+          </div>
         </div>
       )}
 
@@ -509,7 +512,7 @@ export function ExternalAuthorizationPanel({
           {config?.enabled && (
             <AlertDialog.Root>
               <AlertDialog.Trigger>
-                <Button size="2" variant="soft" color="red" disabled={disableMutation.isPending}>
+                <Button size="2" variant="soft" color="red" disabled={disableMutation.isPending || saveMutation.isPending}>
                   {t("停用")}</Button>
               </AlertDialog.Trigger>
               <AlertDialog.Content maxWidth="440px">
@@ -532,9 +535,23 @@ export function ExternalAuthorizationPanel({
             size="2"
             variant="soft"
             color="green"
-            disabled={saveMutation.isPending || Boolean(validationError)}
+            disabled={isLoading || !!error || !limits || disableMutation.isPending || saveMutation.isPending || Boolean(validationError)}
             title={validationError || undefined}
-            onClick={() => saveMutation.mutate()}
+            onClick={() => {
+              if (!limits) return;
+              saveMutation.mutate({
+                resourceId,
+                deviceId,
+                enabled: form.enabled,
+                displayName: form.displayName.trim(),
+                authorizationUrl: form.authorizationUrl.trim(),
+                buyUrl: form.buyUrl.trim(),
+                buyUrlParams: serializedBuyUrlParams,
+                issuer: form.issuer.trim(),
+                publicKey: form.publicKey.trim(),
+                decryptLimits: limits,
+              });
+            }}
           >
             {saveMutation.isPending ? (
               <Spinner size="2" />
