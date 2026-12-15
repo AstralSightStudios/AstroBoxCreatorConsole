@@ -11,6 +11,7 @@ export interface CreatorCommentItem {
     resourceId: string;
     resourceName: string;
     senderId: string;
+    isSelf?: boolean;
     senderDisplayName: string;
     senderAvatar: string;
     senderIsVip: boolean;

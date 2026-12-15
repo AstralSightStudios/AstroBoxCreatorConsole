@@ -178,7 +178,7 @@ export default function FeaturedNotesPage() {
                             <Badge variant="soft" color="indigo">
                               {t("社区笔记")}</Badge>
                           )}
-                          {item.isFeatured && (
+                          {item.isFeatured && !item.isSelf && (
                             <Badge variant="solid" color={canFeatureNotes ? "amber" : "gray"}>
                               {canFeatureNotes && !item.recommendBlocked
                                 ? t("已精选 · 探索推流（{1}/5）", [count])
@@ -196,7 +196,7 @@ export default function FeaturedNotesPage() {
                       </div>
                     </Flex>
 
-                    <Button
+                    {(!item.isSelf || item.isFeatured) && <Button
                       size="2"
                       variant={item.isFeatured ? "soft" : "solid"}
                       color={item.isFeatured ? "gray" : "amber"}
@@ -217,7 +217,7 @@ export default function FeaturedNotesPage() {
                         : canFeatureNotes
                           ? t("精选入池")
                           : t("需要 CreatorPlus")}
-                    </Button>
+                    </Button>}
                   </Flex>
 
                   <Text size="2" className="whitespace-pre-wrap leading-relaxed">
