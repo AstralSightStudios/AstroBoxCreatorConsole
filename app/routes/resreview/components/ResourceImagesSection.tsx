@@ -498,7 +498,7 @@ export function ResourceImagesSection({
         </div>
         <div className="@container space-y-3">
           {(resource.iconUrl || resource.coverUrl) && (
-            <div className="grid grid-cols-1 items-start gap-3 @min-[505px]:grid-cols-[226px_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 items-start gap-3 @min-[482px]:grid-cols-[226px_minmax(0,1fr)]">
               {resource.iconUrl && (
                 <div ref={iconRef} className={`rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-sm`}>
                   <div className="break-all text-xs text-white/55">Icon · {resource.iconUrl.split("/").pop() || "icon"}</div>

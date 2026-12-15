@@ -3,9 +3,9 @@ import { useCcI18n } from "~/i18n/core";
 import { formatResourceType } from "~/logic/publish/resource-type";
 import PaidCoverTag from "./PaidCoverTag";
 
-export const RESOURCE_COVER_IMAGE_CLASS = "absolute inset-0 size-full object-cover object-center";
+export const RESOURCE_COVER_IMAGE_CLASS = "absolute inset-0 size-full object-contain object-center";
 
-/** 按 AstroBox 桌面资源卡的参考列宽预览，左右各留 7px，封面最高 136px。 */
+/** 封面预览卡片3:2,136px高度上限,204px宽度上限,左右7px间距。 */
 export default function ResourceCoverCard({
   children,
   name,
@@ -25,7 +25,7 @@ export default function ResourceCoverCard({
 
   return (
     <div className="min-w-0 overflow-x-auto">
-      <div className="squircle relative mx-auto flex w-[241px] flex-col gap-[6px] overflow-hidden rounded-[14px] bg-nav-item p-[7px] text-left text-[15px] leading-[1.5] text-white">
+      <div className="squircle relative mx-auto flex w-[218px] flex-col gap-[6px] overflow-hidden rounded-[14px] bg-nav-item p-[7px] text-left text-[15px] leading-[1.5] text-white">
         {action && (
           <button
             type="button"
@@ -35,7 +35,7 @@ export default function ResourceCoverCard({
             className="absolute inset-0 z-10 cursor-pointer rounded-[14px] hover:ring-1 hover:ring-white/30 hover:ring-inset focus-visible:outline-2 focus-visible:-outline-offset-2"
           />
         )}
-        <div className="squircle relative aspect-3/2 max-h-[136px] min-h-[48px] w-full overflow-hidden rounded-[8px] bg-white/[0.08] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-white/[0.12]">
+        <div className="squircle relative aspect-3/2 w-full overflow-hidden rounded-[8px] bg-white/[0.08] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-white/[0.12]">
           {children}
           <PaidCoverTag paidType={paidType} size="client" />
         </div>
