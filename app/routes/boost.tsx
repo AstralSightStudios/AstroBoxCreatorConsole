@@ -180,7 +180,7 @@ function BoostContent({ account }: { account: string }) {
                 <Text weight="medium" className="break-all">{item.resourceName}</Text>
                 <Badge color="gray" variant="outline">{item.targetType === "article" ? t("专题") : item.targetType === "plugin" ? t("插件") : t("作品")}</Badge>
                 <Badge color={item.effectiveActive ? "green" : "gray"}>
-                  {item.cancelledAt ? t("已撤销") : item.effectiveActive ? t("生效中") : t("已结束")}
+                  {item.cancelledAt ? t("已撤销") : item.paused ? t("暂停展示，仍计时") : item.effectiveActive ? t("生效中") : t("已结束")}
                 </Badge>
               </Flex>
               <Text size="1" color="gray">
@@ -249,7 +249,14 @@ function BoostContent({ account }: { account: string }) {
                 {t("本月剩余撤销次数")} <strong>{quota.cancellations.remaining} / {quota.cancellations.limit}</strong>
               </Text>
             </Flex>
-            <Text size="2" color="gray">{t("三类内容共享近 30 天的次数和额度。额度按天数 × 加权比例计算，到期仍计入用量。同一账号对同一内容从发起时起 30 天内只能推流一次，提前撤销也不会缩短间隔。作品推流也会提高精选笔记的推荐机会。")}</Text>
+            <details className="rounded-xl bg-white/5 px-3 py-2 text-sm">
+              <summary className="cursor-pointer">{t("额度、撤销与推荐规则")}</summary>
+              <div className="mt-2 grid gap-2 leading-relaxed text-white/70">
+                <p>{t("三类内容共享近 30 天的次数和额度。额度按天数 × 加权比例计算，到期仍计入用量。同一账号对同一内容从发起时起 30 天内只能推流一次，提前撤销也不会缩短间隔。作品推流也会提高精选笔记的推荐机会。")}</p>
+                <p>{t("3、7 天方案可在 24 小时内直接撤销，14、30 天方案为 48 小时，无需审批。退还次数与额度，撤销次数按 UTC 自然月重置。30 天标准档需 4.5 点，强力档需 6.6 点，超过 CreatorPlus 上限。")}</p>
+                <p>{t("多人推流与编辑调整合计最多加权 30%，不保证曝光量。")}</p>
+              </div>
+            </details>
             <SegmentedControl.Root
               value={targetType}
               onValueChange={(value) => {
@@ -336,6 +343,7 @@ function BoostContent({ account }: { account: string }) {
             </Flex>
             <Flex gap="3" wrap="wrap" aria-live="polite">
               <Text size="2" color={cost > quota.credits.remaining ? "red" : "gray"}>{t("本次消耗")} {credits(cost)} {t("额度")}</Text>
+              <Text size="1" color="gray">{t("内容下架、修改待审或停止推荐期间仍计时，不补偿。")}</Text>
               {selectedDuration && <Text size="2" color={quota.cancellations.remaining ? "gray" : "amber"}>
                 {quota.cancellations.remaining ? t("发起后 {1} 小时内可撤销", [selectedDuration.cancelWithinDays * 24]) : t("本月撤销次数已用完")}
               </Text>}

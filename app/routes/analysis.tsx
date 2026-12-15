@@ -34,6 +34,7 @@ import DataCard from "~/components/cards/datacard";
 import { canAccessAnalysisByPlan } from "~/logic/account/permissions";
 import { useDisplayAccount } from "~/logic/account/store";
 import Page from "~/layout/page";
+import CommunityStats from "~/components/CommunityStats";
 import { SectionCard } from "./resource/publish/components/shared";
 import { Select } from "~/components/ScaleAwareThemes";
 
@@ -626,6 +627,7 @@ export default function Analysis() {
                 </div>
             </div>
 
+            <CommunityStats />
             {!canAccess && (
                 <div className="px-2 pt-3">
                     <SectionCard

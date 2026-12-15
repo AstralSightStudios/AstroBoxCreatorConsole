@@ -12,6 +12,7 @@ export interface ResourceBoostItem {
     endsAt: string;
     status: "active" | "ended";
     effectiveActive: boolean;
+    paused?: boolean;
     note: string;
     createdAt: string;
     durationDays?: number;
