@@ -12,6 +12,7 @@ export type EventPriority = "high" | "low";
 export type EventStatus = "draft" | "pending" | "approved" | "rejected" | "ended";
 
 export interface CreatorEventItem {
+    translations?: import("~/components/CommunityTranslations").Translations;
     id: string;
     authorId: string;
     authorName: string;
@@ -37,6 +38,7 @@ export interface CreatorEventItem {
 }
 
 export interface CreateEventPayload {
+    translations?: import("~/components/CommunityTranslations").Translations;
     organizationId?: string | null;
     badgeType?: EventBadgeType;
     badgeLabel: string;
@@ -99,9 +101,13 @@ export function deleteCreatorEvent(eventId: string) {
     );
 }
 
-export function listAdminEvents(statusFilter = "pending") {
-    return sendApiRequest<{ items: CreatorEventItem[] }>(
-        `/admin/events?status=${encodeURIComponent(statusFilter)}`,
+export function updateCreatorEvent(eventId: string, payload: CreateEventPayload) {
+    return sendApiRequest<CreatorEventItem>("/event/creator/update", "POST", undefined, { ...payload, eventId });
+}
+
+export function listAdminEvents(statusFilter = "pending", page = 1) {
+    return sendApiRequest<{ items: CreatorEventItem[]; more: boolean }>(
+        `/admin/events?status=${encodeURIComponent(statusFilter)}&page=${page}`,
         "GET",
     );
 }

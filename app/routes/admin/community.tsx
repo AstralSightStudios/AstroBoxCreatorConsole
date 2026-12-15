@@ -1,4 +1,6 @@
 import { ArticlePreview } from "~/components/ArticlePreview";
+import { CommunityTranslations } from "~/components/CommunityTranslations";
+import NoteImage from "~/components/NoteImage";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,16 +40,18 @@ export default function AdminCommunityPage() {
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [articleRejectReasons, setArticleRejectReasons] = useState<Record<string, string>>({});
   const [notesPage, setNotesPage] = useState(1);
+  const [eventsPage, setEventsPage] = useState(1);
+  const [articlesPage, setArticlesPage] = useState(1);
   const [blockedFilter, setBlockedFilter] = useState<"all" | "0" | "1">("all");
 
   const eventsQuery = useQuery({
-    queryKey: ["admin-events", eventStatus],
-    queryFn: () => listAdminEvents(eventStatus),
+    queryKey: ["admin-events", eventStatus, eventsPage],
+    queryFn: () => listAdminEvents(eventStatus, eventsPage),
   });
 
   const articlesQuery = useQuery({
-    queryKey: ["admin-articles", articleStatus],
-    queryFn: () => listAdminArticles(articleStatus),
+    queryKey: ["admin-articles", articleStatus, articlesPage],
+    queryFn: () => listAdminArticles(articleStatus, articlesPage),
   });
 
   const notesQuery = useQuery({
@@ -136,7 +140,7 @@ export default function AdminCommunityPage() {
         <Tabs.Content value="events">
           <Flex direction="column" gap="3" mt="4">
             <Flex justify="end">
-              <Select.Root value={eventStatus} onValueChange={setEventStatus}>
+              <Select.Root value={eventStatus} onValueChange={value => { setEventStatus(value); setEventsPage(1); }}>
                 <Select.Trigger />
                 <Select.Content>
                   <Select.Item value="pending">{t("待审核")}</Select.Item>
@@ -147,6 +151,11 @@ export default function AdminCommunityPage() {
               </Select.Root>
             </Flex>
 
+            <Flex align="center" gap="2">
+              <Button disabled={eventsPage === 1} onClick={() => setEventsPage(eventsPage - 1)}>{t("上一页")}</Button>
+              {eventsPage}
+              <Button disabled={!eventsQuery.data?.more} onClick={() => setEventsPage(eventsPage + 1)}>{t("下一页")}</Button>
+            </Flex>
             {eventsQuery.isLoading ? (
               <Flex justify="center" py="8">
                 <Spinner size="3" />
@@ -164,7 +173,7 @@ export default function AdminCommunityPage() {
                       <img
                         src={ev.coverUrl}
                         alt={ev.title}
-                        className="h-24 w-42 shrink-0 rounded-xl object-cover bg-white/5"
+                        className="h-24 w-full sm:w-42 shrink-0 rounded-xl object-contain bg-white/5"
                       />
                       <Flex direction="column" gap="1.5" className="min-w-0 flex-1">
                         <Flex gap="2" align="center" wrap="wrap">
@@ -187,6 +196,7 @@ export default function AdminCommunityPage() {
                         </Text>
                       </Flex>
                     </Flex>
+                    <CommunityTranslations value={ev.translations ?? {}} event />
                     {ev.bodyMarkdown && (
                       <Text size="2" className="whitespace-pre-wrap rounded-lg bg-white/4 p-3">
                         {ev.bodyMarkdown}
@@ -241,7 +251,7 @@ export default function AdminCommunityPage() {
         <Tabs.Content value="articles">
           <Flex direction="column" gap="3" mt="4">
             <Flex justify="end">
-              <Select.Root value={articleStatus} onValueChange={setArticleStatus}>
+              <Select.Root value={articleStatus} onValueChange={value => { setArticleStatus(value); setArticlesPage(1); }}>
                 <Select.Trigger />
                 <Select.Content>
                   <Select.Item value="pending">{t("待审核")}</Select.Item>
@@ -252,6 +262,11 @@ export default function AdminCommunityPage() {
               </Select.Root>
             </Flex>
 
+            <Flex align="center" gap="2">
+              <Button disabled={articlesPage === 1} onClick={() => setArticlesPage(articlesPage - 1)}>{t("上一页")}</Button>
+              {articlesPage}
+              <Button disabled={!articlesQuery.data?.more} onClick={() => setArticlesPage(articlesPage + 1)}>{t("下一页")}</Button>
+            </Flex>
             {articlesQuery.isLoading ? (
               <Flex justify="center" py="8">
                 <Spinner size="3" />
@@ -294,6 +309,7 @@ export default function AdminCommunityPage() {
                       <summary className="cursor-pointer text-sm">{t("核对封面、正文和引用卡片")}</summary>
                       <ArticlePreview article={{ ...article, bodyMarkdown: article.bodyMarkdown || "" }} />
                     </details>
+                    <CommunityTranslations value={article.translations ?? {}} />
                     {article.bodyMarkdown && (
                       <Text size="2" className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-white/4 p-3">
                         {article.bodyMarkdown}
@@ -412,7 +428,7 @@ export default function AdminCommunityPage() {
                         {note.content}
                       </Text>
                       {!!note.images?.length && <div className="flex flex-wrap gap-2">
-                        {note.images.map((src, i) => <img loading="lazy" key={i} src={src} alt="" referrerPolicy="no-referrer" className="max-h-72 max-w-full rounded-lg object-contain" />)}
+                        {note.images.map((src, index) => <NoteImage key={index} src={src} />)}
                       </div>}
                     </Flex>
                     <Button

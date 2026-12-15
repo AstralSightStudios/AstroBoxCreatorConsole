@@ -1,4 +1,5 @@
 import { articleParts, ArticlePreview } from "~/components/ArticlePreview";
+import { CommunityTranslations, type Translations } from "~/components/CommunityTranslations";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -67,8 +68,11 @@ export default function ArticlesPage() {
   const [editing, setEditing] = useState("");
   const [preview, setPreview] = useState(false);
   const [loadedCover, setLoadedCover] = useState("");
+  const [translations, setTranslations] = useState<Translations>({});
+  const [coverWarning, setCoverWarning] = useState(false);
   const openEditor = (item?: CommunityArticleItem) => {
-    const inline = articleParts(item?.bodyMarkdown ?? "").refs;
+    setTranslations(item?.translations ?? {});
+    const inline = articleParts([item?.bodyMarkdown, ...Object.values(item?.translations ?? {}).map(entry => entry.bodyMarkdown)].join("\n")).refs;
     setResourceIds(item?.resourceIds.filter(id => !inline.some(r => r.kind === "resource" && r.value === id)) ?? []);
     setPluginNames(item?.pluginNames.filter(name => !inline.some(r => r.kind === "plugin" && r.value === name)) ?? []);
     setInsertPluginName("");
@@ -86,7 +90,8 @@ export default function ArticlesPage() {
     setLoadedCover("");
     setDialogOpen(true);
   };
-  const { refs, length } = articleParts(bodyMarkdown, resourceIds, pluginNames);
+  const { length } = articleParts(bodyMarkdown);
+  const { refs } = articleParts([bodyMarkdown, ...Object.values(translations).map(entry => entry.bodyMarkdown)].join("\n"), resourceIds, pluginNames);
   const articlesQuery = useQuery({
     queryKey: ["my-articles"],
     queryFn: () => listMyArticles(),
@@ -103,6 +108,7 @@ export default function ArticlesPage() {
         accentColor: accentColor.trim(),
         textToBlack,
         resourceIds, pluginNames,
+        translations,
         bodyMarkdown,
       };
       if (!editing) return createMyArticle({ ...payload, submitImmediately });
@@ -255,9 +261,9 @@ export default function ArticlesPage() {
       )}
 
       <Dialog.Root open={dialogOpen} onOpenChange={setDialogOpen}>
-        <Dialog.Content maxWidth="640px">
+        <Dialog.Content maxWidth="640px" style={{ width: "min(640px, calc(100vw - 32px))", overflowWrap: "anywhere" }}>
           <Dialog.Title>{t("撰写社区专题")}</Dialog.Title>
-          <Dialog.Description size="2" color="gray">
+          <Dialog.Description size="2" color="gray" className="break-all whitespace-normal">
             {t("支持 Markdown 排版与")} <code>::resource&#123;id=&quot;...&quot;&#125;</code>、<code>::plugin&#123;name=&quot;...&quot;&#125;</code> {t("卡片引用。")}</Dialog.Description>
 
           <Flex direction="column" gap="3" mt="4">
@@ -297,7 +303,7 @@ export default function ArticlesPage() {
             </label>
 
             <Flex gap="3" wrap="wrap" align="end">
-              <label className="flex flex-1 min-w-[260px] flex-col gap-1">
+              <label className="flex flex-1 basis-60 min-w-0 flex-col gap-1">
                 <Text size="2" weight="medium">
                   {t("封面图 URL *")}</Text>
                 <TextField.Root
@@ -322,7 +328,11 @@ export default function ArticlesPage() {
             </Text>
             {/^https?:\/\//i.test(coverUrl.trim()) && <Flex gap="3" align="center">
               <img key={coverUrl} alt="" src={coverUrl.trim()} referrerPolicy="no-referrer" className="size-24 shrink-0 rounded-xl object-contain"
-                onLoad={() => setLoadedCover(coverUrl.trim())} onError={() => setLoadedCover("")} />
+                onLoad={({currentTarget}) => {
+                  setLoadedCover(coverUrl.trim());
+                  const { naturalWidth, naturalHeight } = currentTarget;
+                  setCoverWarning(Math.min(naturalWidth, naturalHeight) < 640 || naturalWidth > naturalHeight * 2 || naturalHeight > naturalWidth * 2);
+                }} onError={() => setLoadedCover("")} />
               <Text size="1" color={loadedCover === coverUrl.trim() ? "gray" : "amber"}>
                 {loadedCover === coverUrl.trim() ? t("封面将与正文一并审核，请确保主体清晰且裁切后仍完整。") : t("尚未加载到封面，请检查图片链接。")}
               </Text>
@@ -338,7 +348,7 @@ export default function ArticlesPage() {
                 {t("快捷插入站内引用卡片")}</Text>
               <Flex gap="2" wrap="wrap">
                 <TextField.Root
-                  className="flex-1 min-w-[180px]"
+                  className="flex-1 basis-full sm:basis-44 min-w-0"
                   placeholder={t("作品 ID，如 res_xxxx")}
                   value={insertResourceId}
                   onChange={(e) => setInsertResourceId(e.target.value)}
@@ -352,7 +362,7 @@ export default function ArticlesPage() {
               </Flex>
               <Flex gap="2" wrap="wrap">
                 <TextField.Root
-                  className="flex-1 min-w-[180px]"
+                  className="flex-1 basis-full sm:basis-44 min-w-0"
                   placeholder={t("插件清单名，如 MiBandTools")}
                   value={insertPluginName}
                   onChange={(e) => setInsertPluginName(e.target.value)}
@@ -383,6 +393,8 @@ export default function ArticlesPage() {
               />
             </label>
 
+            {coverWarning && <Text color="amber">{t("建议封面短边至少 640 像素，避免过宽或过高，检查预览中的裁切。")}</Text>}
+            <CommunityTranslations value={translations} onChange={setTranslations} />
             <Flex gap="2" align="center" justify="between">
               <Text size="2" color={refs.length > 4 ? "red" : "gray"}>{t("正文")} {length} · {t("作品与插件合计")} {refs.length}/4</Text>
               <Button variant="soft" onClick={() => setPreview(!preview)}>{preview ? t("收起预览") : t("预览")}</Button>

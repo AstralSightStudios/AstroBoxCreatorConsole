@@ -1,4 +1,5 @@
 import { DiscoverCardPreview } from "~/components/DiscoverCardPreview";
+import { CommunityTranslations, type Translations } from "~/components/CommunityTranslations";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ import PageHeader from "~/components/page-header";
 import Page from "~/layout/page";
 import {
   createCreatorEvent,
+  updateCreatorEvent,
   deleteCreatorEvent,
   endCreatorEvent,
   listCreatorEvents,
@@ -56,12 +58,16 @@ const STATUS_META: Record<
   ended: { label: "已结束", color: "gray" },
 };
 
+function localDateTime(date: Date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 function defaultDateRange() {
   const now = new Date();
   const end = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
   return {
-    start: now.toISOString().slice(0, 16),
-    end: end.toISOString().slice(0, 16),
+    start: localDateTime(now),
+    end: localDateTime(end),
   };
 }
 
@@ -83,6 +89,26 @@ export default function CreatorEventsPage() {
   const [organizationId, setOrganizationId] = useState<string>("none");
   const [startsAt, setStartsAt] = useState(initialDates.start);
   const [endsAt, setEndsAt] = useState(initialDates.end);
+  const [translations, setTranslations] = useState<Translations>({});
+  const [editing, setEditing] = useState<CreatorEventItem>();
+  const openEditor = (item?: CreatorEventItem) => {
+    const dates = defaultDateRange();
+    setEditing(item);
+    setTranslations(item?.translations ?? {});
+    setTitle(item?.title ?? "");
+    setSubtitle(item?.subtitle ?? "");
+    setBadgeType(item?.badgeType ?? "major_update");
+    setBadgeLabel(item?.badgeLabel ?? t("重大更新"));
+    setOrganizationId(item?.organizationId ?? "none");
+    setPriority(item?.priority ?? "high");
+    setCoverUrl(item?.coverUrl ?? "");
+    setBodyMarkdown(item?.bodyMarkdown ?? "");
+    setSelectedResources(item?.resourceIds ?? []);
+    setManualResourceIds("");
+    setStartsAt(item ? localDateTime(new Date(item.startsAt)) : dates.start);
+    setEndsAt(item ? localDateTime(new Date(item.endsAt)) : dates.end);
+    setDialogOpen(true);
+  };
 
   const eventsQuery = useQuery({
     queryKey: ["creator-events"],
@@ -100,7 +126,7 @@ export default function CreatorEventsPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (submit: boolean) => {
+    mutationFn: async (submit: boolean) => {
       const manual = manualResourceIds
         .split(/[\s,，]+/)
         .map((s) => s.trim())
@@ -112,7 +138,9 @@ export default function CreatorEventsPage() {
       if (!title.trim() || !coverUrl.trim()) {
         throw new Error(t("请填写活动标题和封面链接"));
       }
-      return createCreatorEvent({
+      if (!startsAt || !endsAt || new Date(startsAt) >= new Date(endsAt)) throw new Error(t("请检查活动起止时间"));
+      const payload = {
+        translations,
         organizationId: organizationId !== "none" ? organizationId : null,
         badgeType,
         badgeLabel: badgeLabel.trim() || t("作者公告"),
@@ -124,8 +152,11 @@ export default function CreatorEventsPage() {
         priority,
         startsAt: new Date(startsAt).toISOString(),
         endsAt: new Date(endsAt).toISOString(),
-        submit,
-      });
+      };
+      if (!editing) return createCreatorEvent({ ...payload, submit });
+      const updated = await updateCreatorEvent(editing.id, payload);
+      if (submit && updated.status !== "pending") await submitCreatorEvent(editing.id);
+      return updated;
     },
     onSuccess: (_, submit) => {
       toast.success(submit ? t("活动已提交审核") : t("活动草稿已保存"));
@@ -198,7 +229,7 @@ export default function CreatorEventsPage() {
           description={t("为单个或多个作品创建 App Store 风格活动卡片，审核通过后将在探索页与资源详情页展示")}
           icon={<CalendarBlankIcon size={25} className="text-purple-300" />}
           action={
-            <Button onClick={() => setDialogOpen(true)}>
+            <Button onClick={() => openEditor()}>
               <PlusIcon size={15} weight="bold" />
               {t("新建活动")}</Button>
           }
@@ -259,6 +290,7 @@ export default function CreatorEventsPage() {
                     )}
                   </Flex>
                   <Flex gap="2" wrap="wrap">
+                    {ev.status !== "ended" && <Button variant="soft" onClick={() => openEditor(ev)}>{t("编辑")}</Button>}
                     {(ev.status === "draft" || ev.status === "rejected") && (
                       <Button
                         size="2"
@@ -296,10 +328,10 @@ export default function CreatorEventsPage() {
 
       <Dialog.Root open={dialogOpen} onOpenChange={setDialogOpen}>
         <Dialog.Content maxWidth="560px">
-          <Dialog.Title>{t("新建作品活动（Event）")}</Dialog.Title>
+          <Dialog.Title>{editing ? t("编辑活动") : t("新建作品活动（Event）")}</Dialog.Title>
           <Flex direction="column" gap="3" mt="3">
             <Flex gap="3" wrap="wrap">
-              <div className="flex-1 min-w-[160px]">
+              <div className="flex flex-1 min-w-[160px] flex-col gap-1">
                 <Text as="label" size="1" color="gray">
                   {t("活动类型")}</Text>
                 <Select.Root
@@ -321,7 +353,7 @@ export default function CreatorEventsPage() {
                   </Select.Content>
                 </Select.Root>
               </div>
-              <div className="flex-1 min-w-[160px]">
+              <div className="flex flex-1 min-w-[160px] flex-col gap-1">
                 <Text as="label" size="1" color="gray">
                   {t("资源页展示优先度")}</Text>
                 <Select.Root
@@ -482,6 +514,7 @@ export default function CreatorEventsPage() {
               />
             </div>
 
+            <CommunityTranslations value={translations} onChange={setTranslations} event />
             <Flex justify="end" gap="2" mt="2">
               <Dialog.Close>
                 <Button variant="soft" color="gray">
@@ -489,7 +522,7 @@ export default function CreatorEventsPage() {
               </Dialog.Close>
               <Button
                 variant="soft"
-                disabled={createMutation.isPending}
+                disabled={createMutation.isPending || editing?.status === "approved" || editing?.status === "pending"}
                 onClick={() => createMutation.mutate(false)}
               >
                 {t("存为草稿")}</Button>
@@ -497,7 +530,7 @@ export default function CreatorEventsPage() {
                 disabled={createMutation.isPending}
                 onClick={() => createMutation.mutate(true)}
               >
-                {t("创建并提交审核")}</Button>
+                {t("提交审核")}</Button>
             </Flex>
           </Flex>
         </Dialog.Content>

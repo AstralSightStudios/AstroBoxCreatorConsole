@@ -3,6 +3,7 @@ import { sendApiRequest } from "./request";
 export type ArticleStatus = "draft" | "pending" | "approved" | "rejected";
 
 export interface CommunityArticleItem {
+    translations?: import("~/components/CommunityTranslations").Translations;
     id: string;
     source: "server";
     title: string;
@@ -29,6 +30,7 @@ export interface CommunityArticleItem {
 }
 
 export interface CreateArticlePayload {
+    translations?: import("~/components/CommunityTranslations").Translations;
     title: string;
     subtitle?: string;
     tag?: string;
@@ -84,9 +86,9 @@ export function deleteMyArticle(id: string) {
     );
 }
 
-export function listAdminArticles(statusFilter = "pending") {
-    return sendApiRequest<{ items: CommunityArticleItem[] }>(
-        `/admin/articles?status=${encodeURIComponent(statusFilter)}`,
+export function listAdminArticles(statusFilter = "pending", page = 1) {
+    return sendApiRequest<{ items: CommunityArticleItem[]; more: boolean }>(
+        `/admin/articles?status=${encodeURIComponent(statusFilter)}&page=${page}`,
         "GET",
     );
 }

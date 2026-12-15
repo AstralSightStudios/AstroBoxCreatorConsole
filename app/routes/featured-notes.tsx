@@ -31,6 +31,7 @@ import {
 import { ApiError } from "~/api/astrobox/request";
 import { hasCreatorPlusOrAbove } from "~/logic/account/permissions";
 import { useDisplayAccount } from "~/logic/account/store";
+import NoteImage from "~/components/NoteImage";
 
 export default function FeaturedNotesPage() {
   const { t } = useCcI18n();
@@ -223,7 +224,7 @@ export default function FeaturedNotesPage() {
                     {item.content}
                   </Text>
                   {!!item.images?.length && <div className="flex gap-2 overflow-x-auto">
-                    {item.images.map(src => <img key={src} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="size-24 rounded-lg object-cover" />)}
+                    {item.images.map(src => <NoteImage key={src} src={src} />)}
                   </div>}
 
                   <Separator size="4" />
