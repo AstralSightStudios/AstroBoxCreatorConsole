@@ -64,7 +64,7 @@ export function validatePluginAssetPath(
  * 按 AstroBox 插件文档校验 manifest。
  *
  * 只对运行时真正强制的字段判 error：
- * - api_level 必须在 2/3/4；
+ * - api_level 必须在 2/3/4/5；
  * - name 必须安全且非空；
  * - 文档中的必填字段必须存在。
  *
@@ -129,8 +129,18 @@ export function validatePluginManifest(
   }
 
   issues.push(...validatePluginAssetPath(entry, "entry"));
-  if (entry && !/\.wasm$/i.test(entry)) {
-    issues.push({ level: "error", message: "entry 必须是 .wasm 文件。" });
+  const runtime = raw.api_level === 5 ? raw.runtime ?? "component" : "component";
+  const entryPattern = raw.api_level !== 5 ? /\.wasm$/i :
+    runtime === "javascript" ? /\.m?js$/ : runtime === "python" ? /\.py$/ : /\.wasm$/;
+  if (typeof runtime !== "string" || !["component", "javascript", "python"].includes(runtime) || (entry && !entryPattern.test(entry))) {
+    issues.push({ level: "error", message: "entry 必须与插件运行时匹配（.wasm / .js / .mjs / .py）。" });
+  }
+  if (raw.api_level === 5 && raw.web_entry !== undefined) {
+    const webEntry = asTrimmedString(raw.web_entry);
+    issues.push(...validatePluginAssetPath(webEntry, "web_entry"));
+    if (!webEntry.endsWith(".html") || webEntry === entry || webEntry === icon) {
+      issues.push({ level: "error", message: "web_entry 必须指向独立的 HTML 文件。" });
+    }
   }
 
   const apiLevel = raw.api_level;
@@ -139,10 +149,10 @@ export function validatePluginManifest(
     !Number.isInteger(apiLevel)
   ) {
     issues.push({ level: "error", message: "api_level 必须是整数。" });
-  } else if (![2, 3, 4].includes(apiLevel)) {
+  } else if (![2, 3, 4, 5].includes(apiLevel)) {
     issues.push({
       level: "error",
-      message: `api_level=${apiLevel} 不受支持，当前仅支持 2 / 3 / 4。`,
+      message: `api_level=${apiLevel} 不受支持，当前仅支持 2 / 3 / 4 / 5。`,
     });
   }
 
@@ -199,6 +209,16 @@ export function validatePluginManifest(
     }
   }
 
+  const extensions = raw.install_extensions;
+  if (extensions !== undefined) {
+    const reserved = new Set(["abp", "crpack", "canopus", "rpk", "face", "bin", "zip", "pkg", "mwz", "abtheme"]);
+    if (!Array.isArray(extensions) || extensions.some(ext =>
+      typeof ext !== "string" || !/^\.?[a-z0-9_-]{1,32}$/i.test(ext) || reserved.has(ext.replace(/^\./, "").toLowerCase()))) {
+      issues.push({ level: "error", message: "install_extensions 应填写自定义扩展名数组，不能接管内置格式。" });
+    } else if (extensions.length && (Number(apiLevel) < 4 || raw.storage_dirs === false)) {
+      issues.push({ level: "error", message: "拖入安装需要 API Level 4 以上且不能禁用缓存目录。" });
+    }
+  }
   const hasError = issues.some((issue) => issue.level === "error");
   if (hasError) return { issues };
 
@@ -213,6 +233,10 @@ export function validatePluginManifest(
       website,
       entry,
       wasi_version: wasiVersion as number,
+      ...(apiLevel === 5 && typeof runtime === "string" ? { runtime } : {}),
+      ...(apiLevel === 5 && typeof raw.web_entry === "string" ? { web_entry: raw.web_entry } : {}),
+      ...(typeof raw.storage_dirs === "boolean" ? { storage_dirs: raw.storage_dirs } : {}),
+      ...(Array.isArray(extensions) ? { install_extensions: extensions } : {}),
       api_level: apiLevel as number,
       permissions: (permissions as unknown[])
         .filter((item): item is string => typeof item === "string")

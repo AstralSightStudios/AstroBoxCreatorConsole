@@ -8,6 +8,10 @@ import {
  * PluginManifest 对齐；额外允许几个 NG 版本已支持的展示字段。
  */
 export interface NgPluginManifest {
+  install_extensions?: string[];
+  storage_dirs?: boolean;
+  runtime?: string;
+  web_entry?: string;
   name: string;
   icon: string;
   version: string;

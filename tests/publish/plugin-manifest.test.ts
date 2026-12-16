@@ -37,7 +37,7 @@ describe("plugin manifest validation", () => {
   });
 
   test("rejects unsupported api_level", () => {
-    expect(hasError(validatePluginManifest(validManifest({ api_level: 5 })))).toBe(true);
+    expect(hasError(validatePluginManifest(validManifest({ api_level: 6 })))).toBe(true);
   });
 
   test("warns but does not reject unusual wasi_version", () => {
@@ -87,4 +87,13 @@ describe("plugin manifest validation", () => {
     const result = validatePluginManifest(validManifest({ version: "anything" }));
     expect(hasError(result)).toBe(false);
   });
+});
+
+test("custom installers require a supported runtime and a non-reserved extension", () => {
+  const base = { api_level: 5, runtime: "python", entry: "install.py", install_extensions: [".demo"] };
+  expect(validatePluginManifest(validManifest(base)).manifest?.install_extensions).toEqual([".demo"]);
+  for (const ext of ["RPK", ".zip", "x/y", "*", "", "."]) {
+    expect(hasError(validatePluginManifest(validManifest({ ...base, install_extensions: [ext] })))).toBe(true);
+  }
+  expect(hasError(validatePluginManifest(validManifest({ ...base, storage_dirs: false })))).toBe(true);
 });

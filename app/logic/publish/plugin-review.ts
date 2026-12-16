@@ -232,7 +232,9 @@ async function loadManifestPreview(params: {
   const files = await mapWithConcurrency(
     [
       { path: manifest.icon, label: "图标" },
-      { path: manifest.entry, label: "入口 wasm" },
+      { path: manifest.entry, label: "插件入口" },
+      ...(manifest.web_entry && !manifest.additional_files?.includes(manifest.web_entry)
+        ? [{ path: manifest.web_entry, label: "网页入口" }] : []),
       ...(manifest.additional_files ?? []).map((path, index) => ({
         path,
         label: `附加文件 ${index + 1}`,
