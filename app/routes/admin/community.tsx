@@ -178,6 +178,7 @@ export default function AdminCommunityPage() {
                       <Flex direction="column" gap="1.5" className="min-w-0 flex-1">
                         <Flex gap="2" align="center" wrap="wrap">
                           <Badge color="indigo">{ev.badgeLabel}</Badge>
+                          {ev.tag && <Badge color="gray">{ev.tag}</Badge>}
                           <Badge variant="outline" color={ev.priority === "high" ? "orange" : "gray"}>
                             {ev.priority === "high" ? t("高优先度（预览图前）") : t("低优先度（预览图后）")}
                           </Badge>

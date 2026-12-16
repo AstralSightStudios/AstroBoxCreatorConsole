@@ -78,6 +78,7 @@ export default function CreatorEventsPage() {
 
   const initialDates = defaultDateRange();
   const [badgeType, setBadgeType] = useState<EventBadgeType>("major_update");
+  const [tag, setTag] = useState("");
   const [badgeLabel, setBadgeLabel] = useState(t("重大更新"));
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
@@ -98,6 +99,7 @@ export default function CreatorEventsPage() {
     setTitle(item?.title ?? "");
     setSubtitle(item?.subtitle ?? "");
     setBadgeType(item?.badgeType ?? "major_update");
+    setTag(item?.tag ?? "");
     setBadgeLabel(item?.badgeLabel ?? t("重大更新"));
     setOrganizationId(item?.organizationId ?? "none");
     setPriority(item?.priority ?? "high");
@@ -143,6 +145,7 @@ export default function CreatorEventsPage() {
         translations,
         organizationId: organizationId !== "none" ? organizationId : null,
         badgeType,
+        tag: tag.trim(),
         badgeLabel: badgeLabel.trim() || t("作者公告"),
         title: title.trim(),
         subtitle: subtitle.trim(),
@@ -370,6 +373,11 @@ export default function CreatorEventsPage() {
             </Flex>
 
             <div>
+              <Text as="label" size="1" color="gray">
+                {t("探索页推荐标签")}</Text>
+              <TextField.Root className="mt-1 mb-3" value={tag} maxLength={24}
+                onChange={e => setTag(e.target.value)}
+                placeholder={t("例如表盘、工具或游戏，留空沿用关联作品的标签")} />
               <Text as="label" size="1" color="gray">
                 {t("徽标文案 & 活动标题")}</Text>
               <Flex gap="2" mt="1">

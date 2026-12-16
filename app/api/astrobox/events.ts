@@ -19,6 +19,7 @@ export interface CreatorEventItem {
     authorAvatar: string;
     organizationId?: string | null;
     badgeType: EventBadgeType;
+    tag?: string;
     badgeLabel: string;
     title: string;
     subtitle: string;
@@ -41,6 +42,7 @@ export interface CreateEventPayload {
     translations?: import("~/components/CommunityTranslations").Translations;
     organizationId?: string | null;
     badgeType?: EventBadgeType;
+    tag?: string;
     badgeLabel: string;
     title: string;
     subtitle?: string;
