@@ -2,9 +2,10 @@ import { sendApiRequest } from "./request";
 
 export interface ResourceBoostItem {
     id: string;
-    targetType?: "resource" | "plugin" | "article";
+    targetType?: "resource" | "plugin" | "article" | "event";
     resourceId: string;
     articleId?: string | null;
+    eventId?: string | null;
     resourceName: string;
     resourceIcon: string;
     weight: number;
@@ -51,13 +52,13 @@ export function listResourceBoosts() {
     return sendApiRequest<ResourceBoostListResponse>("/feed/boost/list", "POST", undefined, {});
 }
 
-export function listBoostTargetOptions(targetType: "resource" | "plugin" | "article", query: string) {
+export function listBoostTargetOptions(targetType: "resource" | "plugin" | "article" | "event", query: string) {
     return sendApiRequest<{ items: { id: string; title: string }[] }>(
         "/feed/boost/options", "POST", undefined, { targetType, query },
     );
 }
 
-type BoostTarget = { targetType?: "resource" | "plugin"; resourceId: string } | { targetType: "article"; articleId: string };
+type BoostTarget = { targetType?: "resource" | "plugin"; resourceId: string } | { targetType: "article"; articleId: string } | { targetType: "event"; eventId: string };
 
 export function createResourceBoost(payload: BoostTarget & {
     durationDays?: number;

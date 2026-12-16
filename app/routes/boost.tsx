@@ -62,7 +62,7 @@ export default function ResourceBoostPage() {
         <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
           <PageHeader
             title={t("内容推流")}
-            description={t("可为任何公开作品、插件或已过审的专题推流。作品和专题优先列出自己的内容。")}
+            description={t("作品、插件、专题和活动共享推流额度。活动须已过审且未结束，活动结束后停止展示。")}
             icon={<RocketLaunchIcon size={25} className="text-purple-300" />}
           />
           <Text size="2" color="gray">{t("请登录 AstroBox 账号")}</Text>
@@ -78,7 +78,7 @@ function BoostContent({ account }: { account: string }) {
   const { t } = useCcI18n();
   const queryClient = useQueryClient();
   const boostsKey = ["creator-boosts", account];
-  const [targetType, setTargetType] = useState<"resource" | "plugin" | "article">("resource");
+  const [targetType, setTargetType] = useState<"resource" | "plugin" | "article" | "event">("resource");
   const [targetId, setTargetId] = useState("");
   const [search, setSearch] = useState("");
   const [targetQuery, setTargetQuery] = useState("");
@@ -146,7 +146,7 @@ function BoostContent({ account }: { account: string }) {
   const active = items.filter(item => item.effectiveActive);
   const history = items.filter(item => !item.effectiveActive);
   const cancelling = active.find(item => item.id === cancelId && item.canCancel);
-  const targetLabel = targetType === "article" ? t("专题文章") : targetType === "plugin" ? t("插件") : t("作品");
+  const targetLabel = targetType === "event" ? t("活动") : targetType === "article" ? t("专题文章") : targetType === "plugin" ? t("插件") : t("作品");
   const selectedDuration = quota?.durationOptions.find((option) => String(option.days) === durationDays);
   const cost = Number(durationDays) * Number(weight);
   const blockedAt = (id: string) => data?.blockedTargets?.[`${targetType}:${id}`];
@@ -157,7 +157,7 @@ function BoostContent({ account }: { account: string }) {
 
   function renderRecord(item: ResourceBoostItem) {
     const unlock = item.reuseAt ?? data?.blockedTargets?.[
-      item.targetType === "article" ? `article:${item.articleId}` : `${item.targetType ?? "resource"}:${item.resourceId}`
+      item.targetType === "event" ? `event:${item.eventId}` : item.targetType === "article" ? `article:${item.articleId}` : `${item.targetType ?? "resource"}:${item.resourceId}`
     ];
     const reason = item.cancelUnavailableReason;
     const withdrawal = item.canCancel && item.cancelDeadlineAt
@@ -178,7 +178,7 @@ function BoostContent({ account }: { account: string }) {
             <Flex direction="column" gap="1" minWidth="0">
               <Flex align="center" gap="2" wrap="wrap">
                 <Text weight="medium" className="break-all">{item.resourceName}</Text>
-                <Badge color="gray" variant="outline">{item.targetType === "article" ? t("专题") : item.targetType === "plugin" ? t("插件") : t("作品")}</Badge>
+                <Badge color="gray" variant="outline">{item.targetType === "event" ? t("活动") : item.targetType === "article" ? t("专题") : item.targetType === "plugin" ? t("插件") : t("作品")}</Badge>
                 <Badge color={item.effectiveActive ? "green" : "gray"}>
                   {item.cancelledAt ? t("已撤销") : item.paused ? t("暂停展示，仍计时") : item.effectiveActive ? t("生效中") : t("已结束")}
                 </Badge>
@@ -210,7 +210,7 @@ function BoostContent({ account }: { account: string }) {
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
           title={t("内容推流")}
-          description={t("可为任何公开作品、插件或已过审的专题推流。作品和专题优先列出自己的内容。")}
+          description={t("作品、插件、专题和活动共享推流额度。活动须已过审且未结束，活动结束后停止展示。")}
           icon={<RocketLaunchIcon size={25} className="text-purple-300" />}
         />
 
@@ -252,7 +252,7 @@ function BoostContent({ account }: { account: string }) {
             <details className="rounded-xl bg-white/5 px-3 py-2 text-sm">
               <summary className="cursor-pointer">{t("额度、撤销与推荐规则")}</summary>
               <div className="mt-2 grid gap-2 leading-relaxed text-white/70">
-                <p>{t("三类内容共享近 30 天的次数和额度。额度按天数 × 加权比例计算，到期仍计入用量。同一账号对同一内容从发起时起 30 天内只能推流一次，提前撤销也不会缩短间隔。作品推流也会提高精选笔记的推荐机会。")}</p>
+                <p>{t("四类内容共享近 30 天的次数和额度。额度按天数 × 加权比例计算，到期仍计入用量。同一账号对同一内容从发起时起 30 天内只能推流一次，提前撤销也不会缩短间隔。作品推流也会提高精选笔记的推荐机会。")}</p>
                 <p>{t("3、7 天方案可在 24 小时内直接撤销，14、30 天方案为 48 小时，无需审批。退还次数与额度，撤销次数按 UTC 自然月重置。30 天标准档需 4.5 点，强力档需 6.6 点，超过 CreatorPlus 上限。")}</p>
                 <p>{t("多人推流与编辑调整合计最多加权 30%，不保证曝光量。")}</p>
               </div>
@@ -260,7 +260,7 @@ function BoostContent({ account }: { account: string }) {
             <SegmentedControl.Root
               value={targetType}
               onValueChange={(value) => {
-                setTargetType(value === "article" || value === "plugin" ? value : "resource");
+                setTargetType(value === "event" || value === "article" || value === "plugin" ? value : "resource");
                 setTargetId("");
                 setSearch("");
                 setTargetQuery("");
@@ -270,6 +270,7 @@ function BoostContent({ account }: { account: string }) {
               <SegmentedControl.Item value="resource">{t("作品")}</SegmentedControl.Item>
               <SegmentedControl.Item value="plugin">{t("插件")}</SegmentedControl.Item>
               <SegmentedControl.Item value="article">{t("专题文章")}</SegmentedControl.Item>
+              <SegmentedControl.Item value="event">{t("活动")}</SegmentedControl.Item>
             </SegmentedControl.Root>
 
             <Flex asChild gap="2">
@@ -334,7 +335,7 @@ function BoostContent({ account }: { account: string }) {
                 <TextField.Root value={note} maxLength={140} onChange={(event) => setNote(event.target.value)} />
               </label>
               <Button disabled={!canCreate} loading={createMutation.isPending} onClick={() => {
-                const target = targetType === "article"
+                const target = targetType === "event" ? { targetType, eventId: targetId } : targetType === "article"
                   ? { targetType, articleId: targetId } : { targetType, resourceId: targetId };
                 createMutation.mutate({ ...target, durationDays: Number(durationDays), weight: Number(weight) / 100, note: note.trim() || undefined });
               }}>

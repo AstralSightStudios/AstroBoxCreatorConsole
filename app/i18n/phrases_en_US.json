@@ -1,4 +1,5 @@
 {
+  "作品、插件、专题和活动共享推流额度。活动须已过审且未结束，活动结束后停止展示。": "Works, plugins, articles and events share one boost quota. Approved events can be boosted until they end.",
   "探索页推荐标签": "Explore topic tag",
   "例如表盘、工具或游戏，留空沿用关联作品的标签": "One tag, e.g. Tools. Leave blank to inherit tags from linked works.",
   "发现顶部": "Discover highlights",
@@ -58,7 +59,7 @@
   "撤销「{1}」将退回发起次数和额度，并使用本月 1 次撤销机会。": "Cancelling “{1}” restores its boost count and credits and uses one monthly cancellation. ",
   "确认撤销": "Confirm cancellation",
   "可为任何公开作品、插件或已过审的专题推流。作品和专题优先列出自己的内容。": "Boost any public work, plugin or approved article. Your own content appears first.",
-  "三类内容共享近 30 天的次数和额度。额度按天数 × 加权比例计算，到期仍计入用量。同一账号对同一内容从发起时起 30 天内只能推流一次，提前撤销也不会缩短间隔。作品推流也会提高精选笔记的推荐机会。": "All content shares a rolling 30-day quota. Credits equal days × weight. Completed boosts still count. Each account can boost the same item again 30 days after it started, even if cancelled. Boosting a work also promotes its featured notes.",
+  "四类内容共享近 30 天的次数和额度。额度按天数 × 加权比例计算，到期仍计入用量。同一账号对同一内容从发起时起 30 天内只能推流一次，提前撤销也不会缩短间隔。作品推流也会提高精选笔记的推荐机会。": "All content shares a rolling 30-day quota. Credits equal days × weight. Completed boosts still count. Each account can boost the same item again 30 days after it started, even if cancelled. Boosting a work also promotes its featured notes.",
   "探索主卡": "Featured card",
   "专题栏": "Article strip",
   "文章详情": "Article page",
