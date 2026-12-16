@@ -1,11 +1,12 @@
-export type ResourceType = "quick_app" | "watchface" | "canopus" | "res_pack";
+export type ResourceType = "quick_app" | "watchface" | "canopus" | "res_pack" | "other";
 
 export function isResourceType(value: unknown): value is ResourceType {
   return (
     value === "quick_app" ||
     value === "watchface" ||
     value === "canopus" ||
-    value === "res_pack"
+    value === "res_pack" ||
+    value === "other"
   );
 }
 
@@ -46,6 +47,7 @@ export function formatResourceType(restype?: string): string {
   if (restype === "watchface") return "表盘";
   if (restype === "canopus") return "模块";
   if (restype === "res_pack") return "资源包";
+  if (restype === "other") return "其它";
   if (restype === "resource") return "资源";
   return restype || "未知";
 }

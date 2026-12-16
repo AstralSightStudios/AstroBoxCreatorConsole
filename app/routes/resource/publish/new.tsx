@@ -381,6 +381,7 @@ const PACKAGE_ACCEPT: Record<ResourceType, string> = {
   watchface: "zip,rpk,mwz,bin,face",
   canopus: "canopus,zip,rpk,mwz,bin,face",
   res_pack: "crpack,zip,rpk,mwz,bin,face",
+  other: "",
 };
 
 const REQUIRE_ASTROBOX_LOGIN = !import.meta.env.DEV;
@@ -4191,6 +4192,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               />
               <LinksSection links={links} setLinks={setLinks} />
               <PluginInstallSection
+                required={resourceType === "other"}
                 extRaw={extRaw}
                 onChange={(value) => {
                   setExtRaw(value);
@@ -4237,7 +4239,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 onFillAll={fillAllDownloads}
                 onPaidMappingStateChange={handlePaidMappingStateChange}
               />
-              <DownloadsSection
+              {(resourceType !== "other" || trialDownloads.length > 0) && <DownloadsSection
                 title={t("试用版下载配置")}
                 fieldKey="trialDownloads"
                 description={t("可选。结构与下载配置一致，但不允许加密上传。如不提供试用包，可保持为空。")}
@@ -4261,7 +4263,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 onBatchSetDevices={batchSetTrialDownloadDevices}
                 onPaidMappingStateChange={handlePaidMappingStateChange}
                 onFillAll={fillAllTrialDownloads}
-              />
+              />}
               <ExtSection
                 extRaw={extRaw}
                 extError={extError}

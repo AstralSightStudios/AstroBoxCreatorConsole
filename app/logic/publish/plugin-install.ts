@@ -67,7 +67,7 @@ export function isValidPluginName(name: string): boolean {
 }
 
 /** 检查 `ext.pluginInstall` 的写法是否会被客户端接受。 */
-export function inspectPluginInstall(ext: unknown): PluginInstallInspection {
+export function inspectPluginInstall(ext: unknown, required = false): PluginInstallInspection {
   const raw = isRecord(ext) ? ext.pluginInstall : undefined;
   const result: PluginInstallInspection = {
     present: isRecord(ext) && "pluginInstall" in ext,
@@ -76,7 +76,10 @@ export function inspectPluginInstall(ext: unknown): PluginInstallInspection {
     dataBytes: 0,
     problems: [],
   };
-  if (!result.present) return result;
+  if (!result.present) {
+    if (required) result.problems.push("其它类型资源必须配置插件接管安装");
+    return result;
+  }
   if (!isRecord(raw)) {
     result.problems.push("pluginInstall 需要是一个对象");
     return result;
@@ -101,6 +104,10 @@ export function inspectPluginInstall(ext: unknown): PluginInstallInspection {
     } else {
       result.fallback = raw.fallback as PluginInstallFallback;
     }
+  }
+
+  if (required && result.fallback !== "block") {
+    result.problems.push("其它类型资源不能退回常规下载，请将 fallback 设为 block");
   }
 
   if (raw.data !== undefined) {
@@ -224,7 +231,7 @@ export function writeAzkiPluginInstall(extRaw: string, resourceId: string): stri
   }, null, 2);
 }
 
-/** 只有 Level 4 的插件才能导出 `resource-install`；Level 2/3 的插件客户端会判为「不支持」。 */
+/** Level 4 及以上的插件可导出 `resource-install`；Level 2/3 的插件客户端会判为「不支持」。 */
 export const PLUGIN_INSTALL_MIN_API_LEVEL = 4;
 
 /** 插件市场索引里与本校验有关的那部分（`NgPluginIndexEntry` 的子集）。 */
@@ -237,11 +244,11 @@ export type PluginInstallMarketStatus =
   | { state: "unknown" }
   /** 插件市场里没有这个名字：用户点按钮时没法一键安装。 */
   | { state: "missing" }
-  /** 市场里的版本不是 Level 4：它实现不了安装处理。 */
+  /** 市场里的版本低于 Level 4：它实现不了安装处理。 */
   | { state: "outdated"; apiLevel: number }
   | { state: "ok"; apiLevel: number };
 
-/** 核对声明里的插件在插件市场里是否存在、是否是 Level 4。 */
+/** 核对声明里的插件在插件市场里是否存在、是否支持 Level 4 或更高版本。 */
 export function checkPluginInstallMarket(
   plugin: string,
   index: readonly PluginInstallMarketEntry[] | null | undefined,

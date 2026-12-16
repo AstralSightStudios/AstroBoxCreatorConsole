@@ -22,6 +22,22 @@ function hashedRow(platformId: string, content: string) {
 }
 
 describe("manifest resource types", () => {
+  test("其它类型可预览未完成的草稿，审核时必须有接管插件", () => {
+    const input = {
+      itemId: "demo", itemName: "Example", description: "Custom format", resourceType: "other" as const,
+      previews: [], icon: null, cover: null, usePreviewAsCover: false, coverPreviewId: null,
+      authors: [], links: [], downloads: [{ platformId: "watch", version: "1", file: null }],
+      trialDownloads: [], ext: {}, enableAstroBoxCreatorFeatures: false,
+    };
+    const draft = JSON.parse(buildManifest(input).manifestJson);
+    expect(inspectManifestStructure(draft).some(issue => issue.path === "ext.pluginInstall")).toBe(true);
+    const ext = { pluginInstall: { plugin: "demo-installer", fallback: "block" } };
+    const ready = JSON.parse(buildManifest({ ...input, ext }).manifestJson);
+    expect(ready.item.restype).toBe("other");
+    expect(ready.downloads.watch.file_name).toBe("");
+    expect(inspectManifestStructure(ready).some(issue => issue.path === "ext.pluginInstall")).toBe(false);
+  });
+
   test("keeps canopus and its ordinary resource ID", () => {
     const result = buildManifest({
       itemId: "module.example",

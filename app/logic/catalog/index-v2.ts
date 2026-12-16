@@ -24,6 +24,7 @@ const RESOURCE_TYPES = [
   "canopus",
   "firmware",
   "res_pack",
+  "other",
 ] as const;
 
 const PAID_TYPES = ["free", "paid", "force_paid"] as const;
@@ -54,6 +55,7 @@ const RESOURCE_TYPE_LABELS: Record<IndexResourceType, string> = {
   canopus: "模块",
   firmware: "固件",
   res_pack: "资源包",
+  other: "其它",
 };
 
 const PAID_TYPE_LABELS: Record<IndexPaidType, string> = {

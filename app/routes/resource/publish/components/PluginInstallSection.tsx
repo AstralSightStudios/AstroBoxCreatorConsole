@@ -25,6 +25,7 @@ import {
 import { FieldHelpButton, FieldHelpDialog, SectionCard, type FieldHelpItem } from "./shared";
 
 interface PluginInstallSectionProps {
+  required?: boolean;
   /** 表单里自定义 ext 的 JSON 文本，设置读写在其中的 `pluginInstall` 键。 */
   extRaw: string;
   onChange: (extRaw: string) => void;
@@ -36,7 +37,7 @@ const HELP: FieldHelpItem[] = [
     label: "它做什么",
     icon: <PlugsConnectedIcon size={16} weight="duotone" />,
     description:
-      "用户点资源页的下载/安装按钮时，AstroBox 不再走常规下载，而是调用你指定的插件（需是支持 Level 4 的插件，并实现了资源安装处理），把资源信息、用户选中的设备和你填的数据交给它。插件可以自己把安装任务加入队列、直接向设备传输数据，或带用户去插件页完成核销（兑换码、卡密、授权等）。",
+      "用户点资源页的下载/安装按钮时，AstroBox 不再走常规下载，而是调用你指定的插件（需是支持 Level 4 或 5 的插件，并实现了资源安装处理），把资源信息、用户选中的设备和你填的数据交给它。插件可以自己把安装任务加入队列、直接向设备传输数据，或带用户去插件页完成核销（兑换码、卡密、授权等）。",
   },
   {
     group: "插件接管安装",
@@ -64,10 +65,11 @@ const HELP: FieldHelpItem[] = [
 /**
  * 让某个插件接管资源的下载/安装按钮：插件名、不可用时的行为、以及交给插件的自定义数据。
  */
-export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionProps) {
+export function PluginInstallSection({ extRaw, onChange, required = false }: PluginInstallSectionProps) {
   const { t } = useCcI18n();
   const [helpOpen, setHelpOpen] = useState(false);
-  const value = useMemo(() => readPluginInstall(extRaw), [extRaw]);
+  const value = useMemo(() => readPluginInstall(extRaw) ??
+    (required ? { plugin: "", fallback: "block" as const, dataText: "" } : null), [extRaw, required]);
   const azkiResourceId = useMemo(() => readAzkiResourceId(extRaw), [extRaw]);
   const [azkiRidDraft, setAzkiRidDraft] = useState(azkiResourceId);
   useEffect(() => setAzkiRidDraft(azkiResourceId), [azkiResourceId]);
@@ -78,8 +80,8 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
     } catch {
       ext = null;
     }
-    return inspectPluginInstall(ext);
-  }, [extRaw]);
+    return inspectPluginInstall(ext, required);
+  }, [extRaw, required]);
 
   // data 的编辑草稿：输入到一半不是合法 JSON 时不能写进 ext，但要让作者继续改。
   // 外部改动 ext（载入草稿、手改 JSON）时才用 ext 里的内容重置草稿，自己写出去的不重置，免得光标跳走。
@@ -130,7 +132,7 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
   const pluginOptions = useMemo(
     () =>
       (plugins ?? [])
-        .map((entry) => ({ name: ngPluginDisplayName(entry), apiLevel: entry.manifest?.api_level ?? 0 }))
+        .map((entry) => ({ name: entry.manifest?.name || ngPluginDisplayName(entry), apiLevel: entry.manifest?.api_level ?? 0 }))
         .filter((entry) => entry.name)
         .sort((a, b) => a.name.localeCompare(b.name)),
     [plugins],
@@ -166,13 +168,15 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
 
   const patch = (partial: Partial<{ plugin: string; fallback: PluginInstallFallback; dataText: string }>) => {
     if (!value) return;
-    write(writePluginInstall(extRaw, { ...value, dataText: dataDraft, ...partial }));
+    const next = { ...value, dataText: dataDraft, ...partial };
+    if (required) next.fallback = "block";
+    write(writePluginInstall(extRaw, next));
   };
 
   return (
     <SectionCard
       title={t("插件接管安装")}
-      description={t("让一个插件接管本资源的下载/安装按钮：由插件完成核销、传输或入队安装。")}
+      description={required ? t("其它类型必须指定安装插件。插件无法处理时将停止安装，试用也由插件提供。") : t("让一个插件接管本资源的下载/安装按钮：由插件完成核销、传输或入队安装。")}
       headerExtra={<FieldHelpButton onClick={() => setHelpOpen(true)} title={t("插件接管安装说明")} />}
     >
       <div data-publish-field="pluginInstall" className="flex flex-col gap-3">
@@ -206,7 +210,7 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
             <div className="flex min-w-0 flex-col gap-1">
               <p className="text-sm font-medium text-white">{t("由插件接管下载/安装")}</p>
             </div>
-            <Switch checked={enabled} onCheckedChange={toggle} />
+            <Switch disabled={required} checked={enabled} onCheckedChange={toggle} />
           </div>
 
           {value ? (
@@ -260,7 +264,7 @@ export function PluginInstallSection({ extRaw, onChange }: PluginInstallSectionP
                   size="1"
                 >
                   <SegmentedControl.Item value="block">{PLUGIN_INSTALL_FALLBACK_LABELS.block}</SegmentedControl.Item>
-                  <SegmentedControl.Item value="download">{PLUGIN_INSTALL_FALLBACK_LABELS.download}</SegmentedControl.Item>
+                  {!required && <SegmentedControl.Item value="download">{PLUGIN_INSTALL_FALLBACK_LABELS.download}</SegmentedControl.Item>}
                 </SegmentedControl.Root>
                 <p className="text-xs leading-relaxed text-white/50">
                   {value.fallback === "block"

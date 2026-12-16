@@ -476,6 +476,9 @@ export function validatePublish(
   }
   if (input.downloads.length === 0) push("downloads", "请至少添加一个正式下载设备。");
   issues.push(...validateDownloadRows(input.downloads, "正式下载", "downloads", canOmitDownloadPackage(input.ext)));
+  if (input.resourceType === "other" && input.trialDownloads.length) {
+    push("trialDownloads", "其它类型的试用由插件提供，请移除常规试用下载。");
+  }
   issues.push(...validateDownloadRows(input.trialDownloads, "试用下载", "trialDownloads"));
   issues.push(
     ...validateDownloadDeviceVendors(
@@ -533,7 +536,7 @@ export function validatePublish(
   }
   // 插件接管下载/安装的声明写法有误时客户端会整体忽略它（用户点按钮走常规下载），
   // 作者以为已经接管了其实没有，不如在这里拦住。
-  for (const problem of inspectPluginInstall(input.ext).problems) {
+  for (const problem of inspectPluginInstall(input.ext, input.resourceType === "other").problems) {
     push("pluginInstall", `插件接管安装设置有误：${problem}。`);
   }
   // 模块要求的最低 Canopus 管理器版本写错时客户端会静默当作「不限」，不如在这里拦住。

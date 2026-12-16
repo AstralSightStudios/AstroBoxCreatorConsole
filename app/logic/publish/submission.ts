@@ -1,6 +1,7 @@
 import { PUBLISH_CONFIG, buildRepoName } from "~/config/publish";
 import { log } from "~/logic/logging";
 import { maskValue } from "~/logic/logging/mask";
+import { inspectPluginInstall } from "./plugin-install";
 import { getRepoTopicsForResourceType } from "./resource-type";
 import {
   createBlob,
@@ -52,6 +53,16 @@ interface UploadManifestRequest {
   token: string;
   repoNameOverride?: string;
   onProgress?: (message: string) => void;
+}
+
+// Draft previews can be incomplete. Enforce the installer contract at both upload boundaries.
+function assertInstaller(manifest: { item?: { restype?: string }; ext?: unknown }) {
+  if (manifest.item?.restype !== "other") return;
+  const issues = inspectPluginInstall(manifest.ext, true).problems;
+  if (issues.length) throw new Error(issues.join("；"));
+  if (manifest.ext && typeof manifest.ext === "object" && "trialDownloads" in manifest.ext) {
+    throw new Error("其它类型的试用由插件提供，请移除常规试用下载。");
+  }
 }
 
 function manifestLocalizedPaths(ext: { i18n?: unknown } | undefined): string[] {
@@ -492,6 +503,7 @@ export async function uploadManifestAndAssets({
     item?: { id?: string; restype?: string };
     ext?: { i18n?: unknown };
   };
+  assertInstaller(parsedManifest);
   const localizedPaths = manifestLocalizedPaths(parsedManifest.ext);
   const repoName =
     repoNameOverride || buildRepoName(itemId || itemName || "resource");
@@ -656,6 +668,7 @@ export async function upsertManifestAndAssets({
     item?: { id?: string; name?: string; restype?: string };
     ext?: { i18n?: unknown };
   };
+  assertInstaller(parsedManifest);
   const localizedPaths = manifestLocalizedPaths(parsedManifest.ext);
   const itemId = parsedManifest.item?.id?.trim() || "";
   const itemName = parsedManifest.item?.name?.trim() || "";

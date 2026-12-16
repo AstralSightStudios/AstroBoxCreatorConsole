@@ -10,7 +10,7 @@ import { inspectResourceI18n } from "./resource-i18n";
  * 这里只复刻 serde 的行为，不做运营策略判断；返回的 issue 由调用方决定展示方式。
  */
 
-import { canOmitDownloadPackage } from "./plugin-install";
+import { canOmitDownloadPackage, inspectPluginInstall } from "./plugin-install";
 
 export type ManifestIssueSeverity = "error" | "warning";
 
@@ -27,6 +27,7 @@ const RESOURCE_TYPES = [
   "canopus",
   "firmware",
   "res_pack",
+  "other",
 ] as const;
 
 /** `PaidTypeV2`：免费是空字符串，不是 "free"。 */
@@ -244,6 +245,14 @@ export function inspectManifestStructure(manifest: unknown): ManifestSchemaIssue
     issues.push(error("item", `必须是对象，当前为 ${typeName(manifest.item)}`));
   } else {
     issues.push(...inspectManifestItem(manifest.item));
+    if (manifest.item.restype === "other") {
+      for (const problem of inspectPluginInstall(manifest.ext, true).problems) {
+        issues.push(error("ext.pluginInstall", problem));
+      }
+      if (isRecord(manifest.ext) && isRecord(manifest.ext.trialDownloads) && Object.keys(manifest.ext.trialDownloads).length) {
+        issues.push(error("ext.trialDownloads", "其它类型的试用由插件提供，不支持常规试用下载"));
+      }
+    }
   }
 
   if (!has(manifest, "links")) {

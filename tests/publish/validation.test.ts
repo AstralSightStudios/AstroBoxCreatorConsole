@@ -893,3 +893,13 @@ describe("filename sanitization", () => {
     expect(containsUrlUnsafeFilename(item.name)).toBe(false);
   });
 });
+
+test("其它类型必须完全由插件接管，可以只提供设备和版本", () => {
+  const input = { ...validInput, resourceType: "other" as const, downloads: [{ platformId: "device", version: "1.0" }] };
+  for (const ext of [{}, { pluginInstall: { plugin: "a/b" } }, { pluginInstall: { plugin: "installer", fallback: "download" } }]) {
+    expect(validatePublish({ ...input, ext }).errors.join()).toContain("插件接管安装");
+  }
+  const ext = { pluginInstall: { plugin: "installer", fallback: "block" } };
+  expect(validatePublish({ ...input, ext }).errors).toEqual([]);
+  expect(validatePublish({ ...input, ext, trialDownloads: validInput.downloads }).errors.join()).toContain("试用由插件");
+});

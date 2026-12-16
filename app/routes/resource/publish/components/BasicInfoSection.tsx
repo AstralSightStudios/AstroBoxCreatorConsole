@@ -65,6 +65,12 @@ function describeItemId(resourceType: ResourceType): FieldHelpItem {
         ccT("表盘的唯一标识，12 位纯数字且以 9798 开头，可点「生成ID」自动生成。该 ID 会写入表盘文件；未合入前可修改，修改后重新上传包体会自动改写。合入目录后默认锁定，确需更换请点输入框下方的「修改资源 ID」。"),
     };
   }
+  if (resourceType === "other") {
+    return {
+      label: ccT("资源 ID（其它）"),
+      description: ccT("请填写全局唯一且稳定的资源 ID，并在下方指定负责安装的插件。"),
+    };
+  }
   if (resourceType === "res_pack") {
     return {
       label: ccT("资源 ID（资源包）"),
@@ -301,6 +307,9 @@ export function BasicInfoSection({
             `}
           >
             {t("资源包")}</SegmentedControl.Item>
+          <SegmentedControl.Item value="other" className="px-3 py-2 text-sm cursor-pointer">
+            {t("其它")}
+          </SegmentedControl.Item>
         </SegmentedControl.Root>
         {/*<div className="flex flex-wrap gap-3">
           <label className="flex cursor-pointer items-center gap-2 rounded-lg bg-white/5 px-3 py-2 transition hover:bg-white/10">
@@ -338,7 +347,9 @@ export function BasicInfoSection({
               <div className="flex w-full items-stretch">
                 <TextField.Root
                   placeholder={
-                    resourceType === "quick_app"
+                    resourceType === "other"
+                      ? t("唯一资源 ID，如 com.example.my-resource")
+                      : resourceType === "quick_app"
                       ? t("快应用包名，如 com.example.quickapp")
                       : resourceType === "watchface"
                         ? t("12 位纯数字，以 9798 开头，如 9798XXXXXXXX")
