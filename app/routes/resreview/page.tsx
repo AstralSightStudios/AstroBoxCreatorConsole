@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ReviewerApi, levels } from "~/api/astrobox/reviewer";
-import { ReviewTeam } from "./components/ReviewerPanel";
+import { ReviewInvitation, ReviewTeam } from "./components/ReviewerPanel";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -1802,6 +1802,10 @@ export default function ResourceReviewPage() {
 
   if (isInitialLoading) {
     return <PRReviewPageSkeleton />;
+  }
+
+  if (env.id==="official" && accountState.astrobox?.token && delegated.data?.invitation && !delegated.error) {
+    return <ReviewInvitation invite={delegated.data.invitation} onDone={()=>void delegated.refetch()}/>;
   }
 
   if (!canReview || (openNumber && !(openSource === "resource" ? canReviewResource : canReviewPlugin))) {

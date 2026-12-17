@@ -15,6 +15,8 @@ export interface Reviewer {
   core: boolean;
 }
 export interface Member extends Reviewer {
+  invitation?: { level: Level; expires: string };
+  invitations?: { level: Level; at: string; by: string; action: string }[];
   leaderBadge?: string;
   since?: string;
   stats: Record<string, number>;
@@ -29,15 +31,22 @@ export interface ReviewEvent {
   action: string;
   text: string;
   decision?: string;
+  incident?: Incident;
+  resource?: string;
+  kind?: string;
+  title?: string;
+  by: string;
 }
 export interface ReviewCase {
   kind: "manual" | "edit" | "sensitive" | "create";
   conflict: boolean;
+  escalated: boolean;
   message?: string;
   locked: boolean;
   assigned: string;
   execute: boolean;
   poll: boolean;
+  mayEndPoll: boolean;
   votes: { choice: string; id: string }[];
   history: ReviewEvent[];
   allowed: Decision[];
@@ -49,8 +58,69 @@ export interface ReviewCase {
     mine: boolean;
   };
 }
+export type Invitation = { token: string; expires: string; level: Level; from: string };
+export type Incident = "complaint" | "rollback" | "other";
+export type IncidentInput = {
+  decision: string;
+  incident: Incident;
+  action: "report" | "resolve" | "void";
+  text: string;
+};
+export type Activity = {
+  id: string;
+  name: string;
+  prs: number;
+  completed: number;
+  approve: number;
+  reject: number;
+  changes: number;
+  create: number;
+  edit: number;
+  sensitive: number;
+  votes: number;
+  polls: number;
+  escalations: number;
+  overruled: number;
+  failed: number;
+  partial: number;
+  cancelled: number;
+  open: number;
+  complaint: number;
+  rollback: number;
+  other: number;
+  averageHours: number | null;
+  timed: number;
+};
+export type ReportItem = {
+  pr: number;
+  at: string;
+  by: string;
+  name: string;
+  action: Decision;
+  decision: string;
+  sha: string;
+  kind?: string;
+  title?: string;
+  resource?: string;
+  state: string;
+  issues: { kind: Incident; closed: boolean }[];
+};
+export type Report = {
+  total: number;
+  rows: Activity[];
+  items: ReportItem[];
+  periodLabel: string;
+  coreSince?: string;
+  periods: { id: string; name: string; hours: number; periods: { from: number; to: number }[] }[];
+};
 export const ReviewerApi = {
-  me: () => sendApiRequest<{ actor: Reviewer | null }>("/reviewer/me", "GET"),
+  report: (params: string) => sendApiRequest<Report>("/reviewer/report?" + params, "GET"),
+  trace: (pr: number) => sendApiRequest<ReviewEvent[]>(`/reviewer/trace/${pr}`, "GET"),
+  incident: (pr: number, input: IncidentInput) =>
+    sendApiRequest(`/reviewer/incidents/${pr}`, "POST", undefined, input),
+  respond: (token: string, accept: boolean) =>
+    sendApiRequest("/reviewer/invitation", "POST", undefined, { token, accept }),
+  me: () => sendApiRequest<{ actor: Reviewer | null; invitation?: Invitation | null }>("/reviewer/me", "GET"),
   overview: (prs: number[]) =>
     sendApiRequest<
       {
@@ -65,7 +135,10 @@ export const ReviewerApi = {
     >("/reviewer/overview", "POST", undefined, { prs }),
   members: () => sendApiRequest<Member[]>("/reviewer/members", "GET"),
   set: (username: string, level: Level) =>
-    sendApiRequest("/reviewer/members", "POST", undefined, { username, level }),
+    sendApiRequest<{ invited?: boolean; withdrawn?: boolean }>("/reviewer/members", "POST", undefined, {
+      username,
+      level,
+    }),
   audit: () => sendApiRequest<(ReviewEvent & { pr: number })[]>("/reviewer/audit", "GET"),
   read: (pr: number, sha: string) => sendApiRequest<ReviewCase>(`/reviewer/pulls/${pr}?sha=${sha}`, "GET"),
   act: (pr: number, sha: string, action: string, text: string) =>

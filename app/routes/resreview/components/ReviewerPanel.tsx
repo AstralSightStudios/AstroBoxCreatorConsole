@@ -4,10 +4,14 @@ import { Badge, Select, Tabs } from "@radix-ui/themes";
 import { Button, Dialog, TextArea } from "~/components/ScaleAwareThemes";
 import { toast } from "sonner";
 import { levels, ReviewerApi, type Reviewer, type Level, type ReviewEvent } from "~/api/astrobox/reviewer";
+import { ReviewOperations } from "./ReviewOperations";
 import { ReviewAssistBar, type ReviewAssistContext } from "./assist/ReviewAssistBar";
 
 const labels: Record<string, string> = {
-  opinion: "内部意见",
+  resolveEscalation: "完成复核",
+  report: "登记事故",
+  resolve: "处理完成",
+  void: "撤销登记",
   escalate: "请求复核",
   poll: "发起公投",
   endPoll: "结束公投",
@@ -71,25 +75,34 @@ export function ReviewTeam({ actor }: { actor: Reviewer }) {
   const [username, setUsername] = useState("");
   const [level, setLevel] = useState<Level>("trial");
   const [confirm, setConfirm] = useState(false);
-  const members = useMembers(actor, open);
+  const members = useMembers(actor, open && actor.level === "leader");
   const audit = useQuery({
     queryKey: ["reviewer-audit", actor.id],
     queryFn: ReviewerApi.audit,
-    enabled: open,
+    enabled: open && actor.level === "leader",
     retry: false,
     gcTime: 0,
   });
   const save = useMutation({
     mutationFn: () => ReviewerApi.set(username.trim(), level),
-    onSuccess: () => {
+    onSuccess: (result) => {
       setConfirm(false);
       setUsername("");
       setLevel("trial");
       void members.refetch();
-      toast.success("审核资格已更新");
+      toast.success(
+        result.invited
+          ? "邀请已生成，请对方前往 PR 审核页确认"
+          : result.withdrawn
+            ? "邀请已撤回"
+            : "审核资格已更新",
+      );
     },
     onError: (e) => toast.error(e.message),
   });
+  const target = members.data?.find((m) => m.name === username.trim());
+  const inviting = level !== "removed" && (!target || target.level === "removed");
+  if (actor.level !== "leader") return null;
   return (
     <Dialog.Root
       open={open}
@@ -103,14 +116,15 @@ export function ReviewTeam({ actor }: { actor: Reviewer }) {
           审核组管理
         </Button>
       </Dialog.Trigger>
-      <Dialog.Content maxWidth="640px">
+      <Dialog.Content maxWidth="850px">
         <Dialog.Title>审核组管理</Dialog.Title>
         <Dialog.Description size="2" color="gray">
-          按 AstroBox 用户名授予或撤销资格。只有 Core Dev 可以管理 Leader。
+          新成员须在 PR 审核页接受邀请。已有成员的等级变更立即生效，只有 Core Dev 可以管理 Leader。
         </Dialog.Description>
         <Tabs.Root defaultValue="members" className="mt-3">
           <Tabs.List>
             <Tabs.Trigger value="members">成员</Tabs.Trigger>
+            <Tabs.Trigger value="ops">统计与追溯</Tabs.Trigger>
             <Tabs.Trigger value="audit">最近操作</Tabs.Trigger>
           </Tabs.List>
           <Tabs.Content value="members">
@@ -143,15 +157,25 @@ export function ReviewTeam({ actor }: { actor: Reviewer }) {
                 </Select.Content>
               </Select.Root>
               <Button
-                disabled={!username.trim() || save.isPending}
+                disabled={
+                  !username.trim() ||
+                  save.isPending ||
+                  members.isLoading ||
+                  !!members.error ||
+                  (inviting && !!target?.invitation)
+                }
                 onClick={() => (confirm ? save.mutate() : setConfirm(true))}
               >
-                {confirm ? "确认变更" : "变更资格"}
+                {confirm ? "确认" : inviting ? "发出邀请" : target?.invitation ? "撤回邀请" : "变更资格"}
               </Button>
             </div>
             {confirm && (
               <p className="mb-3 break-all text-sm text-amber-200">
-                即将把 {username.trim()} 的审核资格设为「{levels[level]}」
+                {inviting
+                  ? `邀请 ${username.trim()} 成为${levels[level]}，邀请 7 天后过期`
+                  : target?.invitation
+                    ? `撤回 ${username.trim()} 的邀请`
+                    : `将 ${username.trim()} 的资格设为「${levels[level]}」`}
               </p>
             )}
             {members.error?.message}
@@ -160,37 +184,66 @@ export function ReviewTeam({ actor }: { actor: Reviewer }) {
                 <div key={m.id} className="py-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <strong>{m.name}</strong>
-                    <Badge>{m.core ? "Core Dev" : levels[m.level]}</Badge>
-                    {actor.level === "leader" && m.leaderBadge && <Badge color="green">{m.leaderBadge}</Badge>}
-                    {m.level === "junior" && m.since && Date.now() - Date.parse(m.since) >= 604800000 && (
-                      <Badge color="amber">已满 7 天，可评估晋升</Badge>
+                    <Badge>
+                      {m.core
+                        ? "Core Dev"
+                        : m.invitation
+                          ? "待接受 · " + levels[m.invitation.level]
+                          : levels[m.level]}
+                    </Badge>
+                    {m.invitation && (
+                      <span className="text-xs text-white/60">
+                        {new Date(m.invitation.expires).toLocaleString()} 到期
+                      </span>
                     )}
-                    {!m.core && actor.id !== m.id && (m.level !== "leader" || actor.core) && (
-                      <Button
-                        size="1"
-                        variant="ghost"
-                        className="ml-auto!"
-                        onClick={() => {
-                          setUsername(m.name);
-                          setLevel(m.level);
-                          setConfirm(false);
-                        }}
-                      >
-                        调整
-                      </Button>
+                    {actor.level === "leader" && m.leaderBadge && (
+                      <Badge color="green">{m.leaderBadge}</Badge>
                     )}
+                    {!m.core &&
+                      actor.id !== m.id &&
+                      ((m.invitation?.level ?? m.level) !== "leader" || actor.core) && (
+                        <Button
+                          size="1"
+                          variant="ghost"
+                          className="ml-auto!"
+                          onClick={() => {
+                            setUsername(m.name);
+                            setLevel(m.invitation ? "removed" : m.level === "removed" ? "trial" : m.level);
+                            setConfirm(false);
+                          }}
+                        >
+                          {m.invitation ? "撤回邀请" : m.level === "removed" ? "重新邀请" : "调整"}
+                        </Button>
+                      )}
                   </div>
                   <p className="mt-1 text-xs text-white/60">
-                    仓库执行 {m.stats.success ?? 0} · 被否决 {m.stats.overruled ?? 0} · 内部意见{" "}
-                    {m.stats.opinion ?? 0} · 请求复核 {m.stats.escalate ?? 0}
+                    仓库执行 {m.stats.success ?? 0} · 被否决 {m.stats.overruled ?? 0} · 投票操作{" "}
+                    {m.stats.vote ?? 0} · 请求复核 {m.stats.escalate ?? 0}
                   </p>
-                  {!!m.history?.length && (
+                  {(!!m.history?.length || !!m.invitations?.length) && (
                     <details className="mt-1 text-xs text-white/60">
-                      <summary>任职记录</summary>
-                      {m.history.map((h, i) => (
+                      <summary>邀请与任职记录</summary>
+                      {m.invitations?.map((h, i) => (
+                        <div key={"i" + i}>
+                          {new Date(h.at).toLocaleString()} ·{" "}
+                          {
+                            (
+                              {
+                                invite: "发出邀请",
+                                accept: "接受邀请",
+                                decline: "拒绝邀请",
+                                withdraw: "撤回邀请",
+                              } as Record<string, string>
+                            )[h.action]
+                          }{" "}
+                          · {levels[h.level]} · {members.data.find((x) => x.id === h.by)?.name ?? "历史成员"}
+                        </div>
+                      ))}
+                      {m.history?.map((h, i) => (
                         <div key={i}>
                           {new Date(h.at).toLocaleString()} · {levels[h.level]} ·{" "}
-                          {members.data.find((x) => x.id === h.by)?.name ?? "历史成员"}
+                          {members.data.find((x) => x.id === h.by)?.name ??
+                            (h.by === "system:production-bootstrap" ? "生产初始化" : "历史成员")}
                         </div>
                       ))}
                     </details>
@@ -198,6 +251,9 @@ export function ReviewTeam({ actor }: { actor: Reviewer }) {
                 </div>
               ))}
             </div>
+          </Tabs.Content>
+          <Tabs.Content value="ops">
+            <ReviewOperations actor={actor} members={members.data ?? []} />
           </Tabs.Content>
           <Tabs.Content value="audit">
             {audit.error?.message}
@@ -228,7 +284,7 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
     queryFn: () => ReviewerApi.read(number, head.sha),
     retry: false,
     gcTime: 0,
-    refetchInterval: (q) => (q.state.data?.pending && !q.state.error ? 20000 : false),
+    refetchInterval: (q) => ((q.state.data?.pending || q.state.data?.poll) && !q.state.error ? 30000 : false),
     refetchIntervalInBackground: false,
   });
   const act = useMutation({
@@ -313,7 +369,7 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
         </div>
       )}
       <details open={c.poll || undefined}>
-        <summary className="cursor-pointer text-white/70">内部讨论与记录 · {c.history.length}</summary>
+        <summary className="cursor-pointer text-white/70">审核记录 · {c.history.length}</summary>
         <History items={[...c.history].reverse()} />
       </details>
       {(c.poll || c.votes.length > 0) && (
@@ -332,34 +388,44 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
           ))}
         </div>
       )}
-      <div className="overflow-hidden rounded-lg border border-white/10">
-        <ReviewAssistBar
-          context={context}
-          draft={text}
-          onInsert={(s) => setText((old) => [old, s].filter(Boolean).join("\n"))}
-        />
-        <TextArea
-          rows={3}
-          maxLength={1500}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="填写内部意见或公开审核理由，提交前请确认下方操作范围"
-        />
-      </div>
+      {(regular || c.allowed.length > 0) && (
+        <div className="overflow-hidden rounded-lg border border-white/10">
+          <ReviewAssistBar
+            context={context}
+            draft={text}
+            onInsert={(s) => setText((old) => [old, s].filter(Boolean).join("\n"))}
+          />
+          <TextArea
+            rows={3}
+            maxLength={1500}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={p && leader ? "填写否决理由" : "填写公开审核理由或公投议题，提交前请核对操作范围"}
+          />
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-white/60">仅审核组</span>
-        {["opinion", "escalate", ...(regular && !p ? [c.poll ? "endPoll" : "poll"] : [])].map((k) => (
+        <Button
+          variant="soft"
+          color="gray"
+          size="1"
+          disabled={busy || (c.escalated && !regular)}
+          onClick={() => run(c.escalated ? "resolveEscalation" : "escalate", "")}
+        >
+          {c.escalated ? (regular ? "完成复核" : "已请求复核") : "请求复核"}
+        </Button>
+        {regular && !p && (!c.poll || c.mayEndPoll) && (
           <Button
-            key={k}
             variant="soft"
             color="gray"
             size="1"
-            disabled={busy || (!text.trim() && k !== "endPoll")}
-            onClick={() => run(k)}
+            disabled={busy || (!text.trim() && !c.poll) || (c.locked && !leader)}
+            onClick={() => run(c.poll ? "endPoll" : "poll", c.poll ? "" : text)}
           >
-            {labels[k]}
+            {c.poll ? "结束公投" : "发起公投"}
           </Button>
-        ))}
+        )}
         {leader && (
           <>
             <Button
@@ -436,5 +502,44 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
         </Dialog.Content>
       </Dialog.Root>
     </section>
+  );
+}
+
+export function ReviewInvitation({
+  invite,
+  onDone,
+}: {
+  invite: import("~/api/astrobox/reviewer").Invitation;
+  onDone: () => void;
+}) {
+  const reply = useMutation({
+    mutationFn: (accept: boolean) => ReviewerApi.respond(invite.token, accept),
+    onSuccess: (_, accept) => {
+      toast.success(accept ? "已加入审核组" : "已拒绝邀请");
+      onDone();
+    },
+    onError: (e) => {
+      toast.error(e.message);
+      onDone();
+    },
+  });
+  return (
+    <div className="mx-auto mt-12 max-w-md rounded-2xl border border-white/10 bg-nav-item p-5">
+      <h2 className="text-lg font-semibold">审核组邀请</h2>
+      <p className="mt-3 break-words text-sm">
+        {invite.from} 邀请你成为 AstroBox 资源{levels[invite.level]}。
+      </p>
+      <p className="my-3 text-sm text-white/60">
+        邀请有效期至 {new Date(invite.expires).toLocaleString()}。接受后即可在此查看投稿。
+      </p>
+      <div className="flex justify-end gap-3">
+        <Button variant="soft" color="gray" disabled={reply.isPending} onClick={() => reply.mutate(false)}>
+          拒绝
+        </Button>
+        <Button disabled={reply.isPending} onClick={() => reply.mutate(true)}>
+          接受邀请
+        </Button>
+      </div>
+    </div>
   );
 }
