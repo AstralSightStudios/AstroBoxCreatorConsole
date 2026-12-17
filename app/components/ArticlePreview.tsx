@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { sendApiRequest } from "~/api/astrobox/request";
 import BlurEffect from "react-progressive-blur";
 import { DiscoverCardPreview } from "./DiscoverCardPreview";
 import MarkdownIt from "markdown-it";
@@ -23,14 +25,35 @@ export function articleParts(body: string, resourceIds: string[] = [], pluginNam
     }
     return "";
   });
-  return { refs: [...refs.values()], length: text.trim().length };
+  const prose = text.replace(/::media\{id="[^"\n]*"\}/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/gi, "").replace(/[*_~`>#-]/g, "").trim();
+  return { refs: [...refs.values()], length: prose.length };
+}
+
+function PreviewMedia({ id }: { id: string }) {
+  const { t } = useCcI18n();
+  const [failed, setFailed] = useState(false);
+  const { data, error, refetch } = useQuery({
+    queryKey: ["article-media", id],
+    queryFn: () => sendApiRequest<{ url: string }>("/ugc/article-url", "POST", undefined, { id }),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  if (error || failed) return <Button variant="soft" onClick={() => void refetch().then(() => setFailed(false))}>{t("重试")}</Button>;
+  if (!data) return <div className="my-2 h-24 animate-pulse rounded-xl bg-white/5" />;
+  const className = "mx-auto my-3 max-h-[60vh] max-w-full rounded-xl object-contain";
+  return id.startsWith("ugv:") ? <video onError={() => setFailed(true)} className={className} controls playsInline preload="metadata" src={data.url} />
+    : <img onError={() => setFailed(true)} className={className} src={data.url} alt="" loading="lazy" referrerPolicy="no-referrer" />;
 }
 
 export function ArticlePreview({ article }: { article: CreateArticlePayload }) {
   const { t } = useCcI18n();
   const [mode, setMode] = useState<"featured" | "section" | "detail" | "related">("featured");
-  const inline = articleParts(article.bodyMarkdown).refs;
-  const refs = articleParts(article.bodyMarkdown, article.resourceIds, article.pluginNames).refs;
+  const [locale, setLocale] = useState("");
+  const body = article.translations?.[locale]?.bodyMarkdown || article.bodyMarkdown;
+  const inline = articleParts(body).refs;
+  const refs = articleParts(body, article.resourceIds, article.pluginNames).refs;
   const cover = /^https?:\/\//i.test(article.coverUrl.trim()) ? article.coverUrl.trim() : undefined;
   return <div className="grid min-w-0 gap-3 rounded-2xl bg-black/10 p-3">
     <div className="flex flex-wrap gap-2">
@@ -51,7 +74,17 @@ export function ArticlePreview({ article }: { article: CreateArticlePayload }) {
           <p className="text-xs text-white/75">{article.subtitle || article.introduction}</p>
         </div>
       </div>
-      {article.bodyMarkdown.split(/(:{1,3}(?:resource|plugin)(?:\[[^\]\n]*\])?\{[^}\n]*\})/g).map((part, i) => {
+      {Object.keys(article.translations ?? {}).some(lang => article.translations?.[lang]?.bodyMarkdown) && (
+        <select className="mb-3 rounded-lg p-2" value={locale} aria-label={t("语言")}
+          onChange={e => setLocale(e.target.value)}>
+          <option value="">{t("原文")}</option>
+          {Object.entries(article.translations ?? {}).filter(([, entry]) => entry.bodyMarkdown)
+            .map(([lang]) => <option value={lang} key={lang}>{lang}</option>)}
+        </select>
+      )}
+      {body.split(/(::media\{id="(?:ugc|ugv):[a-f0-9-]{36}"\}|:{1,3}(?:resource|plugin)(?:\[[^\]\n]*\])?\{[^}\n]*\})/g).map((part, i) => {
+        const media = part.match(/^::media\{id="((?:ugc|ugv):[a-f0-9-]{36})"\}$/);
+        if (media) return <PreviewMedia key={media[1] + i} id={media[1]} />;
         const ref = i % 2 && articleParts(part).refs[0];
         return ref ? <div key={i} className="my-3 rounded-xl bg-indigo-500/10 p-4 text-sm font-semibold">
           {ref.kind === "plugin" ? t("插件") : t("作品")} · {ref.value}

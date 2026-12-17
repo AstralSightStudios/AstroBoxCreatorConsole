@@ -1,7 +1,9 @@
 import { articleParts, ArticlePreview } from "~/components/ArticlePreview";
 import { CommunityTranslations, type Translations } from "~/components/CommunityTranslations";
 import { useCcI18n, ccT } from "~/i18n/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { pickArticleMedia } from "~/logic/publish/article-media";
+import { sendApiRequest } from "~/api/astrobox/request";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
@@ -19,6 +21,8 @@ import {
 import {
   ArticleIcon,
   CubeIcon,
+  ImageIcon,
+  VideoCameraIcon,
   PaperPlaneTiltIcon,
   PlusIcon,
   PuzzlePieceIcon,
@@ -57,6 +61,17 @@ export default function ArticlesPage() {
   const [tag, setTag] = useState(t("专题推荐"));
   const [introduction, setIntroduction] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
+  const [coverId, setCoverId] = useState("");
+  const retriedCover = useRef("");
+  const [upload, setUpload] = useState<"cover" | "image" | "video" | null>(null);
+  const [percent, setPercent] = useState(0);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const media = useQuery({
+    queryKey: ["article-media-capabilities"],
+    queryFn: () => sendApiRequest<{ articleMedia: boolean }>("/ugc/capabilities", "GET"),
+    enabled: dialogOpen,
+    retry: false,
+  });
   const [accentColor, setAccentColor] = useState("");
   const [textToBlack, setTextToBlack] = useState(false);
   const [bodyMarkdown, setBodyMarkdown] = useState("");
@@ -83,6 +98,8 @@ export default function ArticlesPage() {
     setSubtitle(item?.subtitle ?? "");
     setIntroduction(item?.introduction ?? "");
     setCoverUrl(item?.coverUrl ?? "");
+    setCoverId(item?.coverMediaId ?? "");
+    retriedCover.current = "";
     setAccentColor(item?.accentColor ?? "");
     setTextToBlack(!!item?.textToBlack);
     setBodyMarkdown(item?.bodyMarkdown ?? "");
@@ -104,7 +121,7 @@ export default function ArticlesPage() {
         subtitle: subtitle.trim(),
         tag: tag.trim() || t("社区专题"),
         introduction: introduction.trim(),
-        coverUrl: coverUrl.trim(),
+        coverUrl: coverId || coverUrl.trim(),
         accentColor: accentColor.trim(),
         textToBlack,
         resourceIds, pluginNames,
@@ -162,8 +179,40 @@ export default function ArticlesPage() {
     setInsertPluginName("");
   };
 
+  const insertMedia = async (kind: "cover" | "image" | "video") => {
+    if (upload || createMutation.isPending) return;
+    if (kind === "video" && (bodyMarkdown.match(/::media\{id="ugv:/g)?.length ?? 0) >= 2) {
+      return void toast.error(t("最多 2 个视频，每个不超过 12 MiB、2 分钟，限 H.264 MP4 / 1080p"));
+    }
+    const at = editor.current?.selectionEnd ?? bodyMarkdown.length;
+    setUpload(kind);
+    setPercent(0);
+    try {
+      const result = await pickArticleMedia(kind === "video", setPercent);
+      if (!result) return;
+      if (kind === "cover") {
+        setCoverId(result.id);
+        setLoadedCover("");
+        setCoverUrl(result.url);
+      } else {
+        const before = bodyMarkdown.slice(0, at);
+        const inserted = before + (before && !before.endsWith("\n") ? "\n\n" : "") + `::media{id="${result.id}"}\n\n`;
+        const next = inserted + bodyMarkdown.slice(at);
+        if (next.length > 40000) throw new Error(t("正文超过 40000 字符"));
+        setBodyMarkdown(next);
+        requestAnimationFrame(() => {
+          editor.current?.focus();
+          editor.current?.setSelectionRange(inserted.length, inserted.length);
+        });
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("上传失败"));
+    } finally {
+      setUpload(null);
+    }
+  };
   const canSubmit =
-    title.trim().length >= 2 &&
+    !upload && title.trim().length >= 2 &&
     introduction.trim().length >= 5 &&
     /^https?:\/\//.test(coverUrl.trim()) &&
     length >= 20 && refs.length <= 4 && tag.trim() && loadedCover === coverUrl.trim();
@@ -260,7 +309,7 @@ export default function ArticlesPage() {
         </Flex>
       )}
 
-      <Dialog.Root open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog.Root open={dialogOpen} onOpenChange={open => { if (!upload) setDialogOpen(open); }}>
         <Dialog.Content maxWidth="640px" style={{ width: "min(640px, calc(100vw - 32px))", overflowWrap: "anywhere" }}>
           <Dialog.Title>{t("撰写社区专题")}</Dialog.Title>
           <Dialog.Description size="2" color="gray" className="break-all whitespace-normal">
@@ -305,11 +354,12 @@ export default function ArticlesPage() {
             <Flex gap="3" wrap="wrap" align="end">
               <label className="flex flex-1 basis-60 min-w-0 flex-col gap-1">
                 <Text size="2" weight="medium">
-                  {t("封面图 URL *")}</Text>
+                  {t("封面图 *")}</Text>
                 <TextField.Root
-                  value={coverUrl}
-                  placeholder="https://..."
-                  onChange={(e) => setCoverUrl(e.target.value)}
+                  value={coverId ? "" : coverUrl}
+                  disabled={!!upload}
+                  placeholder={coverId ? t("已上传封面，可粘贴链接替换") : "https://..."}
+                  onChange={(e) => { setCoverId(""); setCoverUrl(e.target.value); }}
                 />
               </label>
               <label className="flex w-36 flex-col gap-1">
@@ -323,6 +373,10 @@ export default function ArticlesPage() {
               </label>
             </Flex>
 
+            {media.data?.articleMedia && <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
+              loading={upload === "cover"} onClick={() => void insertMedia("cover")}>
+              <ImageIcon />{t("上传封面")}
+            </Button>}
             <Text size="1" color="gray">
               {t("探索主卡接近方形，专题栏为方形，详情封面随屏幕宽度裁切。请将主体放在中央，底部为标题和简介留白。")}
             </Text>
@@ -332,7 +386,14 @@ export default function ArticlesPage() {
                   setLoadedCover(coverUrl.trim());
                   const { naturalWidth, naturalHeight } = currentTarget;
                   setCoverWarning(Math.min(naturalWidth, naturalHeight) < 640 || naturalWidth > naturalHeight * 2 || naturalHeight > naturalWidth * 2);
-                }} onError={() => setLoadedCover("")} />
+                }} onError={() => {
+                  setLoadedCover("");
+                  if (!coverId || retriedCover.current === coverId) return;
+                  retriedCover.current = coverId;
+                  void sendApiRequest<{ url: string }>("/ugc/article-url", "POST", undefined, { id: coverId })
+                    .then(({ url }) => setCoverUrl(current => current === coverUrl ? url : current))
+                    .catch(() => toast.error(t("尚未加载到封面，请检查图片链接。")));
+                }} />
               <Text size="1" color={loadedCover === coverUrl.trim() ? "gray" : "amber"}>
                 {loadedCover === coverUrl.trim() ? t("封面将与正文一并审核，请确保主体清晰且裁切后仍完整。") : t("尚未加载到封面，请检查图片链接。")}
               </Text>
@@ -353,7 +414,7 @@ export default function ArticlesPage() {
                   value={insertResourceId}
                   onChange={(e) => setInsertResourceId(e.target.value)}
                 />
-                <Button variant="soft" size="2" type="button" disabled={!insertResourceId.trim() || refs.length >= 4} onClick={appendResourceDirective}>
+                <Button variant="soft" size="2" type="button" disabled={!!upload || !insertResourceId.trim() || refs.length >= 4} onClick={appendResourceDirective}>
                   <CubeIcon size={14} />
                   {t("插入作品卡")}</Button>
                 <Button size="2" variant="outline" disabled={!insertResourceId.trim() || refs.length >= 4}
@@ -367,7 +428,7 @@ export default function ArticlesPage() {
                   value={insertPluginName}
                   onChange={(e) => setInsertPluginName(e.target.value)}
                 />
-                <Button variant="soft" size="2" type="button" disabled={!insertPluginName.trim() || refs.length >= 4} onClick={appendPluginDirective}>
+                <Button variant="soft" size="2" type="button" disabled={!!upload || !insertPluginName.trim() || refs.length >= 4} onClick={appendPluginDirective}>
                   <PuzzlePieceIcon size={14} />
                   {t("插入插件卡")}</Button>
                 <Button size="2" variant="outline" disabled={!insertPluginName.trim() || refs.length >= 4}
@@ -386,20 +447,31 @@ export default function ArticlesPage() {
               <Text size="2" weight="medium">
                 {t("正文 Markdown（至少 20 字）*")}</Text>
               <TextArea
-                rows={8} maxLength={40000}
+                ref={editor} rows={8} maxLength={40000} readOnly={!!upload}
                 value={bodyMarkdown}
                 placeholder={t("使用 Markdown 编写正文...")}
                 onChange={(e) => setBodyMarkdown(e.target.value)}
               />
             </label>
 
+            {media.data?.articleMedia && <Flex align="center" wrap="wrap" gap="2">
+              <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
+                loading={upload === "image"} onClick={() => void insertMedia("image")}>
+                <ImageIcon />{t("插入图片")}
+              </Button>
+              <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
+                onClick={() => void insertMedia("video")}>
+                {upload === "video" ? <><Spinner />{percent}%</> : <><VideoCameraIcon />{t("插入视频")}</>}
+              </Button>
+              <Text size="1" color="gray">{t("最多 2 个视频，每个不超过 12 MiB、2 分钟，限 H.264 MP4 / 1080p")}</Text>
+            </Flex>}
             {coverWarning && <Text color="amber">{t("建议封面短边至少 640 像素，避免过宽或过高，检查预览中的裁切。")}</Text>}
             <CommunityTranslations value={translations} onChange={setTranslations} />
             <Flex gap="2" align="center" justify="between">
               <Text size="2" color={refs.length > 4 ? "red" : "gray"}>{t("正文")} {length} · {t("作品与插件合计")} {refs.length}/4</Text>
               <Button variant="soft" onClick={() => setPreview(!preview)}>{preview ? t("收起预览") : t("预览")}</Button>
             </Flex>
-            {preview && <ArticlePreview article={{ title, subtitle, tag, introduction, bodyMarkdown, textToBlack, coverUrl, accentColor, resourceIds, pluginNames }} />}
+            {preview && <ArticlePreview article={{ title, subtitle, tag, introduction, translations, bodyMarkdown, textToBlack, coverUrl, accentColor, resourceIds, pluginNames }} />}
             {editing && <Text color="amber" size="1">{t("保存修改会使原投稿退回草稿，重新审核通过后展示。")}</Text>}
             <Flex justify="end" gap="2" mt="2" wrap="wrap">
               <Dialog.Close>

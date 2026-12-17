@@ -11,6 +11,7 @@ export interface CommunityArticleItem {
     tag: string;
     introduction: string;
     coverUrl: string;
+    coverMediaId?: string;
     accentColor?: string;
     textToBlack: boolean;
     bodyMarkdown?: string;
