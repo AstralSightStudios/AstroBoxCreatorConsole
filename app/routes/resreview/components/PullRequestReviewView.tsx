@@ -1,3 +1,4 @@
+import { ReviewerPanel } from "./ReviewerPanel";
 import { useCcI18n } from "~/i18n/core";
 import { Tabs } from "@radix-ui/themes";
 import { useState, useCallback, useMemo } from "react";
@@ -29,6 +30,9 @@ import { LoadingIndicator } from "./LoadingIndicator";
 import type { PrResourcePreview, RepoFileChangeInfo } from "../types";
 
 export interface PullRequestReviewViewProps {
+  reviewer?: import("~/api/astrobox/reviewer").Reviewer;
+  allowDirect?: boolean;
+  detailReady?: boolean;
   auditMode?: boolean;
   auditBaselineError?: string;
   focusResourceId?: string | null;
@@ -76,6 +80,7 @@ export interface PullRequestReviewViewProps {
 
 export function PullRequestReviewView(props: PullRequestReviewViewProps) {
   const { t } = useCcI18n();
+  const delegated = !!props.reviewer || !props.allowDirect;
   const {
     auditMode,
     auditBaselineError,
@@ -195,6 +200,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
       )}
       <div ref={setRef}>
         <PullRequestSummaryCard
+          readOnly={!props.detailReady || (auditMode ? !props.allowDirect : delegated)}
           auditMode={auditMode}
           openPull={openPull}
           openStatus={openStatus}
@@ -216,6 +222,9 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
         />
       </div>
 
+      {props.reviewer && props.detailReady && assistContext && openPull?.state === "open" && (
+        <ReviewerPanel key={props.reviewer.id + openPull.head.sha} actor={props.reviewer} context={assistContext}/>
+      )}
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex min-w-0 flex-col gap-4">
           <Tabs.Root value={tabValue} onValueChange={handleTabChange}>
@@ -300,7 +309,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
 
             <Tabs.Content value="comments" forceMount={visitedTabs.has("comments") ? true : undefined} className="pt-3! outline-none! data-[state=inactive]:hidden">
               <div className="flex flex-col gap-4">
-                <CommentComposer
+                {!delegated && <CommentComposer
                   avatarUrl={accountState.github?.avatar}
                   username={accountState.github?.username}
                   value={generalComment}
@@ -314,7 +323,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                   noticeDraft={noticeDraft}
                   onNoticeDraftChange={onNoticeDraftChange}
                   assist={assistContext}
-                />
+                />}
                 {loadingDetail ? (
                   <LoadingIndicator className="py-6" />
                 ) : (
@@ -322,10 +331,10 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                     comments={openComments}
                     commits={openCommits}
                     currentUsername={accountState.github?.username}
-                    onReply={onReply}
-                    onEdit={onEditComment}
-                    onDelete={onDeleteComment}
-                    onRetryNotice={onRetryNotice}
+                    onReply={delegated ? undefined : onReply}
+                    onEdit={delegated ? undefined : onEditComment}
+                    onDelete={delegated ? undefined : onDeleteComment}
+                    onRetryNotice={delegated ? undefined : onRetryNotice}
                     noticeStatusByCommentId={noticeStatusByCommentId}
                     checkingNoticeStatus={checkingNoticeStatus}
                   />

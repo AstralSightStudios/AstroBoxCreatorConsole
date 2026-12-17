@@ -323,3 +323,9 @@ describe("needfix submit gate", () => {
     ).toEqual({ ok: true, selectedCount: 2, pendingCount: 0 });
   });
 });
+
+test("signed reviews are published by Actions even if organization members are unavailable", () => {
+  const official = { body: "[ABCC_NEEDFIX_ab] update", user: {login:"github-actions[bot]"} };
+  const spoofed = { body: "[ABCC_REFUSE] reject", user:{login:"outsider"} };
+  expect(filterReviewTagComments([official,spoofed],new Set(),"creator")).toEqual([official]);
+});

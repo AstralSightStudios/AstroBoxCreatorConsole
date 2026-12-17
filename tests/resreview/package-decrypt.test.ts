@@ -73,7 +73,7 @@ describe("decryptReviewPackage", () => {
     const forbidden = await decryptReviewPackage(ciphertext, "res-1", HASH, fetchKey);
     expect(forbidden).toEqual({
       status: "failed",
-      reason: "没有审核解密权限（需要 admin / moderator / pr-reviewer 角色）",
+      reason: "没有审核解密权限（需要 admin / moderator 角色）",
     });
 
     respond = async () => {

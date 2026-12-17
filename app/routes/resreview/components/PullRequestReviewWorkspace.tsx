@@ -16,6 +16,9 @@ import { PullRequestSwitcher } from "./PullRequestSwitcher";
 import { PluginPullRequestReviewView } from "./plugin/PluginPullRequestReviewView";
 
 interface PullRequestReviewWorkspaceProps {
+  reviewer?: import("~/api/astrobox/reviewer").Reviewer;
+  allowDirect?: boolean;
+  detailReady?: boolean;
   isDesktop: boolean;
   auditMode?: boolean;
   auditBaselineError?: string;
@@ -122,6 +125,9 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
             />
           ) : (
             <PullRequestReviewView
+              reviewer={props.reviewer}
+              allowDirect={props.allowDirect}
+              detailReady={props.detailReady}
               key={props.openKey}
               auditMode={props.auditMode}
               auditBaselineError={props.auditBaselineError}

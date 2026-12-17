@@ -19,6 +19,7 @@ interface PullRequestCardProps {
   /** 该 PR 上发送 NEEDFIX / CHANGES_REQUESTED 的负责审核者分布。 */
   reviewers: NeedFixAuthorStat[];
   priority?: ReviewQueueEntry;
+  hint?: string;
   now?: number;
   /** 选择模式：底部审核栏左侧留出复选框格，点击卡片勾选而非进入详情。 */
   selectable?: boolean;
@@ -53,6 +54,7 @@ export function PullRequestCard({
   comments,
   reviewers,
   priority,
+  hint,
   now = Date.now(),
   selectable = false,
   selected = false,
@@ -143,6 +145,7 @@ export function PullRequestCard({
               <PuzzlePiece size={12} weight="fill" />
               {t("插件")}</span>
           )}
+          {hint && <span className="text-xs font-medium text-amber-200">{hint}</span>}
           <ReviewStatusBadge state={status} />
           {(comments.length ?? 0) > 0 && (
             <span className="inline-flex items-center gap-1 text-xs text-white/45">

@@ -36,7 +36,7 @@ export async function resolveReviewPackageKey(
       case 404:
         return null;
       case 403:
-        throw new Error("没有审核解密权限（需要 admin / moderator / pr-reviewer 角色）");
+        throw new Error("没有审核解密权限（需要 admin / moderator 角色）");
       case 409:
         throw new Error("同一份密文登记了不同的密钥");
       default:

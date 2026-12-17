@@ -13,6 +13,7 @@ import { PresetPickerDialog } from "./assist/PresetPicker";
 
 interface PullRequestSummaryCardProps {
   source?: ReviewSource;
+  readOnly?: boolean;
   auditMode?: boolean;
   openPull: GithubPullRequest | null;
   openStatus: ReturnType<typeof deriveReviewStatus>;
@@ -37,6 +38,7 @@ interface PullRequestSummaryCardProps {
 
 export function PullRequestSummaryCard({
   source = "resource",
+  readOnly,
   auditMode,
   openPull,
   openStatus,
@@ -138,7 +140,7 @@ export function PullRequestSummaryCard({
           >
             <GithubLogo size={16} weight="duotone" />
           </Button>
-          {auditMode ? (
+          {readOnly ? null : auditMode ? (
             <Button
               color="purple"
               disabled={rollingBack || !canRollback}

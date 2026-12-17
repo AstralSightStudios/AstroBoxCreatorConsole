@@ -156,12 +156,12 @@ export function filterReviewTagComments<T extends {
     allowedAuthors?: Set<string>,
     prAuthor?: string,
 ): T[] {
-    if (!allowedAuthors || allowedAuthors.size === 0) return comments;
+    if (!allowedAuthors) return comments;
     return comments.filter((comment) => {
         const body = comment.body?.trim();
         if (!body || !COMMENT_PATTERN.test(body)) return true;
         const login = comment.user?.login;
-        const isMember = Boolean(login && allowedAuthors.has(login));
+        const isMember = login === "github-actions[bot]" || Boolean(login && allowedAuthors.has(login));
         const isAuthor = Boolean(prAuthor && login && login === prAuthor);
         // FIXED / REOPEN / HIDE 由 PR 创建者通过工具发送，属于合法流程；
         // 其余标签（NEEDFIX/CLOSE/REFUSE）只能由组织 member 发送。

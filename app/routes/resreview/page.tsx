@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { ReviewerApi, levels } from "~/api/astrobox/reviewer";
+import { ReviewTeam } from "./components/ReviewerPanel";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -282,13 +285,29 @@ export default function ResourceReviewPage() {
     >(),
   );
 
-  const canReviewResource = hasCommunityRepoManagePermission(resourcePermission);
+  const delegated = useQuery({
+    queryKey: ["reviewer-me", accountState.astrobox?.username, env.id],
+    enabled: env.id === "official" && !!accountState.astrobox?.token,
+    queryFn: ReviewerApi.me, retry: false, gcTime: 0,
+  });
+  const actor = env.id === "official" && accountState.astrobox?.token && !delegated.error
+    ? delegated.data?.actor : null;
+  const direct = hasCommunityRepoManagePermission(resourcePermission);
+  const canReviewResource = direct || !!actor;
+  const resourceNumbers = pulls.filter((p) => p.source === "resource").map((p) => p.number).slice(0, 500);
+  const overview = useQuery({
+    queryKey: ["reviewer-overview", actor?.id, resourceNumbers, refreshTick],
+    queryFn: () => ReviewerApi.overview(resourceNumbers),
+    enabled: !!actor && !openNumber && !!resourceNumbers.length,
+    retry: false, gcTime: 0,
+  });
+  const reviewHints = new Map(overview.data?.map(c => [c.pr,c]));
   const canReviewPlugin = hasCommunityRepoManagePermission(pluginPermission);
   const canReview = canReviewResource || canReviewPlugin;
   const reviewQueue = useReviewQueue(canReviewResource && env.id === "official" && !auditMode, `${env.owner}/${env.repoName}`);
   const [intelligentSort, setIntelligentSort] = useState(true);
   const isInitialLoading =
-    checkingPermission ||
+    checkingPermission || delegated.isLoading ||
     (!auditMode && loadingPulls && pulls.length === 0);
   const openKey =
     openNumber !== null ? reviewPullKeyOf(openSource, openNumber) : "";
@@ -296,11 +315,9 @@ export default function ResourceReviewPage() {
     pulls.find(
       (pull) => pull.number === openNumber && pull.source === openSource,
     ) || null;
-  const openPull =
-    listedPull ??
-    (detailPull?.number === openNumber && detailPull.source === openSource
-      ? detailPull
-      : null);
+  // Never swap the SHA under an already rendered review when the queue refreshes.
+  const openPull = detailPull?.number === openNumber && detailPull.source === openSource
+    ? detailPull : listedPull;
   const openComments = openKey ? commentsByPr[openKey] ?? [] : [];
   const openCommits = openKey ? commitsByPr[openKey] ?? [] : [];
   const openStatus: ReviewStatusResult =
@@ -447,9 +464,6 @@ export default function ResourceReviewPage() {
   };
 
   const loadPulls = async () => {
-    // 等待 orgMembers 加载完成，避免资源 PR 的审核标签过滤失效。
-    // 插件 PR 不使用 ABCC 标签，但一起等待可以保证首次加载只跑一次。
-    if (canReviewResource && orgMembers.size === 0) return;
 
     setLoadingPulls(true);
     try {
@@ -605,7 +619,7 @@ export default function ResourceReviewPage() {
     number: number,
     comments: GithubIssueComment[],
   ) => {
-    if (source !== "resource" || auditMode) return;
+    if (source !== "resource" || auditMode || !direct || actor) return;
     const repo = reviewRepoRef(source);
     const refuseComment = comments.find((comment) =>
       /^\s*\[ABCC_REFUSE\]/i.test(comment.body || ""),
@@ -707,7 +721,7 @@ export default function ResourceReviewPage() {
         (detailPull?.number === number && detailPull.source === source
           ? detailPull
           : null);
-      if (!pull) {
+      if (!pull || source === "resource") {
         const fetched = await getPullRequest(number, repo);
         if (callId !== loadDetailRef.current) return;
         pull = { ...fetched, source };
@@ -840,7 +854,7 @@ export default function ResourceReviewPage() {
 
   useEffect(() => {
     void loadPermission();
-  }, []);
+  }, [accountState.github?.token, env.id]);
 
   useEffect(() => {
     // 回查只需要目标 PR，不加载开放 PR 列表，避免无谓请求与列表状态干扰。
@@ -855,17 +869,7 @@ export default function ResourceReviewPage() {
     setNoticeDraft(null);
     setDetailError("");
     if (openNumber) {
-      // 资源 PR 的评论过滤依赖 orgMembers；插件 PR 不使用标签，无需等待。
-      const needsOrgMembers = openSource === "resource";
-      if (needsOrgMembers && orgMembers.size === 0) {
-        const waitForOrgMembers = setInterval(() => {
-          if (orgMembers.size > 0) {
-            clearInterval(waitForOrgMembers);
-            void loadDetail(openSource, openNumber);
-          }
-        }, 100);
-        setTimeout(() => clearInterval(waitForOrgMembers), 5000);
-      } else {
+      if (openSource === "resource" ? canReviewResource : canReviewPlugin) {
         void loadDetail(openSource, openNumber);
       }
     } else {
@@ -877,7 +881,7 @@ export default function ResourceReviewPage() {
       setLoadingDetail(false);
     }
     // detailPull 由 loadDetail 自己维护；依赖它会让详情加载再次触发自身。
-  }, [openNumber, openSource, accountState.github?.token, publishMode, orgMembers, auditMode]);
+  }, [openNumber, openSource, accountState.github?.token, publishMode, orgMembers, auditMode, canReviewResource, canReviewPlugin, actor?.id]);
 
   // 检测当前 PR 的审核通知（NEEDFIX / 关闭 / 拒绝）是否送达 AstroBox 信箱，
   // 结果按评论回填：送达状态与重发入口都挂在对应评论上，PR 概览不再单独展示。
@@ -1149,7 +1153,8 @@ export default function ResourceReviewPage() {
     const repo = reviewRepoRef(openSource);
     setMerging(true);
     try {
-      await mergePullRequest(number, repo);
+      if (!openPull?.head.sha) throw new Error("请先重新加载投稿");
+      await mergePullRequest(number, repo, { sha: openPull.head.sha });
       // staging 提交协议 request.json 直接带 mode；legacy 退回用目录旧条目启发式。
       // delete 也走同一列表，但不能按 create 通知服务端。
       const protocolModes = resourcePreviews
@@ -1799,11 +1804,11 @@ export default function ResourceReviewPage() {
     return <PRReviewPageSkeleton />;
   }
 
-  if (!canReview) {
+  if (!canReview || (openNumber && !(openSource === "resource" ? canReviewResource : canReviewPlugin))) {
     return (
       <ReviewAccessMessage
         title={t("PR审核")}
-        text={t("当前 GitHub 账号没有 {1}/{2} 或 {3}/{4} 的 PR 管理权限。{5}", [env.owner, env.repoName, NG_PLUGIN_REPO_CONFIG.owner, NG_PLUGIN_REPO_CONFIG.name, permissionError ? ` ${permissionError}` : ""])}
+        text={t("请登录有审核资格的 AstroBox 账号，或使用有 {1}/{2} 或 {3}/{4} 管理权限的 GitHub 账号。{5}", [env.owner, env.repoName, NG_PLUGIN_REPO_CONFIG.owner, NG_PLUGIN_REPO_CONFIG.name, permissionError ? ` ${permissionError}` : ""])}
       />
     );
   }
@@ -1863,6 +1868,9 @@ export default function ResourceReviewPage() {
             ) : (
               <LayoutGroup>
                 <PullRequestReviewWorkspace
+                  reviewer={actor ?? undefined}
+                  allowDirect={direct}
+                  detailReady={!loadingDetail && !detailError && detailPull?.number === openNumber && detailPull?.source === openSource}
                   isDesktop={isDesktop}
                   auditMode={auditMode}
                   auditBaselineError={auditBaselineError}
@@ -1942,7 +1950,9 @@ export default function ResourceReviewPage() {
                   {reviewQueue.available && <span>{intelligentSort ? t("资源按答复时限与提交表现排序") : t("资源按最近更新时间排序")} {t("· 48 小时内答复")}{reviewQueue.data?.syncedAt ? t(" · 同步于 {1}", [formatTime(reviewQueue.data.syncedAt)]) : ""}</span>}
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-3">
-                  {selectMode ? (
+                  {actor && <span className="text-sm text-white/60">{levels[actor.level]}</span>}
+                  {actor?.level === "leader" && <ReviewTeam actor={actor}/>}
+                  {selectMode && direct && !actor ? (
                     <>
                       <span className="shrink-0 text-sm text-white/70">
                         {t("已选")} {selectedKeys.size} {t("项")}</span>
@@ -2024,7 +2034,7 @@ export default function ResourceReviewPage() {
                           <DropdownMenu.Separator />
                           <DropdownMenu.Item
                             className="gap-2"
-                            disabled={visiblePulls.length === 0}
+                            disabled={!direct || !!actor || visiblePulls.length === 0}
                             onSelect={enterSelectMode}
                           >
                             <CheckSquare size={15} />
@@ -2073,6 +2083,14 @@ export default function ResourceReviewPage() {
                       <div className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
                         {visiblePulls.map((pull) => {
                           const key = reviewPullKey(pull);
+                          const info = actor && pull.source === "resource" ? reviewHints.get(pull.number) : null;
+                          const hint = info ? [
+                            info.locked && "已锁定",
+                            info.assigned === "mine" && "指派给我",
+                            info.sha === pull.head.sha && info.escalated && "待复核",
+                            info.sha === pull.head.sha && info.poll && "公投中",
+                            info.sha === pull.head.sha && info.pending && "等待执行",
+                          ].filter(Boolean).join(" · ") : "";
                           const comments = commentsByPr[key] ?? [];
                           const reviewers =
                             pull.source === "plugin"
@@ -2083,6 +2101,7 @@ export default function ResourceReviewPage() {
                               : deriveNeedFixAuthors(comments);
                           return (
                             <PullRequestCard
+                              hint={hint}
                               key={key}
                               pull={pull}
                               source={pull.source}

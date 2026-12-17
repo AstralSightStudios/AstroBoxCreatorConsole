@@ -521,7 +521,7 @@ export const AdminApi = {
   },
   review: {
     /**
-     * 按密文 SHA-256 取加密包体的密钥（admin / moderator / pr-reviewer）。
+     * 按密文 SHA-256 取加密包体的密钥（admin / moderator）。
      * 服务端没登记这份密文时返回 404；每次取出都会记进管理审计。
      */
     resourceFileKey: (body: {
