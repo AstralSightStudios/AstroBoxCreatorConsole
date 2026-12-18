@@ -230,11 +230,13 @@ jobs:
           esac
           ls -la release-artifacts/
 
-      - name: Upload build artifacts
+      # 仅作为构建 job 与发布 job 之间的临时传递，用户下载请走 RC Release。
+      - name: Upload build artifacts (temporary handoff)
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.build_metadata.outputs.artifact_name }}
           path: release-artifacts/*
+          retention-days: 1
           if-no-files-found: error
 
   build-android:
@@ -341,9 +343,101 @@ jobs:
           cp src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk release-artifacts/
           ls -la release-artifacts/
 
-      - name: Upload APK
+      # 仅作为构建 job 与发布 job 之间的临时传递，用户下载请走 RC Release。
+      - name: Upload APK (temporary handoff)
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.build_metadata.outputs.artifact_name }}
           path: release-artifacts/*
+          retention-days: 1
           if-no-files-found: error
+
+  # 参考 MeiloX 的滚动预发布：所有平台的构建合并到一个固定 tag 的 RC
+  # prerelease。用户从 Release 页面直接下载，避开 Actions artifacts 既要登录、
+  # 又是 zip 包、还会过期的问题；客户端的 Beta 检测也改为读这个 release。
+  publish-rc:
+    needs: [build-tauri, build-android]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    # 固定 tag 会被反复更新，串行发布避免并发构建互相覆盖附件。
+    concurrency:
+      group: abcc-rolling-rc-release
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download all platform builds
+        uses: actions/download-artifact@v8
+        with:
+          pattern: astrobox-creator-console-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify release assets
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(release-assets/*)
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "::error::No files found for the RC release"
+            exit 1
+          fi
+          printf '%s\n' "${files[@]}"
+
+      - name: Read version metadata
+        id: rc_metadata
+        shell: bash
+        run: |
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version for RC release: $version"
+            exit 1
+          fi
+          delimiter="RC_BODY_${RANDOM}_${RANDOM}"
+          {
+            echo "body<<${delimiter}"
+            echo "自动滚动 RC 预发布，附件会在每次构建后更新。"
+            echo ""
+            echo "- Version: ${version}"
+            echo "- Build: ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "${delimiter}"
+          } >> "$GITHUB_OUTPUT"
+
+      # release-action 更新已有 release 时不会移动 tag，先手动把 rc 指到本次提交，
+      # 这样 release 的 target_commitish 才能用于按 commit 比较更新。
+      - name: Move RC tag to built commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          exists=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/rc" \
+            --jq 'any(.[]; .ref == "refs/tags/rc")')
+          if [[ "$exists" == true ]]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/rc" \
+              -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/tags/rc" -f sha="$GITHUB_SHA" > /dev/null
+          fi
+
+      - name: Publish rolling RC prerelease
+        uses: ncipollo/release-action@v1
+        with:
+          artifacts: release-assets/*
+          artifactErrorsFailBuild: true
+          allowUpdates: true
+          removeArtifacts: true
+          replacesArtifacts: true
+          body: ${{ steps.rc_metadata.outputs.body }}
+          commit: ${{ github.sha }}
+          generateReleaseNotes: false
+          makeLatest: false
+          name: AstroBox CreatorConsole RC
+          prerelease: true
+          tag: rc
+          token: ${{ github.token }}
