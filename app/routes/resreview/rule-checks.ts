@@ -108,7 +108,7 @@ import {
 } from "~/logic/publish/plugin-repo";
 import { ReviewerApi } from "~/api/astrobox/reviewer";
 import { AdminApi } from "~/api/astrobox/admin";
-import { decryptReviewPackage } from "./package-decrypt";
+import { decryptReviewPackage, readScopedPackage } from "./package-decrypt";
 import {
   checkPaidFreeRatioForAuthor,
   isPaidEntry,
@@ -175,7 +175,7 @@ export interface PackageCheckResult {
   encrypted?: boolean;
   /** 加密判定依据是完整内容哈希精确匹配（true）还是「头部非已知包体」兜底（false）。 */
   encryptedByHash?: boolean;
-  /** 加密包体已由审核员权限取密钥解开，下面的各项校验针对的是明文。 */
+  /** 已解密，下面的各项校验针对明文。 */
   decrypted?: boolean;
   /** 认出是加密包体但没能解开的原因（没有审核角色、密钥对不上等）。 */
   decryptError?: string;
@@ -2808,17 +2808,21 @@ export async function runResourceRuleChecks(options: {
         ) {
           encrypted = true;
         }
-        // 审核员可以直接解密：解开后按明文照常跑下面的全部校验。超大包只取了头部，解不了。
-        if (encrypted && preview.reviewScope) {
-          result.decryptError = "密文内容需由有解密权限的管理员核对";
+        // Scoped reviewers receive only the verified plaintext. Internal admins keep
+        // the existing offline decryption path for historical reviews.
+        if (encrypted && preview.reviewScope && !preview.reviewScope.canReadPackage) {
+          result.decryptError = "普通审核及以上可获取解密包体";
         } else if ((encrypted || askServerForKey) && !result.skipped && cryptoResourceId) {
           hash ??= await computePackageHash(new Blob([bytes as BlobPart]));
-          const outcome = await decryptReviewPackage(bytes, cryptoResourceId, hash);
+          const outcome = preview.reviewScope
+            ? await readScopedPackage(preview.reviewScope, cryptoResourceId, pkg.fileName, pkg.kind, hash)
+            : await decryptReviewPackage(bytes, cryptoResourceId, hash);
           if (outcome.status === "decrypted") {
             bytes = outcome.bytes;
             fetchedBytes = bytes;
             encrypted = false;
             result.decrypted = true;
+            result.encryptedByHash = encryptedByHash;
             result.detectedType = await detectPackageType(bytes, pkg.fileName, bytes.length);
           } else if (encrypted) {
             // 只是顺带问一下的认不出的包体，问不到也不能说它是加密的
@@ -3149,7 +3153,7 @@ export async function runResourceRuleChecks(options: {
   // 以及因超大包只取头部或拉取失败而无法确认的，都只提示人工复核，避免误伤
   // 曾经加密过、后来改为明文的资源（服务端密钥会残留）。
   if (!creatorFeaturesEnabled) {
-    const encryptedPackages = packageChecks.filter((p) => p.encrypted);
+    const encryptedPackages = packageChecks.filter((p) => p.encrypted || p.decrypted);
     const confirmedEncrypted = encryptedPackages.filter((p) => p.encryptedByHash);
     const heuristicEncrypted = encryptedPackages.filter((p) => !p.encryptedByHash);
     const unverifiableEncryptedDevices = Array.from(
@@ -3205,7 +3209,7 @@ export async function runResourceRuleChecks(options: {
     });
   }
 
-  const cacheable = !cryptoCheckError &&
+  const cacheable = !cryptoCheckError && !packageChecks.some(p => p.decryptError) &&
     !Object.values(resolvedAuthorStatuses ?? {}).some(s => s.state === "error" || s.state === "not-found") &&
     !paidRatioResults.some(r => r.status === "unresolved");
   return { checks, packageChecks, imageSizes, repoTruncated, paidRatioChecks: paidRatioResults, cacheable };

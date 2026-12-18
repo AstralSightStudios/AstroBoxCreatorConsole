@@ -1,3 +1,4 @@
+import { fetchReviewPackage, packageTarget, type PackageScope } from "~/api/astrobox/review-package";
 import { AdminApi } from "~/api/astrobox/admin";
 import { decryptAes256Ecb } from "~/logic/publish/decryption";
 
@@ -69,6 +70,22 @@ export async function decryptReviewPackage(
   if (key === null) return { status: "noKey" };
   try {
     return { status: "decrypted", bytes: await decryptAes256Ecb(ciphertext, key) };
+  } catch (error) {
+    return { status: "failed", reason: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** The server verifies the submitted version and delivers that file only. */
+export async function readScopedPackage(
+  scope: PackageScope,
+  resourceId: string,
+  file: string,
+  kind: "正式包" | "试用包",
+  hash: string,
+): Promise<ReviewDecryptOutcome> {
+  try {
+    const bytes = await fetchReviewPackage(packageTarget(scope, resourceId, file, kind, hash));
+    return { status: "decrypted", bytes };
   } catch (error) {
     return { status: "failed", reason: error instanceof Error ? error.message : String(error) };
   }

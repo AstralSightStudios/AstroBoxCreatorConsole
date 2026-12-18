@@ -798,7 +798,8 @@ export default function ResourceReviewPage() {
       // 资源行解析完成一个就先展示一个，不必等全部 manifest 都返回。
       const reviewScope = source === "resource" && env.id === "official" && actor && !auditMode &&
         !accountState.astrobox?.roles?.some(r => r === "admin" || r === "moderator")
-          ? { pr: number, sha: pull.head.sha } : undefined;
+          ? { pr: number, sha: pull.head.sha, canReadPackage: actor.level === "regular" || actor.level === "leader" }
+          : undefined;
       const scoped = (preview: PrResourcePreview) => reviewScope ? { ...preview, reviewScope } : preview;
       const previewSlots: Array<PrResourcePreview | undefined> = [];
       const publishPreview = (preview: PrResourcePreview, index: number) => {
@@ -885,7 +886,7 @@ export default function ResourceReviewPage() {
       setLoadingDetail(false);
     }
     // detailPull 由 loadDetail 自己维护；依赖它会让详情加载再次触发自身。
-  }, [openNumber, openSource, accountState.github?.token, publishMode, orgMembers, auditMode, canReviewResource, canReviewPlugin, actor?.id]);
+  }, [openNumber, openSource, accountState.github?.token, publishMode, orgMembers, auditMode, canReviewResource, canReviewPlugin, actor?.id, actor?.level]);
 
   // 检测当前 PR 的审核通知（NEEDFIX / 关闭 / 拒绝）是否送达 AstroBox 信箱，
   // 结果按评论回填：送达状态与重发入口都挂在对应评论上，PR 概览不再单独展示。

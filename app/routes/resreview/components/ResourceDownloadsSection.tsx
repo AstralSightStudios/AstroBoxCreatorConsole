@@ -16,6 +16,8 @@ import {
   type DownloadDecryptOptions,
 } from "~/logic/github-download";
 import { isTauriRuntime } from "~/logic/github-raw";
+import { ReviewerApi } from "~/api/astrobox/reviewer";
+import { packageTarget } from "~/api/astrobox/review-package";
 import { resolveReviewPackageKey } from "../package-decrypt";
 import type { ManifestUpdateLogEntry } from "~/logic/publish/manifest";
 import {
@@ -196,27 +198,41 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
     loadDeviceNameMap().then(setDeviceNameMap).catch(() => {});
   }, []);
 
-  /**
-   * 审核端有 AstroBox 登录态时，按包体哈希取密钥并把加密包解成明文再保存。
-   * 没有登录态或 manifest 里没有资源 ID 时保持原样下载，避免把普通包也拦死。
-   */
-  const buildDecryptOptions = useCallback((): DownloadDecryptOptions | undefined => {
+  const [downloading, setDownloading] = useState<DownloadGroup | null>(null);
+
+  // A batch shares one metadata lookup. Plain packages stay on the GitHub path.
+  const buildDecryptOptions = useCallback(() => {
     const resourceId = (resource.manifest?.item?.id || resource.entry.id || "").trim();
-    if (!resourceId || !getAstroboxToken()) return undefined;
-    return {
-      resolveKey: (encryptedFileHash) =>
-        resolveReviewPackageKey(resourceId, encryptedFileHash),
+    const scope = resource.reviewScope;
+    let configs: ReturnType<typeof ReviewerApi.commerce> | undefined;
+    return (group: DownloadGroup): DownloadDecryptOptions | undefined => {
+      if (scope) {
+        return {
+          resolvePackage: async (hash) => {
+            configs ??= ReviewerApi.commerce(scope.pr, scope.sha);
+            const metadata = await configs;
+            if (metadata.resourceId !== resourceId) throw new Error("投稿资源已变化，请刷新");
+            if (!metadata.fileKeys.some(k => k.encryptedFileHash === hash)) return null;
+            return packageTarget(scope, resourceId, group.file, group.kind, hash);
+          },
+        };
+      }
+      if (!resourceId || !getAstroboxToken()) return undefined;
+      return {
+        resolveKey: (encryptedFileHash) => resolveReviewPackageKey(resourceId, encryptedFileHash),
+      };
     };
   }, [resource]);
 
   const handleDownload = useCallback(async (group: DownloadGroup) => {
     if (!group.raw) return;
+    setDownloading(group);
     try {
       const result = await downloadGithubRawFile(
         group.raw,
         group.file || "download",
         undefined,
-        buildDecryptOptions(),
+        buildDecryptOptions()(group),
       );
       if (!result) return;
       const target = isAndroidRuntime() ? t("到系统下载目录") : "";
@@ -229,8 +245,10 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
       toast.error(
         `下载失败：${err instanceof Error ? err.message : String(err)}`,
       );
+    } finally {
+      setDownloading(null);
     }
-  }, [buildDecryptOptions]);
+  }, [buildDecryptOptions, t]);
 
   const handleDownloadAll = useCallback(async () => {
     if (downloadableGroups.length === 0) return;
@@ -253,7 +271,7 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
             group.raw,
             group.file,
             targetDir,
-            decryptOptions,
+            decryptOptions(group),
           );
           if (result?.decrypted) decrypted += 1;
         } catch (err) {
@@ -334,11 +352,12 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
       <div className="mt-1 text-right">
         {group.raw ? (
           <button
+            disabled={downloadingAll || !!downloading}
             onClick={() => void handleDownload(group)}
             className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-xs text-white hover:bg-white/20 transition"
           >
             <Download size={12} />
-            {t("下载包")}</button>
+            {downloading === group ? t("下载中…") : t("下载包")}</button>
         ) : (
           <span className="text-xs text-white/45">{t("下载包")}</span>
         )}
@@ -354,7 +373,7 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
         {downloadableGroups.length > 0 && (
           <button
             onClick={() => void handleDownloadAll()}
-            disabled={downloadingAll}
+            disabled={downloadingAll || !!downloading}
             className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-xs text-white hover:bg-white/20 transition disabled:opacity-50"
           >
             <ArrowLineDown size={12} />

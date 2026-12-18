@@ -53,7 +53,7 @@ export function buildRuleCheckCacheKey(
     resource.originalId ?? "",
     hashToken(token),
     hashToken(astroboxToken),
-    resource.reviewScope ? `${resource.reviewScope.pr}@${resource.reviewScope.sha}` : "",
+    resource.reviewScope ? `${resource.reviewScope.pr}@${resource.reviewScope.sha}:${resource.reviewScope.canReadPackage}` : "",
     filesKey,
   ].join("\n");
 }

@@ -1,3 +1,4 @@
+import { fetchReviewPackage, type packageTarget } from "~/api/astrobox/review-package";
 import { invoke } from "@tauri-apps/api/core";
 import { join } from "@tauri-apps/api/path";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -64,13 +65,15 @@ export function isAndroidRuntime(): boolean {
   );
 }
 
-export interface DownloadDecryptOptions {
+export type DownloadDecryptOptions = {
   /**
    * 按密文 SHA-256 取审核解密密钥。返回 `null` 表示服务端没登记这份密文，
    * 也就是普通明文包，按原样保存即可。
    */
   resolveKey: (encryptedFileHash: string) => Promise<string | null>;
-}
+} | {
+  resolvePackage: (encryptedFileHash: string) => Promise<ReturnType<typeof packageTarget> | null>;
+};
 
 export interface DownloadFileResult {
   /** 最终写入磁盘的是否为解密后的明文。 */
@@ -80,8 +83,8 @@ export interface DownloadFileResult {
 }
 
 /**
- * 下载单个 GitHub 资源文件。审核入口会先按密文哈希取密钥，能取到就直接
- * 解密后再保存，最终落盘的是明文包：
+ * 下载 GitHub 文件，按密文哈希匹配审核授权。分级审核使用服务端核验后的文件，
+ * 内部管理入口也可沿用本地解密。
  * - Android：原生 MediaStore 写入系统「下载」目录，不弹保存框；
  * - 其他 Tauri：下载到缓存后解密，再写入用户选择的路径；
  * - 浏览器：带鉴权取回字节后解密，再触发浏览器下载。
@@ -105,14 +108,16 @@ export async function downloadGithubRawFile(
         : await save({ defaultPath: name });
     if (!isAndroidRuntime() && !targetPath) return null;
 
-    // 两阶段：Rust 先落缓存并算哈希，前端用现有 AdminApi 取密钥
-    // （走统一鉴权与续期），最后交给 Rust 解密并写入最终位置。
-    const prepared = await invoke<{ cachePath: string; sha256: string }>(
-      "prepare_review_package",
-      { request: { url: target.url, headers: target.headers } },
-    );
+    const prepare = (source: AuthTarget) =>
+      invoke<{ cachePath: string; sha256: string }>("prepare_review_package", { request: source });
+    let prepared = await prepare(target);
     try {
-      const key = decrypt ? await decrypt.resolveKey(prepared.sha256) : null;
+      const source = decrypt && "resolvePackage" in decrypt ? await decrypt.resolvePackage(prepared.sha256) : null;
+      if (source) {
+        await invoke("discard_review_package", { cachePath: prepared.cachePath });
+        prepared = await prepare(source);
+      }
+      const key = decrypt && "resolveKey" in decrypt ? await decrypt.resolveKey(prepared.sha256) : null;
       const committed = await invoke<{ path: string; decrypted: boolean }>(
         "commit_review_package",
         {
@@ -124,7 +129,7 @@ export async function downloadGithubRawFile(
           },
         },
       );
-      return committed;
+      return source ? { ...committed, decrypted: true } : committed;
     } catch (error) {
       await invoke("discard_review_package", {
         cachePath: prepared.cachePath,
@@ -141,10 +146,18 @@ export async function downloadGithubRawFile(
   let decrypted = false;
   if (decrypt) {
     const hash = await computePackageHash(new Blob([bytes as BlobPart]));
-    const key = await decrypt.resolveKey(hash);
-    if (key) {
-      bytes = await decryptAes256Ecb(bytes, key);
-      decrypted = true;
+    if ("resolvePackage" in decrypt) {
+      const source = await decrypt.resolvePackage(hash);
+      if (source) {
+        bytes = await fetchReviewPackage(source);
+        decrypted = true;
+      }
+    } else {
+      const key = await decrypt.resolveKey(hash);
+      if (key) {
+        bytes = await decryptAes256Ecb(bytes, key);
+        decrypted = true;
+      }
     }
   }
   triggerBlobDownload(new Blob([bytes as BlobPart]), name);
