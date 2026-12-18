@@ -1107,7 +1107,7 @@ export default function Settings({
       // 手动检查绕过缓存，并与当前安装的构建做比较
       const result = await checkForBetaUpdate({ force: true });
       if (result.status === "none") {
-        toast.info(ccT("未找到可用的 GitHub Actions 构建产物。"));
+        toast.info(ccT("未找到可用的 RC 预发布产物。"));
         return;
       }
       if (result.status === "up-to-date") {
@@ -1470,10 +1470,10 @@ export default function Settings({
                 >
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="text-[13.5px] font-medium text-white">
-                      {t("检查 Beta 更新 (Actions Artifacts)")}{checkingBetaUpdate ? "…" : ""}
+                      {t("检查 Beta 更新 (RC Release)")}{checkingBetaUpdate ? "…" : ""}
                     </span>
                     <span className="truncate text-[12px] text-white/45">
-                      {t("检测 GitHub Actions 最新构建产物")}</span>
+                      {t("检测 RC 预发布中的最新构建")}</span>
                   </div>
                   {checkingBetaUpdate ? (
                     <Spinner size="1" />
@@ -1486,7 +1486,7 @@ export default function Settings({
                 </button>
                 <ToggleRow
                   title={t("启用 Beta 更新检测")}
-                  subtitle={t("检测 GitHub Actions 构建产物而非正式 Release（默认关闭）")}
+                  subtitle={t("检测 RC 预发布而非正式 Release（默认关闭）")}
                   checked={betaUpdateEnabled}
                   onChange={setBetaUpdateEnabled}
                 />

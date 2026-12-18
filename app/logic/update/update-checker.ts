@@ -45,7 +45,7 @@ interface ReleaseAssetResponse {
     browser_download_url?: unknown;
 }
 
-// --- Beta update (GitHub Actions artifacts) ---
+// --- Beta update (rolling RC prerelease) ---
 
 export type BetaPlatform = "windows" | "macos" | "linux" | "android";
 
@@ -53,9 +53,9 @@ export interface BetaArtifact {
     id: number;
     name: string;
     platform: BetaPlatform;
-    /** 构建版本号；兼容旧命名时为空字符串。 */
+    /** RC 附件名里的版本号。 */
     version: string;
-    /** 该产物所属的 run attempt（用于识别 workflow 重跑）。 */
+    /** 该附件对应的构建 attempt。 */
     attempt: number;
     size: number;
     downloadUrl: string;
@@ -73,7 +73,7 @@ export interface BetaArtifactInfo {
     updatedAt: string;
     /** 形如 `beta #170.1`。 */
     buildLabel: string;
-    /** 构建版本号；旧产物或无法解析时为空字符串。 */
+    /** 构建版本号；无法解析时为空字符串。 */
     version: string;
     /** 同一 attempt 下按平台去重后的可下载产物。 */
     artifacts: BetaArtifact[];
@@ -93,47 +93,6 @@ export type BetaCheckResult =
     | { status: "available"; prompt: BetaUpdatePrompt }
     | { status: "up-to-date"; info: BetaArtifactInfo; currentBuildLabel: string }
     | { status: "none" };
-
-interface WorkflowRepositoryRef {
-    id?: unknown;
-    full_name?: unknown;
-}
-
-interface WorkflowRunResponse {
-    id?: unknown;
-    run_number?: unknown;
-    run_attempt?: unknown;
-    name?: unknown;
-    path?: unknown;
-    head_branch?: unknown;
-    head_sha?: unknown;
-    event?: unknown;
-    status?: unknown;
-    conclusion?: unknown;
-    html_url?: unknown;
-    created_at?: unknown;
-    updated_at?: unknown;
-    repository?: WorkflowRepositoryRef;
-    head_repository?: WorkflowRepositoryRef | null;
-}
-
-interface ArtifactWorkflowRunRef {
-    id?: unknown;
-    repository_id?: unknown;
-    head_repository_id?: unknown;
-    head_branch?: unknown;
-    head_sha?: unknown;
-}
-
-interface ArtifactResponse {
-    id?: unknown;
-    name?: unknown;
-    size_in_bytes?: unknown;
-    archive_download_url?: unknown;
-    expires_at?: unknown;
-    expired?: unknown;
-    workflow_run?: ArtifactWorkflowRunRef | null;
-}
 
 function isBrowser() {
     return typeof window !== "undefined" && typeof localStorage !== "undefined";
@@ -247,37 +206,18 @@ export async function checkForUpdate(
     return compareVersions(latest.tagName, currentVersion) > 0 ? latest : null;
 }
 
-// --- Beta update (GitHub Actions artifacts) ---
+// --- Beta update (rolling RC prerelease) ---
 
-const UPDATE_WORKFLOW_FILE = "main.yml";
-const UPDATE_WORKFLOW_PATH = `.github/workflows/${UPDATE_WORKFLOW_FILE}`;
-const UPDATE_BRANCH = "main";
-const BETA_RUNS_PER_PAGE = 30;
-const BETA_MAX_RUN_PAGES = 2;
-const BETA_MAX_ARTIFACT_REQUESTS = 5;
-const ARTIFACT_CACHE_TTL_MS = 5 * 60_000;
+/** 滚动 RC 预发布的固定 tag；每次构建都会更新这个 release 的附件。 */
+const RC_RELEASE_TAG = "rc";
+const BETA_CACHE_TTL_MS = 5 * 60_000;
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/i;
 const VERSION_PATTERN =
     /^[vV]?(\d+(?:\.\d+)*)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-// 新命名：astrobox-creator-console-<version>-<run_number>.<run_attempt>-<platform>
+// RC 附件沿用构建产物命名：astrobox-creator-console-<version>-<run>.<attempt>-<platform>
 const VERSIONED_ARTIFACT_PATTERN =
     /^astrobox-creator-console-(.+)-(\d+)\.(\d+)-(windows|macos|linux|android)$/;
-const LEGACY_ARTIFACT_PLATFORMS: Record<string, BetaPlatform> = {
-    "tauri-build-macos-latest": "macos",
-    "tauri-build-windows-latest": "windows",
-    "tauri-build-ubuntu-22.04": "linux",
-    "android-apk": "android",
-};
-const TRUSTED_RUN_EVENTS = new Set(["push", "workflow_dispatch", "schedule"]);
-
-/**
- * 本仓库的构建既可能由 `main` 上的手动触发产生，也可能由 `v*` 版本 tag 的
- * push 产生（此时 GitHub 返回的 head_branch 是 tag 名）。两者都视为可信来源。
- */
-function isTrustedBranch(branch: string): boolean {
-    return branch === UPDATE_BRANCH || VERSION_PATTERN.test(branch);
-}
 
 export interface ParsedBetaArtifactName {
     version: string;
@@ -286,10 +226,7 @@ export interface ParsedBetaArtifactName {
     platform: BetaPlatform;
 }
 
-/**
- * 解析新命名的构建产物。旧工作流使用静态产物名，无法从中确认 attempt，
- * 由 `toDownloadableArtifact` 单独兼容。
- */
+/** 从 RC release 附件名解析版本、构建号、attempt 与平台。 */
 export function parseBetaArtifactName(
     name: string,
 ): ParsedBetaArtifactName | null {
@@ -309,222 +246,124 @@ export function parseBetaArtifactName(
     };
 }
 
-interface TrustedRun {
-    id: number;
-    repositoryId: number;
-    runNumber: number;
-    runAttempt: number;
-    name: string;
-    headBranch: string;
-    headSha: string;
-    htmlUrl: string;
-    createdAt: string;
-    updatedAt: string;
+interface RcReleaseAssetResponse {
+    id?: unknown;
+    name?: unknown;
+    size?: unknown;
+    browser_download_url?: unknown;
 }
 
-/**
- * 只接受「本仓库 main 分支、由可信事件触发、已成功完成」的工作流运行，
- * 避免把 PR、fork 或其他工作流的产物误判为 Beta 构建。
- */
-function toTrustedRun(raw: WorkflowRunResponse): TrustedRun | null {
-    if (readString(raw.path) !== UPDATE_WORKFLOW_PATH) return null;
-    const headBranch = readString(raw.head_branch);
-    if (!isTrustedBranch(headBranch)) return null;
-    if (readString(raw.status) !== "completed") return null;
-    if (readString(raw.conclusion) !== "success") return null;
-    if (!TRUSTED_RUN_EVENTS.has(readString(raw.event))) return null;
-
-    const repository = raw.repository;
-    const headRepository = raw.head_repository;
-    if (!repository || !headRepository) return null;
-    if (readString(repository.full_name) !== UPDATE_REPO) return null;
-    if (readString(headRepository.full_name) !== UPDATE_REPO) return null;
-
-    const repositoryId = Number(repository.id);
-    if (!Number.isSafeInteger(repositoryId) || repositoryId <= 0) return null;
-    if (Number(headRepository.id) !== repositoryId) return null;
-
-    const id = Number(raw.id);
-    const runNumber = Number(raw.run_number);
-    const runAttempt = Number(raw.run_attempt);
-    const headSha = readString(raw.head_sha).toLowerCase();
-    if (!Number.isSafeInteger(id) || id <= 0) return null;
-    if (!Number.isSafeInteger(runNumber) || runNumber <= 0) return null;
-    if (!Number.isSafeInteger(runAttempt) || runAttempt <= 0) return null;
-    if (!SHA_PATTERN.test(headSha)) return null;
-
-    return {
-        id,
-        repositoryId,
-        runNumber,
-        runAttempt,
-        name: readString(raw.name),
-        headBranch,
-        headSha,
-        htmlUrl: readString(raw.html_url),
-        createdAt: readString(raw.created_at),
-        updatedAt: readString(raw.updated_at),
-    };
+interface RcReleaseResponse {
+    id?: unknown;
+    name?: unknown;
+    html_url?: unknown;
+    created_at?: unknown;
+    published_at?: unknown;
+    updated_at?: unknown;
+    target_commitish?: unknown;
+    draft?: unknown;
+    assets?: unknown;
 }
 
-function toDownloadableArtifact(
-    raw: ArtifactResponse,
-    run: TrustedRun,
-): BetaArtifact | null {
-    // 过期、空产物或缺少下载地址一律视为不可用。
-    if (raw.expired !== false) return null;
-    const size = Number(raw.size_in_bytes);
-    if (!Number.isSafeInteger(size) || size <= 0) return null;
-    const expiresAt = readString(raw.expires_at);
-    const expiresAtMs = Date.parse(expiresAt);
-    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) return null;
-
-    const id = Number(raw.id);
-    const downloadUrl = readString(raw.archive_download_url);
-    if (!Number.isSafeInteger(id) || id <= 0) return null;
-    if (!downloadUrl) return null;
-
-    // 产物的 workflow_run 必须与当前 run 完全一致，防止跨 run 混入。
-    const workflowRun = raw.workflow_run;
-    if (!workflowRun) return null;
-    if (Number(workflowRun.id) !== run.id) return null;
-    if (Number(workflowRun.repository_id) !== run.repositoryId) return null;
-    if (Number(workflowRun.head_repository_id) !== run.repositoryId) return null;
-    if (readString(workflowRun.head_branch) !== run.headBranch) return null;
-    if (readString(workflowRun.head_sha).toLowerCase() !== run.headSha) {
-        return null;
-    }
-
-    const name = readString(raw.name);
+function toBetaAsset(raw: RcReleaseAssetResponse): BetaArtifact | null {
+    const name = readString(raw?.name);
     const parsed = parseBetaArtifactName(name);
-    let version: string;
-    let attempt: number;
-    let platform: BetaPlatform;
-    if (parsed) {
-        if (parsed.runNumber !== run.runNumber) return null;
-        // 部分重跑可能保留旧 attempt 的产物，只接受不超过当前 attempt 的。
-        if (parsed.attempt > run.runAttempt) return null;
-        version = parsed.version;
-        attempt = parsed.attempt;
-        platform = parsed.platform;
-    } else {
-        // 兼容旧静态命名。旧产物不含 attempt，无法安全区分重跑，
-        // 因此只在 run 的第一次 attempt 中接受。
-        const legacyPlatform = LEGACY_ARTIFACT_PLATFORMS[name];
-        if (!legacyPlatform || run.runAttempt !== 1) return null;
-        version = "";
-        attempt = 1;
-        platform = legacyPlatform;
-    }
-
+    if (!parsed) return null;
+    const id = Number(raw?.id);
+    const size = Number(raw?.size);
+    const downloadUrl = readString(raw?.browser_download_url);
+    if (!Number.isSafeInteger(id) || id <= 0) return null;
+    if (!Number.isSafeInteger(size) || size <= 0) return null;
+    if (!downloadUrl) return null;
     return {
         id,
         name,
-        platform,
-        version,
-        attempt,
+        platform: parsed.platform,
+        version: parsed.version,
+        attempt: parsed.attempt,
         size,
         downloadUrl,
-        expiresAt,
+        // Release 附件不会像 Actions artifact 那样过期。
+        expiresAt: "",
     };
 }
 
-function collectBuildArtifacts(
-    rawArtifacts: ArtifactResponse[],
-    run: TrustedRun,
-): { attempt: number; version: string; artifacts: BetaArtifact[] } | null {
-    const all = rawArtifacts
-        .map((artifact) => toDownloadableArtifact(artifact, run))
-        .filter((artifact): artifact is BetaArtifact => artifact !== null);
-    if (all.length === 0) return null;
-
-    // 以最新的 attempt 为准：重跑后旧 attempt 的产物不应再被下载。
-    const attempt = Math.max(...all.map((artifact) => artifact.attempt));
-    const byPlatform = new Map<BetaPlatform, BetaArtifact>();
-    for (const artifact of all) {
-        if (artifact.attempt !== attempt) continue;
-        if (!byPlatform.has(artifact.platform)) {
-            byPlatform.set(artifact.platform, artifact);
-        }
-    }
-    if (byPlatform.size === 0) return null;
-
-    const artifacts = [...byPlatform.values()].sort((left, right) =>
-        left.platform.localeCompare(right.platform),
-    );
-    return {
-        attempt,
-        version: artifacts.find((artifact) => artifact.version)?.version ?? "",
-        artifacts,
-    };
+interface ParsedBetaAsset {
+    artifact: BetaArtifact;
+    parsed: ParsedBetaArtifactName;
 }
 
 /**
- * 拉取最近一个「带可下载产物」的 Beta 构建。
- * 最新的成功 run 可能没有产物（例如只有部分 job 上传），此时继续向前查找。
+ * 读取滚动 RC release（`/releases/tags/rc`）并整理出可下载的构建信息。
+ * 取附件里最新的 run/attempt，同一平台只保留最新的一个。
  */
 async function requestLatestBetaBuild(): Promise<BetaArtifactInfo | null> {
     try {
-        let artifactRequests = 0;
+        const raw = await githubFetchForUpdate<RcReleaseResponse>(
+            `https://api.github.com/repos/${UPDATE_REPO}/releases/tags/${RC_RELEASE_TAG}`,
+        );
+        if (!raw || raw.draft === true) return null;
 
-        for (let page = 1; page <= BETA_MAX_RUN_PAGES; page += 1) {
-            const response = await githubFetchForUpdate<{
-                workflow_runs?: WorkflowRunResponse[];
-            }>(
-                `https://api.github.com/repos/${UPDATE_REPO}/actions/workflows/${UPDATE_WORKFLOW_FILE}/runs` +
-                    `?status=success&per_page=${BETA_RUNS_PER_PAGE}&page=${page}`,
-            );
+        const assets: ParsedBetaAsset[] = (
+            Array.isArray(raw.assets) ? raw.assets : []
+        )
+            .map((item: RcReleaseAssetResponse) => {
+                const artifact = toBetaAsset(item);
+                const parsed = parseBetaArtifactName(readString(item?.name));
+                return artifact && parsed ? { artifact, parsed } : null;
+            })
+            .filter((item): item is ParsedBetaAsset => item !== null);
+        if (assets.length === 0) return null;
 
-            const rawRuns = Array.isArray(response?.workflow_runs)
-                ? response.workflow_runs
-                : [];
-            if (rawRuns.length === 0) break;
+        const latestRunNumber = Math.max(
+            ...assets.map((item) => item.parsed.runNumber),
+        );
+        const sameRun = assets.filter(
+            (item) => item.parsed.runNumber === latestRunNumber,
+        );
+        const latestAttempt = Math.max(
+            ...sameRun.map((item) => item.parsed.attempt),
+        );
+        const latest = sameRun.filter(
+            (item) => item.parsed.attempt === latestAttempt,
+        );
 
-            const runs = rawRuns
-                .map(toTrustedRun)
-                .filter((run): run is TrustedRun => run !== null)
-                .sort(
-                    (left, right) =>
-                        right.runNumber - left.runNumber ||
-                        right.runAttempt - left.runAttempt,
-                );
-
-            for (const run of runs) {
-                if (artifactRequests >= BETA_MAX_ARTIFACT_REQUESTS) return null;
-                artifactRequests += 1;
-
-                const artifactsResponse = await githubFetchForUpdate<{
-                    artifacts?: ArtifactResponse[];
-                }>(
-                    `https://api.github.com/repos/${UPDATE_REPO}/actions/runs/${run.id}/artifacts?per_page=100`,
-                );
-                const rawArtifacts = Array.isArray(artifactsResponse?.artifacts)
-                    ? artifactsResponse.artifacts
-                    : [];
-                const build = collectBuildArtifacts(rawArtifacts, run);
-                if (!build) continue;
-
-                return {
-                    runId: run.id,
-                    runNumber: run.runNumber,
-                    runAttempt: build.attempt,
-                    workflowName: run.name || "CI Build",
-                    headSha: run.headSha,
-                    htmlUrl:
-                        run.htmlUrl ||
-                        `https://github.com/${UPDATE_REPO}/actions/runs/${run.id}`,
-                    createdAt: run.createdAt,
-                    updatedAt: run.updatedAt,
-                    buildLabel: `beta #${run.runNumber}.${build.attempt}`,
-                    version: build.version,
-                    artifacts: build.artifacts,
-                };
+        const byPlatform = new Map<BetaPlatform, BetaArtifact>();
+        for (const item of latest) {
+            if (!byPlatform.has(item.parsed.platform)) {
+                byPlatform.set(item.parsed.platform, item.artifact);
             }
-
-            if (rawRuns.length < BETA_RUNS_PER_PAGE) break;
         }
+        if (byPlatform.size === 0) return null;
 
-        return null;
+        const artifacts = [...byPlatform.values()].sort((left, right) =>
+            left.platform.localeCompare(right.platform),
+        );
+        const releaseId = Number(raw.id);
+        const headSha = readString(raw.target_commitish).toLowerCase();
+        const createdAt =
+            readString(raw.published_at) || readString(raw.created_at);
+
+        return {
+            runId:
+                Number.isSafeInteger(releaseId) && releaseId > 0
+                    ? releaseId
+                    : 0,
+            runNumber: latestRunNumber,
+            runAttempt: latestAttempt,
+            workflowName: readString(raw.name) || "RC Release",
+            headSha: SHA_PATTERN.test(headSha) ? headSha : "",
+            htmlUrl:
+                readString(raw.html_url) ||
+                `https://github.com/${UPDATE_REPO}/releases/tag/${RC_RELEASE_TAG}`,
+            createdAt,
+            updatedAt: readString(raw.updated_at) || createdAt,
+            buildLabel: `beta #${latestRunNumber}.${latestAttempt}`,
+            version:
+                latest.find((item) => item.artifact.version)?.artifact.version ??
+                "",
+            artifacts,
+        };
     } catch (error) {
         if (isGithubStatus(error, 404)) return null;
         throw error;
@@ -604,7 +443,7 @@ let betaCheckCache: { at: number; value: BetaCheckResult } | null = null;
 let betaCheckInflight: Promise<BetaCheckResult> | null = null;
 
 /**
- * 检查 GitHub Actions 上是否存在比当前安装构建更新的 Beta 产物。
+ * 检查 RC 预发布中是否存在比当前安装构建更新的 Beta 产物。
  * 默认命中 5 分钟缓存；`{ force: true }` 用于设置页手动检查。
  */
 export async function checkForBetaUpdate(options?: {
@@ -618,7 +457,7 @@ export async function checkForBetaUpdate(options?: {
         cacheable &&
         !options?.force &&
         betaCheckCache &&
-        Date.now() - betaCheckCache.at < ARTIFACT_CACHE_TTL_MS
+        Date.now() - betaCheckCache.at < BETA_CACHE_TTL_MS
     ) {
         return betaCheckCache.value;
     }

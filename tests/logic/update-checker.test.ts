@@ -325,51 +325,36 @@ describe("selectBetaArtifact", () => {
   });
 });
 
-describe("beta update API", () => {
+describe("beta update API (RC prerelease)", () => {
   const originalFetch = globalThis.fetch;
   const sha = "3134571ab0b53ccd140f692f62d8008b5f11acf5";
-  const repository = { id: 1101939861, full_name: UPDATE_REPO };
 
-  function makeRun(overrides: Record<string, unknown> = {}) {
+  function makeAsset(name: string, overrides: Record<string, unknown> = {}) {
     return {
-      id: 39046353875,
-      run_number: 170,
-      run_attempt: 1,
-      name: "tauri-ci",
-      path: ".github/workflows/main.yml",
-      head_branch: "main",
-      head_sha: sha,
-      event: "workflow_dispatch",
-      status: "completed",
-      conclusion: "success",
-      html_url: "https://github.com/AstralSightStudios/AstroBoxCreatorConsole/actions/runs/39046353875",
-      created_at: "2026-10-17T15:44:14Z",
-      updated_at: "2026-10-17T15:52:38Z",
-      repository,
-      head_repository: repository,
+      id: 1,
+      name,
+      size: 1024,
+      browser_download_url: `https://github.com/${UPDATE_REPO}/releases/download/rc/${name}`,
       ...overrides,
     };
   }
 
-  function makeArtifact(
-    name: string,
-    run: ReturnType<typeof makeRun>,
+  function makeRelease(
+    assets: unknown[],
     overrides: Record<string, unknown> = {},
   ) {
     return {
-      id: 1,
-      name,
-      size_in_bytes: 1024,
-      archive_download_url: `https://api.github.com/repos/${UPDATE_REPO}/actions/artifacts/1/zip`,
-      expires_at: "2099-01-01T00:00:00Z",
-      expired: false,
-      workflow_run: {
-        id: run.id,
-        repository_id: repository.id,
-        head_repository_id: repository.id,
-        head_branch: run.head_branch,
-        head_sha: sha,
-      },
+      id: 987654321,
+      name: "AstroBox CreatorConsole RC",
+      tag_name: "rc",
+      html_url: `https://github.com/${UPDATE_REPO}/releases/tag/rc`,
+      created_at: "2026-10-17T15:44:14Z",
+      published_at: "2026-10-17T15:52:38Z",
+      updated_at: "2026-10-17T15:52:38Z",
+      target_commitish: sha,
+      prerelease: true,
+      draft: false,
+      assets,
       ...overrides,
     };
   }
@@ -392,25 +377,13 @@ describe("beta update API", () => {
     globalThis.fetch = originalFetch;
   });
 
-  test("compares against installed run and ignores untrusted runs", async () => {
-    const trusted = makeRun();
-    const untrusted = makeRun({ id: 2, run_number: 200, head_branch: "dev" });
-    const artifacts = [
-      makeArtifact("astrobox-creator-console-0.4.0-170.1-windows", trusted),
-      makeArtifact("astrobox-creator-console-0.4.0-170.1-linux", trusted, {
-        id: 2,
-      }),
-    ];
-
-    mockApi((url) => {
-      if (url.includes("/actions/workflows/main.yml/runs")) {
-        return { workflow_runs: [untrusted, trusted] };
-      }
-      if (url.includes(`/actions/runs/${trusted.id}/artifacts`)) {
-        return { artifacts };
-      }
-      return undefined;
-    });
+  test("maps RC release assets and compares against the installed run", async () => {
+    mockApi(() =>
+      makeRelease([
+        makeAsset("astrobox-creator-console-0.4.0-170.1-windows"),
+        makeAsset("astrobox-creator-console-0.4.0-170.1-linux", { id: 2 }),
+      ]),
+    );
 
     const result = await checkForBetaUpdate({
       force: true,
@@ -428,32 +401,29 @@ describe("beta update API", () => {
     expect(result.prompt.info.runNumber).toBe(170);
     expect(result.prompt.info.runAttempt).toBe(1);
     expect(result.prompt.info.buildLabel).toBe("beta #170.1");
+    expect(result.prompt.info.version).toBe("0.4.0");
+    expect(result.prompt.info.headSha).toBe(sha);
+    expect(result.prompt.info.workflowName).toBe("AstroBox CreatorConsole RC");
     expect(result.prompt.info.artifacts.map((item) => item.platform)).toEqual([
       "linux",
       "windows",
     ]);
+    expect(result.prompt.info.artifacts[0].downloadUrl).toContain(
+      "/releases/download/rc/",
+    );
   });
 
-  test("accepts version-tag runs as trusted builds", async () => {
-    const tagRun = makeRun({ id: 5, run_number: 172, head_branch: "v0.5.0" });
-    const artifacts = [
-      makeArtifact("astrobox-creator-console-0.5.0-172.1-windows", tagRun),
-    ];
-
-    mockApi((url) => {
-      if (url.includes("/actions/workflows/main.yml/runs")) {
-        return { workflow_runs: [tagRun] };
-      }
-      if (url.includes(`/actions/runs/${tagRun.id}/artifacts`)) {
-        return { artifacts };
-      }
-      return undefined;
-    });
+  test("accepts prerelease versions in asset names", async () => {
+    mockApi(() =>
+      makeRelease([
+        makeAsset("astrobox-creator-console-1.2.3-beta.1-42.12-android"),
+      ]),
+    );
 
     const result = await checkForBetaUpdate({
       force: true,
       installedBuild: {
-        ciRunNumber: 171,
+        ciRunNumber: 41,
         ciRunAttempt: 1,
         commitSha: "",
         sourceDirty: false,
@@ -462,25 +432,17 @@ describe("beta update API", () => {
 
     expect(result.status).toBe("available");
     if (result.status !== "available") return;
-    expect(result.prompt.info.runNumber).toBe(172);
-    expect(result.prompt.info.version).toBe("0.5.0");
+    expect(result.prompt.info.runNumber).toBe(42);
+    expect(result.prompt.info.runAttempt).toBe(12);
+    expect(result.prompt.info.version).toBe("1.2.3-beta.1");
   });
 
-  test("does not report an update when already on the latest run", async () => {
-    const trusted = makeRun();
-    const artifacts = [
-      makeArtifact("astrobox-creator-console-0.4.0-170.1-windows", trusted),
-    ];
-
-    mockApi((url) => {
-      if (url.includes("/actions/workflows/main.yml/runs")) {
-        return { workflow_runs: [trusted] };
-      }
-      if (url.includes(`/actions/runs/${trusted.id}/artifacts`)) {
-        return { artifacts };
-      }
-      return undefined;
-    });
+  test("does not report an update when already on the latest build", async () => {
+    mockApi(() =>
+      makeRelease([
+        makeAsset("astrobox-creator-console-0.4.0-170.1-windows"),
+      ]),
+    );
 
     const result = await checkForBetaUpdate({
       force: true,
@@ -495,30 +457,15 @@ describe("beta update API", () => {
     expect(result.status).toBe("up-to-date");
   });
 
-  test("skips expired artifacts and falls back to an older run", async () => {
-    const newest = makeRun({ id: 3, run_number: 171 });
-    const older = makeRun({ id: 4, run_number: 170 });
-    const expired = [
-      makeArtifact("astrobox-creator-console-0.4.0-171.1-windows", newest, {
-        expires_at: "2020-01-01T00:00:00Z",
-      }),
-    ];
-    const valid = [
-      makeArtifact("astrobox-creator-console-0.4.0-170.1-windows", older),
-    ];
-
-    mockApi((url) => {
-      if (url.includes("/actions/workflows/main.yml/runs")) {
-        return { workflow_runs: [newest, older] };
-      }
-      if (url.includes(`/actions/runs/${newest.id}/artifacts`)) {
-        return { artifacts: expired };
-      }
-      if (url.includes(`/actions/runs/${older.id}/artifacts`)) {
-        return { artifacts: valid };
-      }
-      return undefined;
-    });
+  test("uses the newest run/attempt and dedupes platforms", async () => {
+    mockApi(() =>
+      makeRelease([
+        makeAsset("astrobox-creator-console-0.4.0-170.1-windows"),
+        makeAsset("astrobox-creator-console-0.4.0-170.2-linux", { id: 2 }),
+        makeAsset("astrobox-creator-console-0.4.0-171.1-macos", { id: 3 }),
+        makeAsset("astrobox-creator-console-0.4.0-171.1-linux", { id: 4 }),
+      ]),
+    );
 
     const result = await checkForBetaUpdate({
       force: true,
@@ -532,64 +479,23 @@ describe("beta update API", () => {
 
     expect(result.status).toBe("available");
     if (result.status !== "available") return;
-    expect(result.prompt.info.runNumber).toBe(170);
-  });
-
-  test("uses the latest attempt and rejects attempt numbers from the future", async () => {
-    const run = makeRun({ run_attempt: 2 });
-    const artifacts = [
-      makeArtifact("astrobox-creator-console-0.4.0-170.1-windows", run),
-      makeArtifact("astrobox-creator-console-0.4.0-170.2-linux", run, {
-        id: 2,
-      }),
-      makeArtifact("astrobox-creator-console-0.4.0-170.3-macos", run, {
-        id: 3,
-      }),
-    ];
-
-    mockApi((url) => {
-      if (url.includes("/actions/workflows/main.yml/runs")) {
-        return { workflow_runs: [run] };
-      }
-      if (url.includes(`/actions/runs/${run.id}/artifacts`)) {
-        return { artifacts };
-      }
-      return undefined;
-    });
-
-    const result = await checkForBetaUpdate({
-      force: true,
-      installedBuild: {
-        ciRunNumber: 169,
-        ciRunAttempt: 1,
-        commitSha: "",
-        sourceDirty: false,
-      },
-    });
-
-    expect(result.status).toBe("available");
-    if (result.status !== "available") return;
-    expect(result.prompt.info.runAttempt).toBe(2);
+    expect(result.prompt.info.runNumber).toBe(171);
+    expect(result.prompt.info.runAttempt).toBe(1);
     expect(result.prompt.info.artifacts.map((item) => item.platform)).toEqual([
       "linux",
+      "macos",
     ]);
   });
 
-  test("accepts legacy artifact names on the first attempt", async () => {
-    const run = makeRun();
-    const artifacts = [makeArtifact("tauri-build-windows-latest", run)];
+  test("returns none when the release has no parseable assets", async () => {
+    mockApi(() =>
+      makeRelease([
+        makeAsset("tauri-build-windows-latest"),
+        makeAsset("astrobox-creator-console-0.4.0-170-windows"),
+      ]),
+    );
 
-    mockApi((url) => {
-      if (url.includes("/actions/workflows/main.yml/runs")) {
-        return { workflow_runs: [run] };
-      }
-      if (url.includes(`/actions/runs/${run.id}/artifacts`)) {
-        return { artifacts };
-      }
-      return undefined;
-    });
-
-    const firstAttempt = await checkForBetaUpdate({
+    const result = await checkForBetaUpdate({
       force: true,
       installedBuild: {
         ciRunNumber: 169,
@@ -598,9 +504,58 @@ describe("beta update API", () => {
         sourceDirty: false,
       },
     });
-    expect(firstAttempt.status).toBe("available");
-    if (firstAttempt.status === "available") {
-      expect(firstAttempt.prompt.info.artifacts[0].platform).toBe("windows");
-    }
+
+    expect(result.status).toBe("none");
+  });
+
+  test("falls back to commit comparison for non-CI builds", async () => {
+    const installedSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    mockApi((url) => {
+      if (url.includes("/releases/tags/rc")) {
+        return makeRelease([
+          makeAsset("astrobox-creator-console-0.4.0-170.1-windows"),
+        ]);
+      }
+      if (url.includes("/compare/")) return { status: "ahead" };
+      return undefined;
+    });
+
+    const result = await checkForBetaUpdate({
+      force: true,
+      installedBuild: {
+        ciRunNumber: 0,
+        ciRunAttempt: 0,
+        commitSha: installedSha,
+        sourceDirty: false,
+      },
+    });
+
+    expect(result.status).toBe("available");
+    if (result.status !== "available") return;
+    expect(result.prompt.comparison).toBe("update");
+  });
+
+  test("treats a non-SHA target_commitish as an unknown comparison", async () => {
+    mockApi(() =>
+      makeRelease(
+        [makeAsset("astrobox-creator-console-0.4.0-170.1-windows")],
+        { target_commitish: "main" },
+      ),
+    );
+
+    const result = await checkForBetaUpdate({
+      force: true,
+      installedBuild: {
+        ciRunNumber: 0,
+        ciRunAttempt: 0,
+        commitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        sourceDirty: false,
+      },
+    });
+
+    expect(result.status).toBe("available");
+    if (result.status !== "available") return;
+    expect(result.prompt.info.headSha).toBe("");
+    expect(result.prompt.comparison).toBe("unknown");
   });
 });

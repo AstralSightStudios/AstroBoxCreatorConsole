@@ -13,7 +13,7 @@ import BetaUpdateAvailableDialog from "./BetaUpdateAvailableDialog";
 // 启动后延迟检查，避免与首屏加载抢网络
 const CHECK_DELAY_MS = 5_000;
 
-/** 应用启动时静默检查一次 GitHub Actions 最新 artifact，有新版且未被忽略时弹窗提示。 */
+/** 应用启动时静默检查一次 RC 预发布，有新版且未被忽略时弹窗提示。 */
 export default function AutoBetaUpdateChecker() {
   const [prompt, setPrompt] = useState<BetaUpdatePrompt | null>(null);
   const [open, setOpen] = useState(false);

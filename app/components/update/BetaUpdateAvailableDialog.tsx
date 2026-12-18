@@ -36,15 +36,12 @@ function formatSize(bytes: number): string {
   return mb >= 1024 ? `${(mb / 1024).toFixed(2)} GB` : `${mb.toFixed(2)} MB`;
 }
 
-/**
- * GitHub Actions 的构建摘要页。带 `/attempts/{n}` 才能定位到实际产出该构建的
- * 那次 attempt；用户在这个页面里按平台自行选择 artifact 下载。
- */
-function buildBetaRunUrl(info: BetaArtifactInfo): string {
-  const base = (
-    info.htmlUrl || `https://github.com/${UPDATE_REPO}/actions/runs/${info.runId}`
-  ).replace(/\/+$/, "");
-  return info.runAttempt > 0 ? `${base}/attempts/${info.runAttempt}` : base;
+/** RC 预发布页面；所有平台的安装包都作为 release 附件放在这里。 */
+function buildBetaReleaseUrl(info: BetaArtifactInfo): string {
+  return (
+    info.htmlUrl ||
+    `https://github.com/${UPDATE_REPO}/releases/tag/rc`
+  );
 }
 
 export default function BetaUpdateAvailableDialog({
@@ -65,8 +62,8 @@ export default function BetaUpdateAvailableDialog({
   const notesHtml = useMemo(() => {
     if (!prompt || !info) return "";
     const lines = [
-      t("**工作流：** {1}", [info.workflowName]),
-      t("**运行编号：** #{1}.{2}", [info.runNumber, info.runAttempt]),
+      t("**发布：** {1}", [info.workflowName]),
+      t("**构建编号：** #{1}.{2}", [info.runNumber, info.runAttempt]),
       t("**提交：** `{1}`", [info.headSha.slice(0, 7)]),
       t("**构建时间：** {1}", [info.createdAt]),
       t("**当前构建：** {1}", [prompt.currentBuildLabel]),
@@ -89,7 +86,7 @@ export default function BetaUpdateAvailableDialog({
 
   if (!info) return null;
 
-  const buildUrl = buildBetaRunUrl(info);
+  const buildUrl = buildBetaReleaseUrl(info);
 
   const handleOpenBuildPage = () => {
     if (isTauriRuntime()) {
@@ -117,7 +114,7 @@ export default function BetaUpdateAvailableDialog({
           {t("发现新的 Beta 构建 #")}{info.runNumber}.{info.runAttempt}
         </Dialog.Title>
         <Dialog.Description size="2" className="mb-3 text-white/55">
-          {t("构建产物需要前往 GitHub Actions 的构建摘要页，按自己的平台手动下载。")}</Dialog.Description>
+          {t("构建产物已作为 RC 预发布上传，可前往 GitHub Release 页面直接下载。")}</Dialog.Description>
 
         <ScrollArea className="mb-3 max-h-[var(--ui-viewport-height-42pct)] overflow-hidden rounded-lg border border-white/10 bg-white/[0.02]">
           <div className="min-w-0 break-words p-3 text-[13px] leading-relaxed text-white/80">

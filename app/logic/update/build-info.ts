@@ -3,7 +3,7 @@
  *
  * CI 构建由 `vite.config.ts` 在打包时把 run number / attempt / commit 注入为
  * 全局常量 `__ABCC_BUILD_INFO__`；本地构建则回退到 Vite 配置读取到的 git 状态。
- * 这些信息用于判断 GitHub Actions 上的最新 Beta 产物是否比当前安装的构建更新，
+ * 这些信息用于判断 RC 预发布中的最新 Beta 产物是否比当前安装的构建更新，
  * 避免出现「每次启动都提示发现新 Beta」的问题。
  */
 export interface InstalledBuildInfo {
