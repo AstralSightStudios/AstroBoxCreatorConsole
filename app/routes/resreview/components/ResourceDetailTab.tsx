@@ -10,7 +10,6 @@ import {
   useAuthorsProStatuses,
   hasCreatorPro,
   vipTierLabel,
-  isVipActive,
   type AuthorProStatus,
 } from "../owner-pro";
 import { EyeSlash } from "@phosphor-icons/react";
@@ -392,10 +391,10 @@ function ResourceDetailView({
                 {authors.length > 0 ? (
                   authors.map((author, i) => {
                     const status = author.bindABAccount
-                      ? authorProStatuses[author.name] ?? { state: "loading" as const }
+                      ? authorProStatuses[author.name.trim()] ?? { state: "loading" as const }
                       : null;
                     const user = status?.state === "found" ? status.user : null;
-                    const canOpen = Boolean(user?.userId);
+                    const canOpen = Boolean(user?.userId && accountState.astrobox?.roles?.some(r => r === "admin" || r === "moderator"));
                     const avatar = user?.avatar || "";
                     return (
                       <div
@@ -429,7 +428,8 @@ function ResourceDetailView({
                             </span>
                           </button>
                         ) : (
-                          <span className="min-w-0 flex-1 break-all text-white">
+                          <span className="flex min-w-0 flex-1 items-center gap-2 break-all text-white">
+                            {avatar && <img src={avatar} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />}
                             {author.name}
                           </span>
                         )}
@@ -557,22 +557,19 @@ function ProBadge({ status }: { status: AuthorProStatus }) {
     case "not-found":
       return <span className={`${base} border-red-400/30 bg-red-500/10 text-red-300`}>{t("用户名未匹配账户")}</span>;
     case "error":
-      return <span className={`${base} border-red-400/30 bg-red-500/10 text-red-300`}>{t("查询失败")}</span>;
+      return <span title={status.message} className={`${base} border-red-400/30 bg-red-500/10 text-red-300`}>{t("查询失败")}</span>;
     case "found": {
       const { user } = status;
-      const active = isVipActive(user.vip, user.vipExpireMap);
-      const pro = hasCreatorPro(user.vip) && active;
+      const pro = hasCreatorPro(user.vip);
       if (pro) {
         return (
           <span className={`${base} border-emerald-500/40 bg-emerald-500/15 text-emerald-300`}>
             {t("有")} {vipTierLabel(user.vip)} {t("权益")}</span>
         );
       }
-      const expired = !active && user.vip !== "None";
       return (
         <span className={`${base} border-white/10 bg-white/5 text-white/45`}>
           {vipTierLabel(user.vip)}
-          {expired ? t("（已过期）") : ""}
         </span>
       );
     }

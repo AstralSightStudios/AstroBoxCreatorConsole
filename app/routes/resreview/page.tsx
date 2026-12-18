@@ -796,10 +796,14 @@ export default function ResourceReviewPage() {
       setFiles(nextFiles);
 
       // 资源行解析完成一个就先展示一个，不必等全部 manifest 都返回。
+      const reviewScope = source === "resource" && env.id === "official" && actor && !auditMode &&
+        !accountState.astrobox?.roles?.some(r => r === "admin" || r === "moderator")
+          ? { pr: number, sha: pull.head.sha } : undefined;
+      const scoped = (preview: PrResourcePreview) => reviewScope ? { ...preview, reviewScope } : preview;
       const previewSlots: Array<PrResourcePreview | undefined> = [];
       const publishPreview = (preview: PrResourcePreview, index: number) => {
         if (callId !== loadDetailRef.current) return;
-        previewSlots[index] = preview;
+        previewSlots[index] = scoped(preview);
         setResourcePreviews(
           previewSlots.filter(
             (item): item is PrResourcePreview => Boolean(item),
@@ -830,7 +834,7 @@ export default function ResourceReviewPage() {
               )
             : [];
       if (callId !== loadDetailRef.current) return;
-      setResourcePreviews(nextResourcePreviews);
+      setResourcePreviews(nextResourcePreviews.map(scoped));
 
       // 资源行已经就绪，先结束 loading 再执行标签副作用；图片等展示资源
       // 由 loadingDetail 关闭后再开始请求，避免和收尾请求抢带宽。
@@ -886,7 +890,8 @@ export default function ResourceReviewPage() {
   // 检测当前 PR 的审核通知（NEEDFIX / 关闭 / 拒绝）是否送达 AstroBox 信箱，
   // 结果按评论回填：送达状态与重发入口都挂在对应评论上，PR 概览不再单独展示。
   useEffect(() => {
-    if (!openNumber || openSource !== "resource") {
+    if (!openNumber || openSource !== "resource" || actor) {
+      setCheckingNoticeStatus(false);
       setNoticeStatusByCommentId({});
       return;
     }
@@ -938,6 +943,7 @@ export default function ResourceReviewPage() {
     resourcePreviews,
     accountState.astrobox?.token,
     noticeStatusTick,
+    actor?.id,
   ]);
 
   const visiblePulls = useMemo(() => {

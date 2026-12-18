@@ -113,7 +113,22 @@ export type Report = {
   coreSince?: string;
   periods: { id: string; name: string; hours: number; periods: { from: number; to: number }[] }[];
 };
+type Configs = import("./admin").AdminResourceCommerceConfigs;
+type ReviewSku = Pick<
+  Configs["skus"][number],
+  "deviceId" | "platform" | "externalProductId" | "externalSkuId" | "validationStatus" | "enabled" | "isPaid"
+> & { hasBuyUrl: boolean };
+interface ReviewCommerce {
+  resourceId: string;
+  skus: ReviewSku[];
+  inheritedSkus: ReviewSku[];
+  fileKeys: Pick<Configs["fileKeys"][number], "deviceId" | "firstOwnerId" | "encryptedFileHash">[];
+  products: Pick<Configs["products"][number], "platform" | "externalProductId" | "validationStatus">[];
+  externalAuthorizations: { deviceId: string; sellerUserId: string; enabled: boolean }[];
+}
 export const ReviewerApi = {
+  commerce: (pr: number, sha: string) =>
+    sendApiRequest<ReviewCommerce>(`/reviewer/pulls/${pr}/commerce?sha=${sha}`, "GET"),
   report: (params: string) => sendApiRequest<Report>("/reviewer/report?" + params, "GET"),
   trace: (pr: number) => sendApiRequest<ReviewEvent[]>(`/reviewer/trace/${pr}`, "GET"),
   incident: (pr: number, input: IncidentInput) =>

@@ -85,7 +85,8 @@ export interface CommerceSku {
   externalSkuId: string;
   isPaid: boolean;
   enabled: boolean;
-  buyUrl: string;
+  buyUrl?: string;
+  hasBuyUrl?: boolean;
   validationStatus?: string;
 }
 
@@ -263,7 +264,7 @@ export function evaluateDeviceGates(input: {
       if (!productKeys.has(`${sku.platform}:${sku.externalProductId}`)) {
         issues.push("product");
       }
-      if (!sku.buyUrl.trim()) issues.push("buyUrl");
+      if (!(sku.hasBuyUrl ?? sku.buyUrl?.trim())) issues.push("buyUrl");
       for (const issue of issues) missingPurchase.add(issue);
       if (issues.length === 0) purchaseUsable = true;
     }

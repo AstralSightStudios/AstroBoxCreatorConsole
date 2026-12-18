@@ -22,7 +22,6 @@ import {
 import {
   resolveAuthorProStatuses,
   hasCreatorPro,
-  isVipActive,
   vipTierLabel,
   type AuthorProStatus,
 } from "./owner-pro";
@@ -107,6 +106,7 @@ import {
   fetchNgPluginIndex,
   ngPluginDisplayName,
 } from "~/logic/publish/plugin-repo";
+import { ReviewerApi } from "~/api/astrobox/reviewer";
 import { AdminApi } from "~/api/astrobox/admin";
 import { decryptReviewPackage } from "./package-decrypt";
 import {
@@ -128,6 +128,7 @@ import {
   findEnabledPaidSkus,
   findPaidTypeMismatch,
   type PaidTypeMismatch,
+  type PaidTypeSku,
 } from "~/logic/publish/paid-type-consistency";
 import {
   judgePackageDisplayName,
@@ -226,6 +227,7 @@ export interface ImageSizeInfo {
 
 export interface ResourceRuleCheckResult {
   checks: RuleCheckItem[];
+  cacheable?: boolean;
   packageChecks: PackageCheckResult[];
   imageSizes: ImageSizeInfo[];
   repoTruncated?: boolean;
@@ -1759,6 +1761,17 @@ export async function runResourceRuleChecks(options: {
     })(),
   });
 
+  const rawAuthors = manifestItem?.author;
+  const authorsList = Array.isArray(rawAuthors) ? rawAuthors : [];
+  // 口径与发布端共用（~/logic/publish/author-match），避免两边漂移。
+  const declaredBoundNames = collectBoundAuthorNames(authorsList);
+  const declaredUnboundNames = collectUnboundAuthorNames(authorsList);
+
+  // 共用同一份作者快照，避免付费配置与比例检查拿到不同的会员状态。
+  const boundStatuses = astroboxToken && declaredBoundNames.length
+    ? resolveAuthorProStatuses(declaredBoundNames, astroboxToken)
+    : null;
+
   // --- 加密与付费配置（查询始终执行，判定按开关分流） ---
   // 服务端加密文件密钥有两处用途：判定「是否加密上传却没开启
   // ext.enableAstroBoxCreatorFeatures」，以及供下方「包体内容校验」识别密文。
@@ -1799,13 +1812,13 @@ export async function runResourceRuleChecks(options: {
 
   if (astroboxToken && cryptoResourceId) {
     try {
-      // 审核人不是资源作者，卖家专属接口会因所有权校验返回
-      // “Resource is not owned by seller”。此处改用管理员接口按资源 ID 查询，
-      // 该接口返回该资源的 fileKeys / skus / products / externalAuthorizations。
-      const configs = await AdminApi.orders.resourceConfigs({
-        resourceId: cryptoResourceId,
-        limit: 500,
-      });
+      // Only the metadata of the verified submission is available to delegated reviewers.
+      const configs = preview.reviewScope
+        ? await ReviewerApi.commerce(preview.reviewScope.pr, preview.reviewScope.sha)
+        : await AdminApi.orders.resourceConfigs({ resourceId: cryptoResourceId, limit: 500 });
+      if ("resourceId" in configs && configs.resourceId !== cryptoResourceId) {
+        throw new Error("投稿与资源 ID 不一致，请刷新投稿后重试");
+      }
       encryptedDeviceSet = new Set(configs.fileKeys.map((k) => k.deviceId));
       encryptedHashSet = new Set(
         configs.fileKeys.map((k) => k.encryptedFileHash).filter(Boolean),
@@ -1814,9 +1827,9 @@ export async function runResourceRuleChecks(options: {
       // 目录付费类型一致性：存在启用中的付费 SKU 就说明资源在走 AB 授权
       // 分发（用户必须购买才能解锁），此时 paid_type 不能仍标为免费。
       // 换 ID 迁移时旧 ID 上的付费配置会在合入后迁移到新 ID，一并计入。
-      let skusForPaidType = configs.skus;
+      let skusForPaidType: PaidTypeSku[] = "inheritedSkus" in configs ? [...configs.skus, ...configs.inheritedSkus] : configs.skus;
       const inheritedId = toNonEmptyString(preview.originalId);
-      if (inheritedId && inheritedId !== cryptoResourceId) {
+      if (!preview.reviewScope && inheritedId && inheritedId !== cryptoResourceId) {
         try {
           const inherited = await AdminApi.orders.resourceConfigs({
             resourceId: inheritedId,
@@ -1848,9 +1861,7 @@ export async function runResourceRuleChecks(options: {
               : "",
           )
           .find(Boolean);
-        const authorStatus = authorName
-          ? (await resolveAuthorProStatuses([authorName], astroboxToken))[authorName]
-          : undefined;
+        const authorStatus = authorName && boundStatuses ? (await boundStatuses)[authorName] : undefined;
         const sellerUserId =
           authorStatus?.state === "found" ? authorStatus.user.userId : undefined;
 
@@ -2567,19 +2578,12 @@ export async function runResourceRuleChecks(options: {
 
   // --- check: 作者绑定 AstroBox 声明有效 ---
   // 只校验「声明已绑定 AstroBox」的作者能否匹配到真实账户，与 Creator Pro 权益分开。
-  const rawAuthors = manifestItem?.author;
-  const authorsList = Array.isArray(rawAuthors) ? rawAuthors : [];
-  // 口径与发布端共用（~/logic/publish/author-match），避免两边漂移。
-  const declaredBoundNames = collectBoundAuthorNames(authorsList);
-  const declaredUnboundNames = collectUnboundAuthorNames(authorsList);
-
   let paidRatioResults: PaidRatioResult[] = [];
   let resolvedAuthorStatuses: Record<string, AuthorProStatus> | null = null;
 
   // --- check: 至少一个作者关联 AstroBox 账号 ---
-  // 纯结构检查，不做任何账号反查：署名能不能对上真实账号只有 AstroBox 管理员查得了，
-  // 那是下面「作者绑定 AstroBox 声明有效」那条的职责。这里只保证 manifest 里至少
-  // 有一条 author 声明了关联——一个都没有的话资源归属不到任何人，Creator Pro 权益、
+  // 这里只做结构检查，署名能否匹配账号由下一条验证。
+  // 保证 manifest 里至少有一条 author 声明了关联——一个都没有的话资源归属不到任何人，Creator Pro 权益、
   // 2 免费 : 1 付费比例、加密与付费门槛、审核通知收件人全部无从谈起。
   if (declaredBoundNames.length > 0) {
     checks.push({
@@ -2614,7 +2618,7 @@ export async function runResourceRuleChecks(options: {
       detail: `未登录 AstroBox，无法验证绑定声明：${declaredBoundNames.join("、")}`,
     });
   } else {
-    const authorStatuses = await resolveAuthorProStatuses(declaredBoundNames, astroboxToken);
+    const authorStatuses = await boundStatuses!;
     resolvedAuthorStatuses = authorStatuses;
     const notFound = declaredBoundNames.filter(
       (n) => authorStatuses[n]?.state === "not-found",
@@ -2667,25 +2671,18 @@ export async function runResourceRuleChecks(options: {
       detail: "未登录 AstroBox，无法查询作者 Creator Pro 权益",
     });
   } else {
-    const statuses = resolvedAuthorStatuses;
-    const foundStatuses = declaredBoundNames
-      .map((n) => statuses[n])
-      .filter(
-        (s): s is Extract<AuthorProStatus, { state: "found" }> => s?.state === "found",
-      );
-    const allHavePro =
-      foundStatuses.length === declaredBoundNames.length &&
-      foundStatuses.every(
-        (s) => hasCreatorPro(s.user.vip) && isVipActive(s.user.vip, s.user.vipExpireMap),
-      );
+    // 与比例检查使用同一位归属作者，联名作者不改变该资源的豁免资格。
+    const owner = resolvedAuthorStatuses[ratioAuthorName];
+    const user = owner?.state === "found" ? owner.user : null;
+    const pro = user && hasCreatorPro(user.vip);
     checks.push({
       title: "作者 Creator Pro 权益",
-      status: allHavePro ? "pass" : "warn",
-      // 逐个作者的权益在「资源信息」Tab 的作者列表里已有徽章展示，
-      // 这里只给结论，不重复罗列。
-      detail: allHavePro
-        ? "绑定作者均持有有效 Creator Pro 权益，不受付费/免费比例限制"
-        : "存在无有效 Creator Pro 权益的绑定作者，其已发布资源需遵循免费与付费比例规则",
+      status: pro ? "pass" : "warn",
+      detail: !user
+        ? "无法确认归属作者的会员档位，请核对账号并重新检查"
+        : pro
+          ? `${ratioAuthorName} 持有有效 Creator Pro 权益，不受付费/免费比例限制`
+          : `${ratioAuthorName} 当前会员档位为「${vipTierLabel(user.vip)}」，需校验付费/免费比例`,
     });
   }
 
@@ -2794,7 +2791,7 @@ export async function runResourceRuleChecks(options: {
         // 没有管理员角色时查不到加密配置（encryptedDeviceSet 为 null），认不出的包体也去
         // 服务端按哈希问一次密钥：没登记就是普通包体。
         const askServerForKey =
-          Boolean(astroboxToken && cryptoResourceId) &&
+          !preview.reviewScope && Boolean(astroboxToken && cryptoResourceId) &&
           encryptedDeviceSet === null &&
           result.detectedType === "binary";
         let hash: string | undefined;
@@ -2812,7 +2809,9 @@ export async function runResourceRuleChecks(options: {
           encrypted = true;
         }
         // 审核员可以直接解密：解开后按明文照常跑下面的全部校验。超大包只取了头部，解不了。
-        if ((encrypted || askServerForKey) && !result.skipped && cryptoResourceId) {
+        if (encrypted && preview.reviewScope) {
+          result.decryptError = "密文内容需由有解密权限的管理员核对";
+        } else if ((encrypted || askServerForKey) && !result.skipped && cryptoResourceId) {
           hash ??= await computePackageHash(new Blob([bytes as BlobPart]));
           const outcome = await decryptReviewPackage(bytes, cryptoResourceId, hash);
           if (outcome.status === "decrypted") {
@@ -3206,7 +3205,10 @@ export async function runResourceRuleChecks(options: {
     });
   }
 
-  return { checks, packageChecks, imageSizes, repoTruncated, paidRatioChecks: paidRatioResults };
+  const cacheable = !cryptoCheckError &&
+    !Object.values(resolvedAuthorStatuses ?? {}).some(s => s.state === "error" || s.state === "not-found") &&
+    !paidRatioResults.some(r => r.status === "unresolved");
+  return { checks, packageChecks, imageSizes, repoTruncated, paidRatioChecks: paidRatioResults, cacheable };
 }
 
 function csvRestypeOf(entry: PrResourcePreview["entry"]): string {

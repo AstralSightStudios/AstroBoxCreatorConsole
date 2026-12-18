@@ -27,6 +27,8 @@ export interface ResourcePackagePreview {
 }
 
 export interface PrResourcePreview {
+  /** Only the current official submission can use the delegated review projection. */
+  reviewScope?: { pr: number; sha: string };
   entry: CatalogEntry;
   baseEntry?: CatalogEntry;
   ref: string;

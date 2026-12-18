@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { authorQueryKey } from "../owner-pro";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
@@ -153,10 +155,12 @@ export function RuleCheckPanel({ resources, prFiles, onJumpToResourceImage }: Ru
     reloadTick,
   );
 
+  const queryClient = useQueryClient();
   const reload = useCallback(() => {
     resetPaidRatioCaches();
+    void queryClient.invalidateQueries({ queryKey: authorQueryKey });
     setReloadTick((n) => n + 1);
-  }, []);
+  }, [queryClient]);
 
   if (resources.length === 0) {
     return <p className="text-sm text-white/45">{t("没有从目录 diff 中识别到资源条目。")}</p>;

@@ -118,7 +118,7 @@ describe("规则检查结果缓存", () => {
   });
 });
 
-describe("findRuleCheckResult（不看账号，按同一次提交找结果）", () => {
+describe("findRuleCheckResult（同一登录态，按同一次提交找结果）", () => {
   const marked = (title: string): ResourceRuleCheckResult => ({
     checks: [{ title, status: "pass", detail: "" }],
     packageChecks: [],
@@ -133,7 +133,9 @@ describe("findRuleCheckResult（不看账号，按同一次提交找结果）", 
       now,
     );
     // AI 草稿拿不到面板当时用的是哪个读取账号
-    expect(findRuleCheckResult(preview(), pullFiles(), now + 1000)).toEqual(marked("a"));
+    expect(findRuleCheckResult(preview(), pullFiles(), now + 1000, "astro-a")).toEqual(marked("a"));
+    expect(findRuleCheckResult(preview(), pullFiles(), now + 1000, "astro-b")).toBeUndefined();
+    expect(findRuleCheckResult(preview(), pullFiles(), now + 1000)).toBeUndefined();
   });
 
   test("同一次提交有多份结果时取最近的", () => {
@@ -161,4 +163,11 @@ describe("findRuleCheckResult（不看账号，按同一次提交找结果）", 
     writeRuleCheckCache(buildRuleCheckCacheKey(preview(), pullFiles(), "token-a"), marked("a"), now);
     expect(findRuleCheckResult(preview(), pullFiles(), now + 10 * 60 * 1000)).toBeUndefined();
   });
+});
+
+test("failed entitlement check clears the prior success and stays retryable", () => {
+  const key = buildRuleCheckCacheKey(preview(),pullFiles(),"reader","reviewer");
+  writeRuleCheckCache(key,checkResult());
+  writeRuleCheckCache(key,{...checkResult(),cacheable:false});
+  expect(readRuleCheckCache(key)).toBeUndefined();
 });

@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { getPublicProfile, type PublicProfile } from "~/api/astrobox/profile";
 import { fetchCatalogEntries, type CatalogEntry } from "~/logic/publish/catalog";
 import { isPaidDirectoryType } from "~/logic/publish/paid-type-consistency";
-import { hasCreatorPro, isVipActive, type AuthorProStatus } from "../owner-pro";
+import { hasCreatorPro, type AuthorProStatus } from "../owner-pro";
 import type { VipTier } from "~/api/astrobox/admin";
 
 export type PaidKind = "free" | "paid";
@@ -125,12 +124,10 @@ export function mergeIncomingResource(
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
-const profileCache = new Map<string, { at: number; value: PublicProfile }>();
 let catalogCache: { at: number; promise: Promise<CatalogEntry[]> } | null = null;
 
 /** 「重新检查」时清空缓存，避免沿用上一次拿到的目录快照与账户资料。 */
 export function resetPaidRatioCaches() {
-    profileCache.clear();
     catalogCache = null;
 }
 
@@ -195,7 +192,7 @@ export async function checkPaidFreeRatioForAuthor(options: {
         return { status: "skipped", authorName, reason: "本次提交为免费资源，不改变付费/免费比例" };
     }
 
-    if (hasCreatorPro(user.vip) && isVipActive(user.vip, user.vipExpireMap)) {
+    if (hasCreatorPro(user.vip)) {
         return { status: "pro", authorName, vipTier };
     }
 
@@ -204,19 +201,8 @@ export async function checkPaidFreeRatioForAuthor(options: {
     }
 
     try {
-        const cached = profileCache.get(user.userId);
-        let profile: PublicProfile;
-        if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
-            profile = cached.value;
-        } else {
-            profile = await getPublicProfile({ userId: user.userId });
-            profileCache.set(user.userId, { at: Date.now(), value: profile });
-        }
-
         const catalogEntries = await fetchCatalogOnce(githubToken);
-        const authorResourceIds = new Set(
-            profile.resources.map((r) => (r.id || "").trim()).filter(Boolean),
-        );
+        const authorResourceIds = new Set(user.resourceIds);
         const resources: AuthorResourceInfo[] = [];
         for (const e of catalogEntries) {
             const id = (e.id || "").trim();
@@ -356,7 +342,7 @@ export function usePaidRatioStatus(options: {
             cancelled = true;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [authorName, authorState, astroboxToken, githubToken, paidKind, paidType, resourceId, originalResourceId]);
+    }, [authorName, authorState, authorProStatuses[authorName], astroboxToken, githubToken, paidKind, paidType, resourceId, originalResourceId]);
 
     return status;
 }

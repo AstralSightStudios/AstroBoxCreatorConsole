@@ -53,6 +53,7 @@ export function buildRuleCheckCacheKey(
     resource.originalId ?? "",
     hashToken(token),
     hashToken(astroboxToken),
+    resource.reviewScope ? `${resource.reviewScope.pr}@${resource.reviewScope.sha}` : "",
     filesKey,
   ].join("\n");
 }
@@ -77,6 +78,7 @@ export function writeRuleCheckCache(
 ): void {
   // 重新写入时移动到 Map 末尾，保持「最近使用」的顺序。
   cache.delete(key);
+  if (result.cacheable === false) return;
   cache.set(key, { at: now, result });
   while (cache.size > CACHE_LIMIT) {
     const oldestKey = cache.keys().next().value;
@@ -86,7 +88,7 @@ export function writeRuleCheckCache(
 }
 
 /**
- * 不看账号，只按「同一个资源、同一次提交」找最近一次的检查结果。
+ * 同一 AstroBox 登录态下允许 GitHub 读取账号轮换。
  *
  * 缓存键里带着读取账号的散列（换账号可能改变仓库可见范围），而读取账号会在多个之间轮换，
  * 面板之外的调用方（AI 审核草稿要附带自动检查结论）拿不到面板当时用的是哪一个。
@@ -96,14 +98,15 @@ export function findRuleCheckResult(
   resource: PrResourcePreview,
   prFiles: GithubPullFile[],
   now: number = Date.now(),
+  astroboxToken?: string,
 ): ResourceRuleCheckResult | undefined {
-  const reference = buildRuleCheckCacheKey(resource, prFiles, "").split("\n");
+  const reference = buildRuleCheckCacheKey(resource, prFiles, "", astroboxToken).split("\n");
   // 键的各段见 buildRuleCheckCacheKey：5、6 两段是账号散列，其余必须一致
   const matches = (key: string) => {
     const parts = key.split("\n");
     return (
       parts.length === reference.length &&
-      parts.every((part, index) => index === 5 || index === 6 || part === reference[index])
+      parts.every((part, index) => index === 5 || part === reference[index])
     );
   };
   let latest: CacheEntry | undefined;

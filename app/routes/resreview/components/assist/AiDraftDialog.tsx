@@ -216,9 +216,9 @@ export function AiDraftDialog({
   );
 
   const cachedChecks = useMemo(
-    () => (resource ? findRuleCheckResult(resource, prFiles) : undefined),
+    () => (resource ? findRuleCheckResult(resource, prFiles, Date.now(), accountState.astrobox?.token) : undefined),
     // open 也是依赖：弹窗每次打开都重新看一眼，自动检查可能刚在另一个标签页里跑完
-    [resource, prFiles, open],
+    [resource, prFiles, open, accountState.astrobox?.token],
   );
 
   const generate = useCallback(async () => {
@@ -234,7 +234,7 @@ export function AiDraftDialog({
     setSkippedImages([]);
 
     try {
-      let checks = includeChecks ? findRuleCheckResult(resource, prFiles) : undefined;
+      let checks = includeChecks ? findRuleCheckResult(resource, prFiles, Date.now(), accountState.astrobox?.token) : undefined;
       if (includeChecks && !checks) {
         const token = getGithubReadToken() || "";
         if (token) {
