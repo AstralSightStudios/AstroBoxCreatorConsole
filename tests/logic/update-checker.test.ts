@@ -208,7 +208,7 @@ describe("parseBetaArtifactName", () => {
   test("parses version, run number, attempt and platform", () => {
     expect(
       parseBetaArtifactName(
-        "astrobox-creator-console-0.4.0-170.1-windows",
+        "AstroBoxCreatorConsole-0.4.0-170.1-x64.exe",
       ),
     ).toEqual({
       version: "0.4.0",
@@ -218,7 +218,7 @@ describe("parseBetaArtifactName", () => {
     });
     expect(
       parseBetaArtifactName(
-        "astrobox-creator-console-1.2.3-beta.1-42.12-android",
+        "AstroBoxCreatorConsole-1.2.3-beta.1-42.12-universal.apk",
       ),
     ).toEqual({
       version: "1.2.3-beta.1",
@@ -228,17 +228,48 @@ describe("parseBetaArtifactName", () => {
     });
   });
 
-  test("rejects legacy or malformed artifact names", () => {
+  test("parses every unified RC asset layout", () => {
+    expect(
+      parseBetaArtifactName(
+        "AstroBoxCreatorConsole-0.5.5-170.1-aarch64.dmg",
+      ),
+    ).toEqual({
+      version: "0.5.5",
+      runNumber: 170,
+      attempt: 1,
+      platform: "macos",
+    });
+    expect(
+      parseBetaArtifactName(
+        "AstroBoxCreatorConsole-0.5.5-170.1-amd64.deb",
+      )?.platform,
+    ).toBe("linux");
+    expect(
+      parseBetaArtifactName(
+        "AstroBoxCreatorConsole-0.5.5-170.1-x86_64.pkg.tar.zst",
+      )?.platform,
+    ).toBe("linux");
+    expect(
+      parseBetaArtifactName(
+        "AstroBoxCreatorConsole-0.5.5-170.1-linux-x86_64",
+      )?.platform,
+    ).toBe("linux");
+  });
+
+  test("rejects legacy and malformed asset names", () => {
     expect(parseBetaArtifactName("tauri-build-windows-latest")).toBeNull();
     expect(parseBetaArtifactName("android-apk")).toBeNull();
     expect(
-      parseBetaArtifactName("astrobox-creator-console-0.4.0-170-windows"),
+      parseBetaArtifactName("astrobox-creator-console-0.4.0-170.1-x64.exe"),
     ).toBeNull();
     expect(
-      parseBetaArtifactName("astrobox-creator-console--170.1-windows"),
+      parseBetaArtifactName("AstroBoxCreatorConsole-0.4.0-170-windows"),
     ).toBeNull();
     expect(
-      parseBetaArtifactName("astrobox-creator-console-0.4.0-170.1-ios"),
+      parseBetaArtifactName("AstroBoxCreatorConsole--170.1-x64.exe"),
+    ).toBeNull();
+    expect(
+      parseBetaArtifactName("AstroBoxCreatorConsole-0.4.0-170.1-unknown.bin"),
     ).toBeNull();
   });
 });
@@ -380,8 +411,8 @@ describe("beta update API (RC prerelease)", () => {
   test("maps RC release assets and compares against the installed run", async () => {
     mockApi(() =>
       makeRelease([
-        makeAsset("astrobox-creator-console-0.4.0-170.1-windows"),
-        makeAsset("astrobox-creator-console-0.4.0-170.1-linux", { id: 2 }),
+        makeAsset("AstroBoxCreatorConsole-0.4.0-170.1-x64.exe"),
+        makeAsset("AstroBoxCreatorConsole-0.4.0-170.1-amd64.deb", { id: 2 }),
       ]),
     );
 
@@ -416,7 +447,7 @@ describe("beta update API (RC prerelease)", () => {
   test("accepts prerelease versions in asset names", async () => {
     mockApi(() =>
       makeRelease([
-        makeAsset("astrobox-creator-console-1.2.3-beta.1-42.12-android"),
+        makeAsset("AstroBoxCreatorConsole-1.2.3-beta.1-42.12-universal.apk"),
       ]),
     );
 
@@ -440,7 +471,7 @@ describe("beta update API (RC prerelease)", () => {
   test("does not report an update when already on the latest build", async () => {
     mockApi(() =>
       makeRelease([
-        makeAsset("astrobox-creator-console-0.4.0-170.1-windows"),
+        makeAsset("AstroBoxCreatorConsole-0.4.0-170.1-x64.exe"),
       ]),
     );
 
@@ -460,10 +491,10 @@ describe("beta update API (RC prerelease)", () => {
   test("uses the newest run/attempt and dedupes platforms", async () => {
     mockApi(() =>
       makeRelease([
-        makeAsset("astrobox-creator-console-0.4.0-170.1-windows"),
-        makeAsset("astrobox-creator-console-0.4.0-170.2-linux", { id: 2 }),
-        makeAsset("astrobox-creator-console-0.4.0-171.1-macos", { id: 3 }),
-        makeAsset("astrobox-creator-console-0.4.0-171.1-linux", { id: 4 }),
+        makeAsset("AstroBoxCreatorConsole-0.4.0-170.1-x64.exe"),
+        makeAsset("AstroBoxCreatorConsole-0.4.0-170.2-amd64.deb", { id: 2 }),
+        makeAsset("AstroBoxCreatorConsole-0.4.0-171.1-aarch64.dmg", { id: 3 }),
+        makeAsset("AstroBoxCreatorConsole-0.4.0-171.1-amd64.deb", { id: 4 }),
       ]),
     );
 
@@ -491,7 +522,7 @@ describe("beta update API (RC prerelease)", () => {
     mockApi(() =>
       makeRelease([
         makeAsset("tauri-build-windows-latest"),
-        makeAsset("astrobox-creator-console-0.4.0-170-windows"),
+        makeAsset("AstroBoxCreatorConsole-0.4.0-170-x64.exe"),
       ]),
     );
 
@@ -513,7 +544,7 @@ describe("beta update API (RC prerelease)", () => {
     mockApi((url) => {
       if (url.includes("/releases/tags/rc")) {
         return makeRelease([
-          makeAsset("astrobox-creator-console-0.4.0-170.1-windows"),
+          makeAsset("AstroBoxCreatorConsole-0.4.0-170.1-x64.exe"),
         ]);
       }
       if (url.includes("/compare/")) return { status: "ahead" };
@@ -538,7 +569,7 @@ describe("beta update API (RC prerelease)", () => {
   test("treats a non-SHA target_commitish as an unknown comparison", async () => {
     mockApi(() =>
       makeRelease(
-        [makeAsset("astrobox-creator-console-0.4.0-170.1-windows")],
+        [makeAsset("AstroBoxCreatorConsole-0.4.0-170.1-x64.exe")],
         { target_commitish: "main" },
       ),
     );

@@ -215,9 +215,9 @@ const BETA_CACHE_TTL_MS = 5 * 60_000;
 const SHA_PATTERN = /^[0-9a-f]{40}$/i;
 const VERSION_PATTERN =
     /^[vV]?(\d+(?:\.\d+)*)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-// RC 附件沿用构建产物命名：astrobox-creator-console-<version>-<run>.<attempt>-<platform>
-const VERSIONED_ARTIFACT_PATTERN =
-    /^astrobox-creator-console-(.+)-(\d+)\.(\d+)-(windows|macos|linux|android)$/;
+// RC 统一命名：AstroBoxCreatorConsole-<version>-<run>.<attempt>-<arch>.<ext>
+const VERSIONED_ASSET_PATTERN =
+    /^AstroBoxCreatorConsole-(.+?)-(\d+)\.(\d+)-(.+)$/;
 
 export interface ParsedBetaArtifactName {
     version: string;
@@ -230,19 +230,22 @@ export interface ParsedBetaArtifactName {
 export function parseBetaArtifactName(
     name: string,
 ): ParsedBetaArtifactName | null {
-    const match = VERSIONED_ARTIFACT_PATTERN.exec(name);
+    const match = VERSIONED_ASSET_PATTERN.exec(name);
     if (!match) return null;
-    const [, version, runNumberText, attemptText, platform] = match;
+    const [, version, runNumberText, attemptText, suffix] = match;
     if (!VERSION_PATTERN.test(version)) return null;
     const runNumber = Number(runNumberText);
     const attempt = Number(attemptText);
     if (!Number.isSafeInteger(runNumber) || runNumber <= 0) return null;
     if (!Number.isSafeInteger(attempt) || attempt <= 0) return null;
+    // 后缀可以是平台名（旧命名），也可以是架构 + 扩展名（统一命名）。
+    const platform = inferUpdateAssetPlatform(suffix);
+    if (!platform) return null;
     return {
         version,
         runNumber,
         attempt,
-        platform: platform as BetaPlatform,
+        platform,
     };
 }
 
