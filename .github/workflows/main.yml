@@ -5,6 +5,12 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      skip_macos:
+        description: '跳过 macOS 构建（macOS runner 长时间排队时勾选）'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,8 +69,10 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # macOS runner 经常排队数小时；手动触发可勾选 skip_macos，
+      # 或在仓库变量里设 SKIP_MACOS=true，让 tag 构建也跳过 macOS。
       matrix:
-        platform: [macos-latest, ubuntu-22.04, windows-latest]
+        platform: ${{ fromJSON((inputs.skip_macos == true || vars.SKIP_MACOS == 'true') && '["ubuntu-22.04", "windows-latest"]' || '["macos-latest", "ubuntu-22.04", "windows-latest"]') }}
 
     runs-on: ${{ matrix.platform }}
     env:
@@ -397,6 +405,7 @@ jobs:
             echo "::error::Invalid version for RC release: $version"
             exit 1
           fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
           delimiter="RC_BODY_${RANDOM}_${RANDOM}"
           {
             echo "body<<${delimiter}"
@@ -407,6 +416,16 @@ jobs:
             echo "- Commit: ${GITHUB_SHA}"
             echo "${delimiter}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Normalize release asset names
+        shell: bash
+        run: |
+          bash ./scripts/rename-release-assets.sh \
+            release-assets \
+            "${{ steps.rc_metadata.outputs.version }}" \
+            "$GITHUB_RUN_NUMBER" \
+            "$GITHUB_RUN_ATTEMPT"
+          ls -la release-assets/
 
       # release-action 更新已有 release 时不会移动 tag，先手动把 rc 指到本次提交，
       # 这样 release 的 target_commitish 才能用于按 commit 比较更新。
