@@ -29,7 +29,7 @@ export interface DispatchBannerProps {
   sha: string;
   dispatchMode: boolean;
   completedAction: string | null;
-  onClaimNext: (pr: number) => void;
+  onClaimNext: (pr: number, sha: string) => void;
   onExitHub: () => void;
 }
 
@@ -149,13 +149,14 @@ export function DispatchBanner({
       void queryClient.invalidateQueries({ queryKey: ["reviewer-overview"] });
       void queryClient.invalidateQueries({
         queryKey: reviewerCaseKey(actor.id, pr, sha),
+        refetchType: "none",
       });
       if (!res.task) {
         toast.message(res.reason || t("当前暂无其他可领取的审核单"));
         onExitHub();
         return;
       }
-      onClaimNext(res.task.pr);
+      onClaimNext(res.task.pr, res.task.sha);
     },
     onError: (err: Error) => toast.error(err.message),
   });

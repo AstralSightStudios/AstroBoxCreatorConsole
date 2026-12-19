@@ -732,6 +732,17 @@ function ReviewPage() {
     await applyCommentTagActions(source, number, nextComments);
   };
 
+  const prefetchCase = (pr: number, sha: string, staleTime = 0) => {
+    if (!actor || auditMode) return;
+    void queryClient.prefetchQuery({
+      queryKey: reviewerCaseKey(actor.id, pr, sha),
+      queryFn: () => ReviewerApi.read(pr, sha),
+      retry: false,
+      gcTime: 30_000,
+      staleTime,
+    });
+  };
+
   const loadDetail = async (source: ReviewSource, number: number) => {
     const callId = ++loadDetailRef.current;
     setLoadingDetail(true);
@@ -752,13 +763,8 @@ function ReviewPage() {
       setDetailPull(pull);
       setFiles(nextFiles);
       if (source === "resource" && actor && !auditMode && pull.state === "open") {
-        // Overlap server-side ownership checks with local staging and manifest reads.
-        void queryClient.prefetchQuery({
-          queryKey: reviewerCaseKey(actor.id, number, pull.head.sha),
-          queryFn: () => ReviewerApi.read(number, pull.head.sha),
-          retry: false,
-          gcTime: 30_000,
-        });
+        // Reuse a dispatch prefetch only if the live head still matches.
+        prefetchCase(number, pull.head.sha, dispatchMode ? 10_000 : 0);
       }
 
       // 回查模式要还原 PR 合入前的目录状态；普通模式仍然看当前默认分支。
@@ -1910,7 +1916,9 @@ function ReviewPage() {
     handleSelectPull(pull);
   };
 
-  const handleOpenDispatchedPr = (pr: number) => {
+  const handleOpenDispatchedPr = (pr: number, sha: string) => {
+    // Start the server check before mounting the detail route and loading GitHub files.
+    prefetchCase(pr, sha);
     setCompletedDispatchAction(null);
     navigate(`/resreview/detail?pr=${pr}&dispatch=1`);
   };

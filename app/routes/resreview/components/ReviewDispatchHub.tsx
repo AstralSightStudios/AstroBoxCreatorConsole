@@ -64,7 +64,7 @@ export interface ReviewDispatchHubProps {
   onOpenPluginList: () => void;
   onOpenAuditDialog: () => void;
   onOpenFailuresDrawer: () => void;
-  onOpenDispatchedPr: (pr: number) => void;
+  onOpenDispatchedPr: (pr: number, sha: string) => void;
   onOpenPollPr: (pr: number) => void;
 }
 
@@ -106,7 +106,10 @@ export function ReviewDispatchHub({
   const claimMutation = useMutation({
     mutationFn: () => ReviewerApi.claimNext(),
     onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: ["reviewer-hub"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["reviewer-hub"],
+        refetchType: result.task ? "none" : "active",
+      });
       void queryClient.invalidateQueries({ queryKey: ["reviewer-overview"] });
       if (!result.task) {
         toast.message(result.reason || t("当前暂无可领取的审核单"));
@@ -115,7 +118,7 @@ export function ReviewDispatchHub({
       if (result.task.reused) {
         toast.message(t("继续审核你当前锁定的 PR #{1}", [result.task.pr]));
       }
-      onOpenDispatchedPr(result.task.pr);
+      onOpenDispatchedPr(result.task.pr, result.task.sha);
     },
     onError: (err: Error) => {
       toast.error(err.message);
@@ -239,7 +242,7 @@ export function ReviewDispatchHub({
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="3"
-                    onClick={() => onOpenDispatchedPr(activeClaim.pr)}
+                    onClick={() => onOpenDispatchedPr(activeClaim.pr, activeClaim.sha)}
                   >
                     <Play size={16} weight="fill" />
                     {t("继续审核")}
