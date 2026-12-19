@@ -13,9 +13,22 @@ export interface NeedFixItem {
     fixedAuthor?: { login: string; avatar_url?: string };
 }
 
+export interface ImplicitFollowUp {
+    kind: "commit" | "comment" | "both";
+    at: string;
+}
+
 export interface ReviewStatusResult {
     state: ReviewState;
     items: NeedFixItem[];
+    /** 存在未标 FIXED 的 NEEDFIX，但作者之后已推送新提交或回复了评论。 */
+    implicitFollowUp?: ImplicitFollowUp;
+}
+
+export interface DeriveReviewStatusOptions {
+    prAuthor?: string | null;
+    lastCommitAt?: string | null;
+    deferredAt?: string | null;
 }
 
 /** 单个审核者在某个 PR 上发送 NEEDFIX 的占比统计。 */
@@ -171,7 +184,10 @@ export function filterReviewTagComments<T extends {
     });
 }
 
-export function deriveReviewStatus(comments: Array<{ id?: number; body?: string; created_at?: string; user?: { login: string; avatar_url?: string } }>): ReviewStatusResult {
+export function deriveReviewStatus(
+    comments: Array<{ id?: number; body?: string; created_at?: string; user?: { login: string; avatar_url?: string } }>,
+    options?: DeriveReviewStatusOptions,
+): ReviewStatusResult {
     // 注意：调用方传入的评论可能是倒序（listPullRequestTimeline 按最新在前排序，
     // 供时间线 UI 使用），也可能是正序。这里做两遍扫描，使结果与数组顺序无关：
     // 第一遍收集所有 NEEDFIX，第二遍再用 FIXED 按 tagId 配对。
@@ -250,6 +266,55 @@ export function deriveReviewStatus(comments: Array<{ id?: number; body?: string;
     );
 
     const hasUnresolved = items.some((item) => !item.fixed);
+
+    if (hasUnresolved && options) {
+        let latestUnresolvedMs = 0;
+        for (const item of items) {
+            if (item.fixed || !item.createdAt) continue;
+            const ms = Date.parse(item.createdAt);
+            if (Number.isFinite(ms) && ms > latestUnresolvedMs) {
+                latestUnresolvedMs = ms;
+            }
+        }
+        const deferredMs = options.deferredAt ? Date.parse(options.deferredAt) || 0 : 0;
+        const cutoffMs = Math.max(latestUnresolvedMs, deferredMs);
+        if (cutoffMs > 0) {
+            const authorNeedle = options.prAuthor?.trim().toLowerCase() ?? "";
+            let latestCommentMs = 0;
+            if (authorNeedle) {
+                for (const comment of comments) {
+                    const login = comment.user?.login?.trim().toLowerCase();
+                    if (login !== authorNeedle) continue;
+                    const body = comment.body?.trim() ?? "";
+                    if (!body || /^\s*\[ABCC_(?:HIDE|CLOSE|REFUSE)\]/i.test(body)) continue;
+                    const ms = comment.created_at ? Date.parse(comment.created_at) : NaN;
+                    if (Number.isFinite(ms) && ms > cutoffMs && ms > latestCommentMs) {
+                        latestCommentMs = ms;
+                    }
+                }
+            }
+            const commitMsRaw = options.lastCommitAt ? Date.parse(options.lastCommitAt) : NaN;
+            const latestCommitMs =
+                Number.isFinite(commitMsRaw) && commitMsRaw > cutoffMs ? commitMsRaw : 0;
+
+            if (latestCommitMs > 0 || latestCommentMs > 0) {
+                const kind: ImplicitFollowUp["kind"] =
+                    latestCommitMs > 0 && latestCommentMs > 0
+                        ? "both"
+                        : latestCommitMs > 0
+                          ? "commit"
+                          : "comment";
+                return {
+                    state: "fixed_waiting",
+                    items,
+                    implicitFollowUp: {
+                        kind,
+                        at: new Date(Math.max(latestCommitMs, latestCommentMs)).toISOString(),
+                    },
+                };
+            }
+        }
+    }
 
     return {
         state: hasUnresolved ? "changes_requested" : "fixed_waiting",

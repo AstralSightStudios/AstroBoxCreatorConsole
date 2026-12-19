@@ -329,3 +329,66 @@ test("signed reviews are published by Actions even if organization members are u
   const spoofed = { body: "[ABCC_REFUSE] reject", user:{login:"outsider"} };
   expect(filterReviewTagComments([official,spoofed],new Set(),"creator")).toEqual([official]);
 });
+
+describe("implicit author follow-up when FIXED tag is omitted", () => {
+  const needFix = {
+    id: 10,
+    body: "[ABCC_NEEDFIX_id1] 请补齐预览图",
+    created_at: "2026-12-10T10:00:00.000Z",
+    user: { login: "member-one" },
+  };
+
+  test("author reply after NEEDFIX promotes status to fixed_waiting with implicitFollowUp", () => {
+    const reply = {
+      id: 11,
+      body: "已经补好了，麻烦再看下",
+      created_at: "2026-12-10T12:00:00.000Z",
+      user: { login: "creator" },
+    };
+    const status = deriveReviewStatus([reply, needFix], { prAuthor: "creator" });
+    expect(status.state).toBe("fixed_waiting");
+    expect(status.implicitFollowUp).toEqual({
+      kind: "comment",
+      at: "2026-12-10T12:00:00.000Z",
+    });
+    expect(status.items[0].fixed).toBe(false);
+  });
+
+  test("new commit after NEEDFIX promotes status to fixed_waiting", () => {
+    const status = deriveReviewStatus([needFix], {
+      prAuthor: "creator",
+      lastCommitAt: "2026-12-10T13:00:00.000Z",
+    });
+    expect(status.state).toBe("fixed_waiting");
+    expect(status.implicitFollowUp).toEqual({
+      kind: "commit",
+      at: "2026-12-10T13:00:00.000Z",
+    });
+  });
+
+  test("deferredAt returns status to changes_requested until a newer author action arrives", () => {
+    const reply = {
+      id: 11,
+      body: "好的晚上改",
+      created_at: "2026-12-10T12:00:00.000Z",
+      user: { login: "creator" },
+    };
+    const deferred = deriveReviewStatus([reply, needFix], {
+      prAuthor: "creator",
+      deferredAt: "2026-12-10T12:30:00.000Z",
+    });
+    expect(deferred.state).toBe("changes_requested");
+    expect(deferred.implicitFollowUp).toBeUndefined();
+
+    const newerCommit = deriveReviewStatus([reply, needFix], {
+      prAuthor: "creator",
+      deferredAt: "2026-12-10T12:30:00.000Z",
+      lastCommitAt: "2026-12-10T18:00:00.000Z",
+    });
+    expect(newerCommit.state).toBe("fixed_waiting");
+    expect(newerCommit.implicitFollowUp).toEqual({
+      kind: "commit",
+      at: "2026-12-10T18:00:00.000Z",
+    });
+  });
+});
