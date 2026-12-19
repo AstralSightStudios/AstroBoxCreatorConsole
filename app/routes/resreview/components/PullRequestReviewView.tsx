@@ -19,6 +19,7 @@ import { useAccountState } from "~/logic/account/store";
 import type { CcNoticeDeliveryStatus } from "~/logic/inbox/send";
 import { deriveReviewStatus } from "~/logic/publish/review-status";
 import { FileEntry } from "./FileEntry";
+import { formatTime } from "../utils";
 import { PullRequestSummaryCard } from "./PullRequestSummaryCard";
 import { ResourceDetailTab } from "./ResourceDetailTab";
 import { RuleCheckPanel } from "./RuleCheckPanel";
@@ -225,6 +226,25 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
           onRollback={onRollback}
         />
       </div>
+
+      {!auditMode && openStatus.implicitFollowUp && (
+        <div className="flex items-start gap-2.5 rounded-[12px] border border-sky-400/25 bg-sky-500/10 px-4 py-2.5 text-sm text-sky-100">
+          <Info size={16} weight="duotone" className="mt-0.5 shrink-0 text-sky-300" />
+          <span>
+            {t("作者于 {1} {2}，但未附带 FIXED 标记。", [
+              formatTime(openStatus.implicitFollowUp.at),
+              openStatus.implicitFollowUp.kind === "both"
+                ? t("推送了新提交并回复了评论")
+                : openStatus.implicitFollowUp.kind === "commit"
+                  ? t("推送了新提交")
+                  : t("回复了评论"),
+            ])}
+            {props.reviewer && props.reviewer.level !== "trial"
+              ? t("如确认尚未修改到位，可点击下方「退回等待作者」将本单移回等待状态。")
+              : ""}
+          </span>
+        </div>
+      )}
 
       {props.reviewer && props.detailReady && assistContext && openPull?.state === "open" && (
         <ReviewerPanel

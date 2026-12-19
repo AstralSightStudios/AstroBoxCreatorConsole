@@ -440,6 +440,22 @@ function ReviewPage() {
     ? detailPull : listedPull;
   const openComments = openKey ? detailComments[openKey] ?? commentsByPr[openKey] ?? [] : [];
   const openCommits = openKey ? commitsByPr[openKey] ?? [] : [];
+  const openLastCommitAt = useMemo(() => {
+    let latestMs = 0;
+    for (const c of openCommits) {
+      const dateStr = c.commit?.committer?.date || c.commit?.author?.date;
+      if (!dateStr) continue;
+      const ms = Date.parse(dateStr);
+      if (Number.isFinite(ms) && ms > latestMs) latestMs = ms;
+    }
+    return latestMs > 0 ? new Date(latestMs).toISOString() : null;
+  }, [openCommits]);
+  const openCaseDeferredAt =
+    openSource === "resource" && openNumber !== null && openPull?.head.sha && actor
+      ? queryClient.getQueryData<import("~/api/astrobox/reviewer").ReviewCase>(
+          reviewerCaseKey(actor.id, openNumber, openPull.head.sha),
+        )?.deferred?.at ?? reviewHints.get(openNumber)?.deferredAt ?? null
+      : null;
   const openStatus: ReviewStatusResult =
     openSource === "plugin"
       ? {
@@ -449,19 +465,33 @@ function ReviewPage() {
           ),
           items: [],
         }
-      : deriveReviewStatus(openComments);
-  const statusByKey = useMemo(() => {
+      : deriveReviewStatus(openComments, {
+          prAuthor: openPull?.user?.login,
+          lastCommitAt: openLastCommitAt,
+          deferredAt: openCaseDeferredAt,
+        });
+  const { statusByKey, implicitFollowUpByKey } = useMemo(() => {
     const map: Record<string, ReviewState> = {};
+    const implicitMap: Record<string, boolean> = {};
     for (const pull of pulls) {
       const key = reviewPullKey(pull);
       if (unknown.has(key)) continue;
-      map[key] =
-        pull.source === "plugin"
-          ? derivePluginReviewStatus(pluginReviewsByKey[key] ?? [], orgMembers)
-          : deriveReviewStatus(commentsByPr[key] ?? []).state;
+      if (pull.source === "plugin") {
+        map[key] = derivePluginReviewStatus(pluginReviewsByKey[key] ?? [], orgMembers);
+      } else {
+        const hint = reviewHints.get(pull.number);
+        const queueEntry = reviewQueue.available ? currentQueueEntry(pull, reviewQueue.entries) : undefined;
+        const result = deriveReviewStatus(commentsByPr[key] ?? [], {
+          prAuthor: pull.user?.login,
+          lastCommitAt: queueEntry?.waitingSince ?? null,
+          deferredAt: hint?.sha === pull.head.sha ? hint.deferredAt : null,
+        });
+        map[key] = result.state;
+        if (result.implicitFollowUp) implicitMap[key] = true;
+      }
     }
-    return map;
-  }, [pulls, commentsByPr, pluginReviewsByKey, orgMembers, unknown]);
+    return { statusByKey: map, implicitFollowUpByKey: implicitMap };
+  }, [pulls, commentsByPr, pluginReviewsByKey, orgMembers, unknown, overview.data, reviewQueue.available, reviewQueue.entries]);
   const rollbackPreviews = useMemo(() => {
     if (!auditResourceId) return resourcePreviews;
     const needle = auditResourceId.trim().toLowerCase();
@@ -2258,16 +2288,24 @@ function ReviewPage() {
                         {visiblePulls.map((pull) => {
                           const key = reviewPullKey(pull);
                           const info = actor && pull.source === "resource" ? reviewHints.get(pull.number) : null;
-                          const hint = info ? [
-                            info.locked && "已锁定",
-                            info.sha === pull.head.sha &&
-                              info.claim &&
-                              (info.claim.mine ? "我已锁单" : `${info.claim.name} 审核中`),
-                            info.assigned === "mine" && "指派给我",
-                            info.sha === pull.head.sha && info.escalated && "待复核",
-                            info.sha === pull.head.sha && info.poll && "公投中",
-                            info.sha === pull.head.sha && info.pending && "等待执行",
-                          ].filter(Boolean).join(" · ") : "";
+                          const hint = [
+                            ...(info
+                              ? [
+                                  info.locked && "已锁定",
+                                  info.sha === pull.head.sha &&
+                                    info.claim &&
+                                    (info.claim.mine ? "我已锁单" : `${info.claim.name} 审核中`),
+                                  info.assigned === "mine" && "指派给我",
+                                  info.sha === pull.head.sha && info.escalated && "待复核",
+                                  info.sha === pull.head.sha && info.poll && "公投中",
+                                  info.sha === pull.head.sha && info.pending && "等待执行",
+                                  info.sha === pull.head.sha && info.staleWarnedAt && "已发催办预警",
+                                ]
+                              : []),
+                            implicitFollowUpByKey[key] && "作者已跟进(未标FIXED)",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ");
                           const comments = commentsByPr[key] ?? [];
                           return (
                             <PullRequestCard

@@ -114,6 +114,8 @@ export interface ReviewCase {
   locked: boolean;
   assigned: string;
   claim?: ReviewClaim | null;
+  deferred?: { at: string; by: string; name: string } | null;
+  staleWarnedAt?: string | null;
   execute: boolean;
   poll: boolean;
   mayEndPoll: boolean;
@@ -222,6 +224,8 @@ export const ReviewerApi = {
           mine: boolean;
           expiresAt: string;
         } | null;
+        deferredAt?: string | null;
+        staleWarnedAt?: string | null;
       }[]
     >("/reviewer/overview", "POST", undefined, { prs }),
   hub: () => sendApiRequest<DispatchHub>("/reviewer/hub", "GET"),

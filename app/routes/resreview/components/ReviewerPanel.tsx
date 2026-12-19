@@ -22,6 +22,9 @@ const labels: Record<string, string> = {
   resolve: "处理完成",
   void: "撤销登记",
   escalate: "请求复核",
+  deferToAuthor: "退回等待作者",
+  staleWarn: "5天未跟进预警",
+  staleClose: "超7天自动关闭",
   poll: "发起公投",
   endPoll: "结束公投",
   vote: "投票",
@@ -330,11 +333,13 @@ export function ReviewerPanel({
           ? "已忽略第一作者身份问题"
           : op.action === "revokeAuthor"
             ? "已撤销忽略，通过按钮已禁用"
-            : "已记录审核操作",
+            : op.action === "deferToAuthor"
+              ? "已退回等待作者并释放锁单"
+              : "已记录审核操作",
       );
       void queryClient.invalidateQueries({ queryKey: ["reviewer-hub"] });
       void queryClient.invalidateQueries({ queryKey: ["reviewer-overview"] });
-      if (["approve", "changes", "reject", "poll", "escalate"].includes(op.action)) {
+      if (["approve", "changes", "reject", "poll", "escalate", "deferToAuthor"].includes(op.action)) {
         onCaseActionDone?.(op.action);
       }
     },
@@ -375,6 +380,8 @@ export function ReviewerPanel({
             {c.claim.mine ? "我已锁单" : `${c.claim.name} 审核中`}
           </Badge>
         )}
+        {c.deferred && <Badge color="gray">已退回等待作者</Badge>}
+        {c.staleWarnedAt && <Badge color="amber">已发5天催办预警</Badge>}
         {c.assigned && <Badge color="gray">{c.assigned === actor.id ? "已指派给我" : "已指定审核员"}</Badge>}
         <Button
           size="1"
@@ -485,6 +492,18 @@ export function ReviewerPanel({
         >
           {c.escalated ? (regular ? "完成复核" : "已请求复核") : "请求复核"}
         </Button>
+        {actor.level !== "trial" && !p && !c.poll && (
+          <Button
+            variant="soft"
+            color="gray"
+            size="1"
+            title="不新增修改意见，直接将此 PR 移出派单池并保持等待作者状态；作者下次提交或回复后会自动重新入池"
+            disabled={busy || ((c.locked || claimedByOther) && !leader)}
+            onClick={() => run("deferToAuthor", "")}
+          >
+            退回等待作者
+          </Button>
+        )}
         {regular && !p && (!c.poll || c.mayEndPoll) && (
           <Button
             variant="soft"

@@ -187,7 +187,9 @@ export function DispatchBanner({
         ? t("已转入公投并释放派单锁")
         : completedAction === "escalate"
           ? t("已请求复核并释放派单锁")
-          : t("本单已提交审核决定并释放锁定");
+          : completedAction === "deferToAuthor"
+            ? t("已退回等待作者并释放派单锁")
+            : t("本单已提交审核决定并释放锁定");
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-sm">
         <div className="flex items-center gap-2 text-emerald-100">
