@@ -39,6 +39,10 @@ export async function resolveReviewPackageKey(
       case 403:
         throw new Error("没有审核解密权限（需要 admin / moderator 角色）");
       case 409:
+        if ((error as { data?: { error?: string } })?.data?.error === "v2_export_disabled" ||
+            (error instanceof Error && error.message === "v2_export_disabled")) {
+          throw new Error("V2 受保护包不支持导出，请勿按普通包下载。");
+        }
         throw new Error("同一份密文登记了不同的密钥");
       default:
         throw new Error(

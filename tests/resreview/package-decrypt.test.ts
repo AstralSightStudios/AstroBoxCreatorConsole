@@ -59,6 +59,14 @@ describe("decryptReviewPackage", () => {
     }
   });
 
+  test("V2 is not treated as missing or ambiguous", async () => {
+    respond = async () => { throw new FakeApiError("v2_export_disabled", { status: 409 }); };
+    expect(await decryptReviewPackage(ciphertext, "res-1", HASH, fetchKey)).toEqual({
+      status: "failed",
+      reason: "V2 受保护包不支持导出，请勿按普通包下载。",
+    });
+  });
+
   test("an unregistered ciphertext is not an error", async () => {
     respond = async () => {
       throw new FakeApiError("file_key_not_found", { status: 404 });
