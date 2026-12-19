@@ -19,6 +19,8 @@ interface PullRequestReviewWorkspaceProps {
   reviewer?: import("~/api/astrobox/reviewer").Reviewer;
   allowDirect?: boolean;
   detailReady?: boolean;
+  topBanner?: React.ReactNode;
+  onCaseActionDone?: (action: string) => void;
   isDesktop: boolean;
   auditMode?: boolean;
   auditBaselineError?: string;
@@ -94,6 +96,7 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
           />
         )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden no-scrollbar">
+          {props.topBanner}
           {isPlugin ? (
             <PluginPullRequestReviewView
               key={props.openKey}
@@ -171,6 +174,7 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
               onApproveAndMerge={props.onApproveAndMerge}
               onClose={props.onClose}
               onRefuse={props.onRefuse}
+              onCaseActionDone={props.onCaseActionDone}
             />
           )}
         </div>

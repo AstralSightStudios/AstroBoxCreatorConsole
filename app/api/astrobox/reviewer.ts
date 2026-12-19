@@ -51,6 +51,60 @@ export interface AuthorIdentity {
   verifiedBy: string | null;
   verifiedAt: string | null;
 }
+export interface ReviewClaim {
+  by: string;
+  name: string;
+  sha: string;
+  claimedAt: string;
+  expiresAt: string;
+  maxExpiresAt: string;
+  mine: boolean;
+}
+export interface ActiveClaimInfo {
+  pr: number;
+  sha: string;
+  title: string;
+  author: string;
+  claimedAt: string;
+  expiresAt: string;
+  maxExpiresAt: string;
+  kind?: "manual" | "edit" | "sensitive" | "create";
+  reused?: boolean;
+}
+export interface ActivePollItem {
+  pr: number;
+  sha: string;
+  title: string;
+  author: string;
+  topic: string;
+  startedBy: string;
+  startedAt: string | null;
+  votes: {
+    approve: number;
+    changes: number;
+    reject: number;
+    abstain: number;
+  };
+  totalVotes: number;
+  myChoice: string | null;
+}
+export interface DispatchHub {
+  canDispatch: boolean;
+  claimTtlMinutes: number;
+  claimMaxMinutes: number;
+  activeClaim: ActiveClaimInfo | null;
+  pool: {
+    eligible: number;
+    overdue: number;
+    dueSoon: number;
+    claimed: number;
+    openTotal: number;
+    syncedAt: string | null;
+    stale: boolean;
+    enabled: boolean;
+  };
+  polls: ActivePollItem[];
+}
 export interface ReviewCase {
   identity?: AuthorIdentity | null;
   kind: "manual" | "edit" | "sensitive" | "create";
@@ -59,6 +113,7 @@ export interface ReviewCase {
   message?: string;
   locked: boolean;
   assigned: string;
+  claim?: ReviewClaim | null;
   execute: boolean;
   poll: boolean;
   mayEndPoll: boolean;
@@ -161,8 +216,32 @@ export const ReviewerApi = {
         escalated: boolean;
         poll: boolean;
         pending: boolean;
+        claim?: {
+          by: string;
+          name: string;
+          mine: boolean;
+          expiresAt: string;
+        } | null;
       }[]
     >("/reviewer/overview", "POST", undefined, { prs }),
+  hub: () => sendApiRequest<DispatchHub>("/reviewer/hub", "GET"),
+  claimNext: (skipPr?: number) =>
+    sendApiRequest<{ task: ActiveClaimInfo | null; reason?: string }>(
+      "/reviewer/dispatch/claim",
+      "POST",
+      undefined,
+      skipPr ? { skipPr } : {},
+    ),
+  heartbeatClaim: (pr: number, sha: string) =>
+    sendApiRequest<{
+      pr: number;
+      sha: string;
+      claimedAt: string;
+      expiresAt: string;
+      maxExpiresAt: string;
+    }>("/reviewer/dispatch/heartbeat", "POST", undefined, { pr, sha }),
+  releaseClaim: (pr: number, skip = false) =>
+    sendApiRequest<{ ok: boolean }>("/reviewer/dispatch/release", "POST", undefined, { pr, skip }),
   members: () => sendApiRequest<Member[]>("/reviewer/members", "GET"),
   set: (username: string, level: Level) =>
     sendApiRequest<{ invited?: boolean; withdrawn?: boolean }>("/reviewer/members", "POST", undefined, {

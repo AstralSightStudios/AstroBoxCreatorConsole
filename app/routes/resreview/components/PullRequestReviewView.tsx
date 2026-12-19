@@ -75,6 +75,7 @@ export interface PullRequestReviewViewProps {
   onClose: (reason: string) => void;
   onRefuse: (reason: string) => void;
   onRollback: () => void;
+  onCaseActionDone?: (action: string) => void;
   summaryCardRef?: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -224,7 +225,12 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
       </div>
 
       {props.reviewer && props.detailReady && assistContext && openPull?.state === "open" && (
-        <ReviewerPanel key={props.reviewer.id + openPull.head.sha} actor={props.reviewer} context={assistContext}/>
+        <ReviewerPanel
+          key={props.reviewer.id + openPull.head.sha}
+          actor={props.reviewer}
+          context={assistContext}
+          onCaseActionDone={props.onCaseActionDone}
+        />
       )}
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex min-w-0 flex-col gap-4">

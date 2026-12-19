@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge, Select, Tabs } from "@radix-ui/themes";
 import { Button, Dialog, TextArea } from "~/components/ScaleAwareThemes";
 import { toast } from "sonner";
@@ -282,14 +282,33 @@ export function ReviewTeam({ actor }: { actor: Reviewer }) {
   );
 }
 
-export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: ReviewAssistContext }) {
+export function ReviewerPanel({
+  actor,
+  context,
+  onCaseActionDone,
+}: {
+  actor: Reviewer;
+  context: ReviewAssistContext;
+  onCaseActionDone?: (action: string) => void;
+}) {
   const { number, head } = context.pull;
+  const queryClient = useQueryClient();
   const leader = actor.level === "leader",
     regular = leader || actor.level === "regular";
   const [text, setText] = useState("");
   const [confirm, setConfirm] = useState("");
   const members = useMembers(actor, leader);
   const query = useReviewerCase(actor, number, head.sha);
+  const forceRelease = useMutation({
+    mutationFn: () => ReviewerApi.releaseClaim(number, false),
+    onSuccess: () => {
+      toast.success("已释放该派单锁定");
+      void queryClient.invalidateQueries({ queryKey: ["reviewer-hub"] });
+      void queryClient.invalidateQueries({ queryKey: ["reviewer-overview"] });
+      void query.refetch();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
   const act = useMutation({
     mutationFn: ({
       action,
@@ -309,6 +328,11 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
             ? "已撤销忽略，通过按钮已禁用"
             : "已记录审核操作",
       );
+      void queryClient.invalidateQueries({ queryKey: ["reviewer-hub"] });
+      void queryClient.invalidateQueries({ queryKey: ["reviewer-overview"] });
+      if (["approve", "changes", "reject", "poll", "escalate"].includes(op.action)) {
+        onCaseActionDone?.(op.action);
+      }
     },
     onError: (e) => toast.error(e.message),
     onSettled: () => {
@@ -328,10 +352,11 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
         )}
       </div>
     );
-  const busy = act.isPending || query.isFetching;
+  const busy = act.isPending || forceRelease.isPending || query.isFetching;
   const run = (action: string, value = text) => act.mutate({ action, value });
   const p = c.pending;
   const choices = ["approve", "changes", "reject", "abstain"];
+  const claimedByOther = !!c.claim && !c.claim.mine;
   return (
     <section className="flex flex-col gap-3 rounded-[14px] border border-white/10 bg-nav-item p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -341,6 +366,11 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
           {{ edit: "常规更新", sensitive: "敏感更新", create: "新增资源", manual: "需要人工核验" }[c.kind]}
         </Badge>
         {c.locked && <Badge color="amber">已锁定</Badge>}
+        {c.claim && (
+          <Badge color={c.claim.mine ? "green" : "amber"}>
+            {c.claim.mine ? "我已锁单" : `${c.claim.name} 审核中`}
+          </Badge>
+        )}
         {c.assigned && <Badge color="gray">{c.assigned === actor.id ? "已指派给我" : "已指定审核员"}</Badge>}
         <Button
           size="1"
@@ -363,15 +393,17 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
         <p className="text-xs text-white/65">
           {c.locked && !leader
             ? "审核已暂停，需 Leader 解锁。"
-            : c.assigned && c.assigned !== actor.id && !leader
-              ? "这份投稿已指派给其他审核员。"
-              : c.poll
-                ? "公投结束后可以继续审批。"
-                : actor.level === "trial"
-                  ? "试用审核无终审权，投稿由上级审核员审批。"
-                  : actor.level === "junior" && c.kind !== "edit"
-                    ? "此类投稿需普通审核或 Leader 审批。"
-                    : ""}
+            : claimedByOther && !leader
+              ? `这份投稿正由 ${c.claim!.name} 锁定审核中（预计 ${new Date(c.claim!.expiresAt).toLocaleTimeString()} 无操作后自动释放）。`
+              : c.assigned && c.assigned !== actor.id && !leader
+                ? "这份投稿已指派给其他审核员。"
+                : c.poll
+                  ? "公投结束后可以继续审批。"
+                  : actor.level === "trial"
+                    ? "试用审核无终审权，投稿由上级审核员审批；如处于公投中可参与投票。"
+                    : actor.level === "junior" && c.kind !== "edit"
+                      ? "此类投稿需普通审核或 Leader 审批。"
+                      : ""}
         </p>
       )}
       {p && (
@@ -411,7 +443,7 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
               size="1"
               key={v}
               variant={c.votes.some((x) => x.id === actor.id && x.choice === v) ? "solid" : "soft"}
-              disabled={busy || !c.poll || actor.level === "trial"}
+              disabled={busy || !c.poll}
               onClick={() => run("vote", v)}
             >
               {labels[v]} {c.votes.filter((x) => x.choice === v).length}
@@ -451,7 +483,7 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
             variant="soft"
             color="gray"
             size="1"
-            disabled={busy || (!text.trim() && !c.poll) || (c.locked && !leader)}
+            disabled={busy || (!text.trim() && !c.poll) || ((c.locked || claimedByOther) && !leader)}
             onClick={() => run(c.poll ? "endPoll" : "poll", c.poll ? "" : text)}
           >
             {c.poll ? "结束公投" : "发起公投"}
@@ -459,6 +491,17 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
         )}
         {leader && (
           <>
+            {claimedByOther && (
+              <Button
+                size="1"
+                variant="soft"
+                color="amber"
+                disabled={busy}
+                onClick={() => forceRelease.mutate()}
+              >
+                释放他人锁单
+              </Button>
+            )}
             <Button
               size="1"
               variant="soft"
