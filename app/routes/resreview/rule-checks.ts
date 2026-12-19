@@ -21,10 +21,10 @@ import {
   resolveAstroboxPhosphorIcon,
 } from "~/logic/publish/phosphor-link-icon";
 import {
+  authorLabel,
   resolveAuthorProStatuses,
   hasCreatorPro,
   vipTierLabel,
-  type AuthorProStatus,
 } from "./owner-pro";
 import {
   collectBoundAuthorNames,
@@ -2601,7 +2601,8 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
   // --- check: 作者绑定 AstroBox 声明有效 ---
   // 只校验「声明已绑定 AstroBox」的作者能否匹配到真实账户，与 Creator Pro 权益分开。
   let paidRatioResults: PaidRatioResult[] = [];
-  let resolvedAuthorStatuses: Record<string, AuthorProStatus> | null = null;
+  const resolvedAuthorStatuses = await boundStatuses;
+  const displayAuthor = (name: string) => authorLabel(name, resolvedAuthorStatuses?.[name]);
 
   // --- check: 至少一个作者关联 AstroBox 账号 ---
   // 这里只做结构检查，署名能否匹配账号由下一条验证。
@@ -2611,7 +2612,7 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
     checks.push({
       title: "至少一个作者关联 AstroBox 账号",
       status: "pass",
-      detail: `已关联 AstroBox 账号的作者：${declaredBoundNames.join("、")}`,
+      detail: `已关联 AstroBox 账号的作者：${declaredBoundNames.map(displayAuthor).join("、")}`,
     });
   } else {
     checks.push({
@@ -2640,8 +2641,7 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
       detail: `未登录 AstroBox，无法验证绑定声明：${declaredBoundNames.join("、")}`,
     });
   } else {
-    const authorStatuses = await boundStatuses!;
-    resolvedAuthorStatuses = authorStatuses;
+    const authorStatuses = resolvedAuthorStatuses!;
     const notFound = declaredBoundNames.filter(
       (n) => authorStatuses[n]?.state === "not-found",
     );
@@ -2703,8 +2703,8 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
       detail: !user
         ? "无法确认归属作者的会员档位，请核对账号并重新检查"
         : pro
-          ? `${ratioAuthorName} 持有有效 Creator Pro 权益，不受付费/免费比例限制`
-          : `${ratioAuthorName} 当前会员档位为「${vipTierLabel(user.vip)}」，需校验付费/免费比例`,
+          ? `${displayAuthor(ratioAuthorName)} 持有有效 Creator Pro 权益，不受付费/免费比例限制`
+          : `${displayAuthor(ratioAuthorName)} 当前会员档位为「${vipTierLabel(user.vip)}」，需校验付费/免费比例`,
     });
   }
 
@@ -2722,7 +2722,7 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
         newEntryId: newResourceId,
         originalEntryId: originalResourceId,
       });
-      paidRatioResults.push(result);
+      paidRatioResults.push({ ...result, authorName: displayAuthor(result.authorName) });
     }
   }
 
@@ -2745,11 +2745,11 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
       // 容器结构化展示，这里只给结论。
       detail: (() => {
         if (nonCompliant.length > 0)
-          return `${ratioAuthorName} 不满足 2 免费 : 1 付费比例`;
-        if (errored.length > 0) return `${ratioAuthorName} 的比例无法判断（${errored[0].reason}）`;
-        if (pro.length > 0) return `${ratioAuthorName} 持有有效 Creator Pro 权益，不受付费/免费比例限制`;
+          return `${displayAuthor(ratioAuthorName)} 不满足 2 免费 : 1 付费比例`;
+        if (errored.length > 0) return `${displayAuthor(ratioAuthorName)} 的比例无法判断（${errored[0].reason}）`;
+        if (pro.length > 0) return `${displayAuthor(ratioAuthorName)} 持有有效 Creator Pro 权益，不受付费/免费比例限制`;
         return ratioSubjectIsPaid
-          ? `${ratioAuthorName} 满足 2 免费 : 1 付费比例`
+          ? `${displayAuthor(ratioAuthorName)} 满足 2 免费 : 1 付费比例`
           : "本次提交为免费资源，不改变付费/免费比例";
       })(),
       anchor: paidRatioResults.some((r) => r.status === "checked" || r.status === "pro")

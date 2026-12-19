@@ -12,6 +12,7 @@ import {
   MagnifyingGlass,
   Play,
   PuzzlePiece,
+  Users,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
@@ -55,6 +56,9 @@ export interface ReviewDispatchHubProps {
   pluginCount: number;
   pluginLoading: boolean;
   hub: DispatchHub | undefined;
+  reviewsExpanded: boolean;
+  onToggleReviews: () => void;
+  submitterName?: string;
   hubLoading: boolean;
   hubError: Error | null;
   refreshing: boolean;
@@ -65,7 +69,7 @@ export interface ReviewDispatchHubProps {
   onOpenAuditDialog: () => void;
   onOpenFailuresDrawer: () => void;
   onOpenDispatchedPr: (pr: number, sha: string) => void;
-  onOpenPollPr: (pr: number) => void;
+  onOpenResourcePr: (pr: number) => void;
 }
 
 export function ReviewDispatchHub({
@@ -81,6 +85,9 @@ export function ReviewDispatchHub({
   pluginCount,
   pluginLoading,
   hub,
+  reviewsExpanded,
+  onToggleReviews,
+  submitterName,
   hubLoading,
   hubError,
   refreshing,
@@ -91,7 +98,7 @@ export function ReviewDispatchHub({
   onOpenAuditDialog,
   onOpenFailuresDrawer,
   onOpenDispatchedPr,
-  onOpenPollPr,
+  onOpenResourcePr,
 }: ReviewDispatchHubProps) {
   const { t } = useCcI18n();
   const queryClient = useQueryClient();
@@ -139,6 +146,7 @@ export function ReviewDispatchHub({
 
   const activeClaim = hub?.activeClaim ?? null;
   const activeExpired = activeClaim ? Date.parse(activeClaim.expiresAt) <= now : false;
+  const reviews = hub?.activeReviews;
   const polls = hub?.polls ?? [];
   const unvotedCount = polls.filter((p) => !p.myChoice).length;
 
@@ -235,7 +243,7 @@ export function ReviewDispatchHub({
                   </h2>
                   {activeClaim.author && (
                     <p className="mt-1 text-sm text-white/55">
-                      {t("提交者：{1}", [activeClaim.author])}
+                      {t("提交者：{1}", [submitterName || activeClaim.author])}
                     </p>
                   )}
                 </div>
@@ -394,6 +402,67 @@ export function ReviewDispatchHub({
         )}
       </section>
 
+      {actor && isOfficialEnv && (
+        <section className="shrink-0 rounded-[16px] border border-white/10 bg-nav-item">
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 rounded-[16px] px-5 py-4 text-left hover:bg-white/[0.03]"
+            aria-expanded={reviewsExpanded}
+            aria-controls="active-reviews"
+            onClick={onToggleReviews}
+          >
+            <Users size={18} weight="duotone" className="shrink-0 text-sky-300" />
+            <span className="text-base font-semibold text-white">{t("实时审核情况")}</span>
+            <Badge color="gray">{hubError ? "—" : reviews?.length ?? "…"}</Badge>
+            <span className="ml-auto text-xs text-white/50">
+              {reviewsExpanded && !hubError && t("每 10 秒更新")}
+            </span>
+            <CaretRight size={16} className={`shrink-0 text-white/60 transition-transform ${reviewsExpanded ? "rotate-90" : ""}`} />
+          </button>
+          <div id="active-reviews" hidden={!reviewsExpanded} className="px-5 pb-4">
+            {hubError ? (
+              <p className="text-sm text-amber-200">{t("暂时无法获取审核情况，请刷新重试。")}</p>
+            ) : !reviews ? (
+              <p className="text-sm text-white/50">{hubLoading ? t("正在加载…") : t("暂无审核数据")}</p>
+            ) : reviews.length === 0 ? (
+              <p className="text-sm text-white/50">{t("目前没有审核员锁定资源。")}</p>
+            ) : (
+              <ul className="divide-y divide-white/10">
+                {reviews.map((review) => (
+                  <li key={review.pr}>
+                    <button
+                      type="button"
+                      className="group flex w-full items-center gap-3 rounded-lg py-3 text-left hover:bg-white/[0.04]"
+                      onClick={() => review.mine && activeClaim?.pr === review.pr
+                        ? onOpenDispatchedPr(review.pr, activeClaim.sha)
+                        : onOpenResourcePr(review.pr)}
+                    >
+                      <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+                        <span className="flex min-w-0 items-center gap-1.5 text-sm sm:w-1/4">
+                          <bdi className="truncate text-sky-200" title={review.reviewer}>{review.reviewer}</bdi>
+                          {review.mine && <Badge color="sky">{t("我")}</Badge>}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-2">
+                            <bdi className="truncate text-sm font-medium text-white" title={review.resource}>{review.resource}</bdi>
+                            <span className="shrink-0 text-xs text-white/45">#{review.pr}</span>
+                          </span>
+                          {review.author && <span className="block truncate text-xs text-white/55">{t("作者 · {1}", [review.author])}</span>}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-xs tabular-nums text-white/50">
+                        {t("{1} 领取", [new Date(review.claimedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })])}
+                      </span>
+                      <CaretRight size={15} className="shrink-0 text-white/35 group-hover:text-white/75" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* 进行中的公投（常驻区，多人并发投票不占派单锁） */}
       {actor && isOfficialEnv && (
         <section className="flex flex-col gap-3 rounded-[16px] border border-white/10 bg-nav-item p-5">
@@ -425,7 +494,7 @@ export function ReviewDispatchHub({
                 <button
                   key={poll.pr}
                   type="button"
-                  onClick={() => onOpenPollPr(poll.pr)}
+                  onClick={() => onOpenResourcePr(poll.pr)}
                   className={`flex flex-col gap-2.5 rounded-[12px] border p-4 text-left transition-colors ${
                     poll.myChoice
                       ? "border-white/10 bg-white/[0.03] hover:bg-white/[0.06]"

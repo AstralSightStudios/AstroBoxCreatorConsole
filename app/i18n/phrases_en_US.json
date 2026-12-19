@@ -1,4 +1,13 @@
 {
+  "实时审核情况": "Live reviews",
+  "每 10 秒更新": "Updates every 10s",
+  "暂时无法获取审核情况，请刷新重试。": "Unable to load reviews. Refresh to try again.",
+  "暂无审核数据": "Review data unavailable",
+  "目前没有审核员锁定资源。": "No resources are currently claimed.",
+  "作者 · {1}": "By {1}",
+  "{1} 领取": "Claimed {1}",
+  "我": "Me",
+  "正在加载…": "Loading…",
   "图片大小不能超过 20 MiB": "Images cannot exceed 20 MiB",
   "视频大小不能超过 12 MiB": "Videos cannot exceed 12 MiB",
   "正文超过 40000 字符": "The article exceeds 40,000 characters",

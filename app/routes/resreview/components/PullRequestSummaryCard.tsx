@@ -1,3 +1,4 @@
+import { submitterLabel } from "../source";
 import { ccT, useCcI18n } from "~/i18n/core";
 import { useState } from "react";
 import { Button, Dialog, TextArea } from "~/components/ScaleAwareThemes";
@@ -119,7 +120,7 @@ export function PullRequestSummaryCard({
               ) : (
                 <UserCircle size={14} weight="duotone" className="shrink-0" />
               )}
-              <span className="truncate font-medium text-white">{openPull.user?.login}</span>
+              <span className="truncate font-medium text-white"><bdi title={openPull.user?.login}>{submitterLabel(openPull)}</bdi></span>
               <span className="shrink-0">{t("· 更新于")} {formatTime(openPull.updated_at)}</span>
             </span>
           </div>

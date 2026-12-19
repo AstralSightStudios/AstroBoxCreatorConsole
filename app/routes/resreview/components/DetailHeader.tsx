@@ -1,3 +1,4 @@
+import { submitterLabel } from "../source";
 import { useCcI18n } from "~/i18n/core";
 import { useRepoEnv } from "~/config/repoEnv";
 import type { GithubPullRequest } from "~/api/github/pr-review";
@@ -44,7 +45,7 @@ export function DetailHeader({ scrollProgress, openPull }: DetailHeaderProps) {
                 />
               ) : null}
               <span className="truncate">
-                {openPull.user?.login ?? "-"} {t("· 更新于")} {formatTime(openPull.updated_at)}
+                <bdi title={openPull.user?.login}>{submitterLabel(openPull)}</bdi> {t("· 更新于")} {formatTime(openPull.updated_at)}
               </span>
             </div>
           ) : (

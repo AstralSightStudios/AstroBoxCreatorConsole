@@ -1,3 +1,4 @@
+import { submitterLabel } from "../source";
 import { useCcI18n } from "~/i18n/core";
 import { ArrowClockwiseIcon, UserCircle, TextOutdent, TextIndent } from "@phosphor-icons/react";
 import { Button } from "@radix-ui/themes";
@@ -140,7 +141,7 @@ export function PullRequestSwitcher({
                     #{pull.number} {pull.title}
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 text-xs text-white/50">
-                    <span className="truncate">{pull.user?.login}</span>
+                    <span className="truncate"><bdi title={pull.user?.login}>{submitterLabel(pull)}</bdi></span>
                     <span className="inline-flex shrink-0 items-center gap-1.5">
                       {pull.source === "plugin" && (
                         <span className="rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[10px] text-violet-100">

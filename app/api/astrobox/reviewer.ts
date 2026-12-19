@@ -88,7 +88,17 @@ export interface ActivePollItem {
   totalVotes: number;
   myChoice: string | null;
 }
+export interface ActiveReview {
+  pr: number;
+  resource: string;
+  reviewer: string;
+  mine: boolean;
+  author: string;
+  claimedAt: string;
+  expiresAt: string;
+}
 export interface DispatchHub {
+  activeReviews?: ActiveReview[];
   canDispatch: boolean;
   claimTtlMinutes: number;
   claimMaxMinutes: number;

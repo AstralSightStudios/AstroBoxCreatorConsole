@@ -7,6 +7,7 @@ import { AstroboxLinkIcon } from "~/components/phosphor-icon";
 import { formatResourceType } from "~/logic/publish/resource-type";
 import { TextWithLinkHighlights } from "~/components/TextWithLinkHighlights";
 import {
+  authorLabel,
   useAuthorsProStatuses,
   hasCreatorPro,
   vipTierLabel,
@@ -235,6 +236,7 @@ function ResourceDetailView({
     accountState.astrobox?.token,
   );
 
+  const ratioLabel = authorLabel(ratioAuthorName, authorProStatuses[ratioAuthorName]);
   const paidRatioStatus = usePaidRatioStatus({
     ratioAuthorName,
     authorProStatuses,
@@ -298,7 +300,7 @@ function ResourceDetailView({
             {paidRatioStatus.state === "non-compliant" && (
               <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
                 <div>
-                  {paidRatioStatus.authorName}{t("：免费")} {paidRatioStatus.freeCount} {t("/ 付费")}{" "}
+                  {ratioLabel}{t("：免费")} {paidRatioStatus.freeCount} {t("/ 付费")}{" "}
                   {paidRatioStatus.paidCount} — {paidRatioStatus.reason}
                 </div>
                 <div className="mt-1.5 flex flex-col gap-0.5 text-amber-100/80">
@@ -320,7 +322,7 @@ function ResourceDetailView({
             )}
             {paidRatioStatus.state === "unresolved" && (
               <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100/70">
-                {t("比例检查失败：")}{paidRatioStatus.authorName} {paidRatioStatus.reason}
+                {t("比例检查失败：")}{ratioLabel} {paidRatioStatus.reason}
               </div>
             )}
             <InfoRow
@@ -394,6 +396,7 @@ function ResourceDetailView({
                       ? authorProStatuses[author.name.trim()] ?? { state: "loading" as const }
                       : null;
                     const user = status?.state === "found" ? status.user : null;
+                    const label = authorLabel(author.name, status);
                     const canOpen = Boolean(user?.userId && accountState.astrobox?.roles?.some(r => r === "admin" || r === "moderator"));
                     const avatar = user?.avatar || "";
                     return (
@@ -420,17 +423,17 @@ function ResourceDetailView({
                               />
                             ) : (
                               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/10 text-xs text-white/50">
-                                {author.name.slice(0, 1)}
+                                {Array.from(label)[0]}
                               </span>
                             )}
                             <span className="min-w-0 break-all text-white transition group-hover:text-blue-300 group-hover:underline">
-                              {author.name}
+                              <bdi title={author.name}>{label}</bdi>
                             </span>
                           </button>
                         ) : (
                           <span className="flex min-w-0 flex-1 items-center gap-2 break-all text-white">
                             {avatar && <img src={avatar} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />}
-                            {author.name}
+                            <bdi title={author.name}>{label}</bdi>
                           </span>
                         )}
                         {status ? (

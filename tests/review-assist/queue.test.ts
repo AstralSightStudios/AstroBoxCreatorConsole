@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { currentQueueEntry, deadlineLabel, missingQueuePulls, sortReviewQueue, type ReviewQueue, type ReviewQueueEntry } from "../../app/logic/review-assist/queue";
+import { withSubmitterName, currentQueueEntry, deadlineLabel, missingQueuePulls, sortReviewQueue, type ReviewQueue, type ReviewQueueEntry } from "../../app/logic/review-assist/queue";
 import type { ReviewPullRequest } from "../../app/routes/resreview/source";
 
 const at = "2026-11-15T12:00:00Z";
@@ -49,4 +49,15 @@ test("48小时展示支持超时、零点及无效时间", () => {
   expect(deadlineLabel(at, now)).toBe("已超时 0 小时 0 分");
   expect(deadlineLabel(null, now)).toBeNull();
   expect(deadlineLabel("broken", now)).toBeNull();
+});
+
+test("仅匹配的资源投稿使用显示名，保留 GitHub 登录名", () => {
+  const p = { ...pull(1), user: { login: "Creator" } };
+  const entries = new Map([[1, { ...entry(p, 0), submitterDisplayName: "作者甲" }]]);
+  const named = withSubmitterName(p, entries);
+  expect(named.submitterDisplayName).toBe("作者甲");
+  expect(named.user?.login).toBe("Creator");
+  expect(withSubmitterName({ ...p, source: "plugin" }, entries).submitterDisplayName).toBeUndefined();
+  expect(withSubmitterName({ ...p, user: { login: "other" } }, entries).submitterDisplayName).toBeUndefined();
+  expect(withSubmitterName({ ...p, head: { ...p.head, sha: "new" } }, entries).submitterDisplayName).toBeUndefined();
 });

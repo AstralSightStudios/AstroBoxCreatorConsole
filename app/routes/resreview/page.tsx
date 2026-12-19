@@ -99,7 +99,7 @@ import {
 import { COMMUNITY_REPO_CONFIG } from "~/config/community";
 import { PullRequestCard } from "./components/PullRequestCard";
 import { useReviewQueue } from "./components/assist/useReviewQueue";
-import { currentQueueEntry, missingQueuePulls, sortReviewQueue } from "~/logic/review-assist/queue";
+import { currentQueueEntry, missingQueuePulls, sortReviewQueue, withSubmitterName, matchingSubmitterName } from "~/logic/review-assist/queue";
 import ReviewFilterDrawer from "./components/ReviewFilterDrawer";
 import BatchNoticeFailuresDrawer from "./components/BatchNoticeFailuresDrawer";
 import { AuditLookupDialog } from "./components/AuditLookupDialog";
@@ -349,13 +349,21 @@ function ReviewPage() {
       (viewMode === "detail" && openSource === "plugin" && isDesktop));
   const resources = useReviewIndex("resource", accountKey, canReviewResource && resourceListEnabled, viewMode === "detail");
   const plugins = useReviewIndex("plugin", accountKey, canReviewPlugin && pluginListEnabled, viewMode === "detail");
+  const [reviewsExpanded, setReviewsExpanded] = useState(() => {
+    try {
+      return localStorage.getItem("review-active-expanded") !== "false";
+    } catch {
+      return true;
+    }
+  });
   const dispatchHub = useQuery({
     queryKey: ["reviewer-hub", actor?.id, refreshTick],
     queryFn: ReviewerApi.hub,
-    enabled: !!actor && env.id === "official" && viewMode === "hub",
+    enabled: !!actor && canReviewResource && env.id === "official" && viewMode === "hub",
     retry: false,
-    staleTime: 10_000,
-    refetchInterval: viewMode === "hub" ? 30_000 : false,
+    staleTime: 0,
+    refetchInterval: reviewsExpanded ? 10_000 : 30_000,
+    refetchIntervalInBackground: false,
   });
   const loadingPulls =
     viewMode === "resource_list"
@@ -390,7 +398,7 @@ function ReviewPage() {
         commentsByPr[key] = comments ?? [];
         if (source === "plugin")
           pluginReviewsByKey[key] = (detail ? detailReviews[key] : undefined) ?? entry?.reviews ?? [];
-        const item: ReviewPullRequest = { ...pull, source };
+        const item = withSubmitterName({ ...pull, source }, reviewQueue.entries);
         pulls.push(item);
         if (source === "resource") resourcePulls.push(item);
         else pluginPulls.push(item);
@@ -404,6 +412,7 @@ function ReviewPage() {
     plugins.timelines,
     queuePreview,
     reviewQueue.data,
+    reviewQueue.entries,
     members.isLoading,
     members.error,
     orgMembers,
@@ -436,8 +445,11 @@ function ReviewPage() {
       (pull) => pull.number === openNumber && pull.source === openSource,
     ) || null;
   // Never swap the SHA under an already rendered review when the queue refreshes.
-  const openPull = detailPull?.number === openNumber && detailPull.source === openSource
-    ? detailPull : listedPull;
+  const openPull = useMemo(() =>
+    detailPull?.number === openNumber && detailPull.source === openSource
+      ? withSubmitterName(detailPull, reviewQueue.entries) : listedPull,
+    [detailPull, openNumber, openSource, listedPull, reviewQueue.entries],
+  );
   const openComments = openKey ? detailComments[openKey] ?? commentsByPr[openKey] ?? [] : [];
   const openCommits = openKey ? commitsByPr[openKey] ?? [] : [];
   const openLastCommitAt = useMemo(() => {
@@ -1925,7 +1937,7 @@ function ReviewPage() {
     navigate(`/resreview/detail?pr=${pr}&dispatch=1`);
   };
 
-  const handleOpenPollPr = (pr: number) => {
+  const handleOpenResourcePr = (pr: number) => {
     setCompletedDispatchAction(null);
     navigate(`/resreview/detail?pr=${pr}`);
   };
@@ -2095,6 +2107,17 @@ function ReviewPage() {
               pluginCount={pluginPulls.length}
               pluginLoading={plugins.loading}
               hub={dispatchHub.data}
+              reviewsExpanded={reviewsExpanded}
+              onToggleReviews={() => {
+                setReviewsExpanded(!reviewsExpanded);
+                if (!reviewsExpanded) void dispatchHub.refetch({ cancelRefetch: false });
+                try {
+                  localStorage.setItem("review-active-expanded", String(!reviewsExpanded));
+                } catch { /* Keep the current preference in memory. */ }
+              }}
+              submitterName={dispatchHub.data?.activeClaim
+                ? matchingSubmitterName(reviewQueue.entries.get(dispatchHub.data.activeClaim.pr), dispatchHub.data.activeClaim.sha, dispatchHub.data.activeClaim.author)
+                : undefined}
               hubLoading={dispatchHub.isLoading}
               hubError={(dispatchHub.error as Error | null) ?? null}
               refreshing={loadingPulls}
@@ -2105,7 +2128,7 @@ function ReviewPage() {
               onOpenAuditDialog={() => setAuditDialogOpen(true)}
               onOpenFailuresDrawer={() => setFailuresDrawerOpen(true)}
               onOpenDispatchedPr={handleOpenDispatchedPr}
-              onOpenPollPr={handleOpenPollPr}
+              onOpenResourcePr={handleOpenResourcePr}
             />
           </motion.div>
         ) : (

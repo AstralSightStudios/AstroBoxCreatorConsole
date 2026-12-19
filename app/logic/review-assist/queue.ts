@@ -7,6 +7,7 @@ export type ReviewQueueEntry = {
   headSha: string;
   updatedAt: string;
   author: string;
+  submitterDisplayName?: string;
   tier: ReviewPriorityTier;
   score: number;
   rank: number;
@@ -35,6 +36,18 @@ export type ReviewQueue = {
   budget: { dailyCalls: number; calls: number; dailyUsd: number; chargedOrReservedUsd: number; actualUsd: number };
   items: ReviewQueueEntry[];
 };
+
+/** Display only. The PR login remains the identity used by GitHub operations. */
+export function matchingSubmitterName(entry: ReviewQueueEntry | undefined, sha: string, login?: string) {
+  if (entry?.headSha !== sha || !login || entry.author.toLowerCase() !== login.toLowerCase()) return;
+  return entry.submitterDisplayName?.trim() || undefined;
+}
+
+export function withSubmitterName(pull: ReviewPullRequest, entries: Map<number, ReviewQueueEntry>): ReviewPullRequest {
+  if (pull.source !== "resource") return pull;
+  const submitterDisplayName = matchingSubmitterName(entries.get(pull.number), pull.head.sha, pull.user?.login);
+  return submitterDisplayName ? { ...pull, submitterDisplayName } : pull;
+}
 
 export const priorityLabels: Record<ReviewPriorityTier, string> = {
   overdue: "已超时 · 优先答复", due_soon: "即将到期", priority: "优先审核", normal: "常规审核",

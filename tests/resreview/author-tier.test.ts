@@ -14,10 +14,10 @@ mock.module("../../app/api/astrobox/request", () => ({
     calls.push(url);
     if (url !== "/account/profile" || failure) throw new ErrorResponse(503);
     if (body?.username === "missing") throw new ErrorResponse(404);
-    return { userId: "a", username: body?.username, avatar: "", vip, resources: [{ id: "one" }] };
+    return { userId: "a", username: body?.username, displayName: body?.username === "xy" ? "  新名字  " : "  ", avatar: "", vip, resources: [{ id: "one" }] };
   },
 }));
-const { resolveAuthorProStatuses, hasCreatorPro } = await import("../../app/routes/resreview/owner-pro");
+const { resolveAuthorProStatuses, hasCreatorPro, authorLabel } = await import("../../app/routes/resreview/owner-pro");
 const { checkPaidFreeRatioForAuthor } = await import("../../app/routes/resreview/utils/paid-ratio");
 
 test("reviewer reads the public, effective tier without requesting admin data", async () => {
@@ -26,7 +26,7 @@ test("reviewer reads the public, effective tier without requesting admin data", 
   expect(calls).toEqual(["/account/profile"]);
   expect(r.xy).toEqual({
     state: "found",
-    user: { userId: "a", vip: "CreatorPro", avatar: "", resourceIds: ["one"] },
+    user: { userId: "a", displayName: "新名字", vip: "CreatorPro", avatar: "", resourceIds: ["one"] },
   });
   expect(
     (
@@ -53,4 +53,12 @@ test("transient failures, mismatches and tier changes can be rechecked", async (
   const r = await resolveAuthorProStatuses(["xy"], "r");
   expect(r.xy).toMatchObject({ state: "found", user: { vip: "CreatorPlus" } });
   expect(calls.every((p) => p === "/account/profile")).toBe(true);
+});
+
+test("use display names only for matched authors and fall back to the manifest", async () => {
+  const statuses = await resolveAuthorProStatuses(["xy", "legacy", "missing"], "r");
+  expect(authorLabel("xy", statuses.xy)).toBe("新名字");
+  expect(authorLabel("legacy", statuses.legacy)).toBe("legacy");
+  expect(authorLabel("missing", statuses.missing)).toBe("missing");
+  expect(authorLabel("unbound")).toBe("unbound");
 });

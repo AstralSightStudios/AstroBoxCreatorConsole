@@ -7,6 +7,7 @@ import { ApiError } from "~/api/astrobox/request";
 // The public resource IDs also provide the input for the paid/free ratio check.
 type ReviewAuthor = {
   userId: string;
+  displayName?: string;
   avatar: string;
   vip: VipTier;
   resourceIds: string[];
@@ -18,6 +19,10 @@ export type AuthorProStatus =
   | { state: "not-found" }
   | { state: "error"; message: string }
   | { state: "found"; user: ReviewAuthor };
+
+export function authorLabel(name: string, status?: AuthorProStatus | null) {
+  return (status?.state === "found" && status.user.displayName?.trim()) || name;
+}
 
 const inflight = new Map<string, Promise<AuthorProStatus>>();
 const tiers = new Set<string>(["None", "Pro", "CreatorPlus", "CreatorPro", "TeamSeat"]);
@@ -38,6 +43,7 @@ async function findUserByUsername(target: string): Promise<AuthorProStatus> {
       state: "found",
       user: {
         userId: profile.userId,
+        displayName: profile.displayName?.trim() || target,
         avatar: profile.avatar,
         vip: profile.vip as VipTier,
         resourceIds: profile.resources.map((r) => r.id.trim()).filter(Boolean),

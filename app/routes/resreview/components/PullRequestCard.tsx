@@ -1,3 +1,4 @@
+import { submitterLabel } from "../source";
 import { useCcI18n } from "~/i18n/core";
 import type { GithubIssueComment, GithubPullRequest } from "~/api/github/pr-review";
 import type { ReviewState } from "~/logic/publish/review-status";
@@ -78,7 +79,7 @@ export function PullRequestCard({
               ) : (
                 <UserCircle size={14} weight="duotone" className="shrink-0" />
               )}
-              <span className="truncate font-medium text-white">{pull.user?.login}</span>
+              <span className="truncate font-medium text-white"><bdi title={pull.user?.login}>{submitterLabel(pull)}</bdi></span>
               <span className="shrink-0">· {formatTime(pull.updated_at)}</span>
             </span>
           </div>

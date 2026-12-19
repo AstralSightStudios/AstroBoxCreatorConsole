@@ -11,6 +11,11 @@ export type ReviewSource = "resource" | "plugin";
  */
 export interface ReviewPullRequest extends GithubPullRequest {
   source: ReviewSource;
+  submitterDisplayName?: string;
+}
+
+export function submitterLabel(pull: GithubPullRequest & { submitterDisplayName?: string }) {
+  return pull.submitterDisplayName?.trim() || pull.user?.login || "-";
 }
 
 export function parseReviewSource(value: string | null | undefined): ReviewSource {
