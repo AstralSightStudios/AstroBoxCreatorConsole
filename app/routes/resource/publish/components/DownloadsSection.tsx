@@ -172,6 +172,8 @@ interface DownloadsSectionProps {
    */
   requireVersionIncrement?: boolean;
   allowEncryption?: boolean;
+  allowV2?: boolean;
+  preferV2?: boolean;
   /** 合法插件接管且禁止常规下载兜底时，正式包体可选，设备和版本仍保留。 */
   packageOptional?: boolean;
   /** 包体选择器接受的扩展名（逗号分隔）。仅作提示，真实识别靠包体格式。 */
@@ -194,6 +196,8 @@ interface DownloadsSectionProps {
     version: string;
     file: UploadItem | null;
     encryptOnUpload?: boolean;
+    cryptoVersion?: 1 | 2;
+    existingV2Hash?: string;
     versionCode?: number;
     updatelogs?: UpdateLogEntry[];
     versionLocked?: boolean;
@@ -223,6 +227,8 @@ export function DownloadsSection({
   externalAuthRepoProof,
   requireVersionIncrement = true,
   allowEncryption = true,
+  allowV2 = false,
+  preferV2 = false,
   packageOptional = false,
   fileAccept,
   disabledDeviceTitle,
@@ -276,6 +282,28 @@ export function DownloadsSection({
    */
   const selectDeviceOptions = allDeviceOptions ?? sortedDeviceOptions;
 
+  function renderVersionSelector(item: DownloadInput) {
+    if (!item.encryptOnUpload || !allowV2) return null;
+    return (
+      <Select.Root
+        size="1"
+        value={String(item.cryptoVersion ?? 1)}
+        disabled={!downloads.some(row => rowsSharePackage(row, item) && canTogglePackageEncryption(row))}
+        onValueChange={value => {
+          for (const row of downloads.filter(row => rowsSharePackage(row, item))) {
+            onUpdateRow(row.uid, current => ({ ...current, cryptoVersion: value === "2" ? 2 : 1 }));
+          }
+        }}
+      >
+        <Select.Trigger aria-label={t("加密版本")} />
+        <Select.Content>
+          <Select.Item value="1">V1 · {t("兼容旧版")}</Select.Item>
+          <Select.Item value="2">V2 · AstroBox 2.3+</Select.Item>
+        </Select.Content>
+      </Select.Root>
+    );
+  }
+
   const vendorGroups = useMemo(() => {
     const groups = new Map<string, DeviceOption[]>();
     for (const opt of sortedDeviceOptions) {
@@ -314,6 +342,8 @@ export function DownloadsSection({
         version: template.version,
         file: template.file,
         encryptOnUpload: template.encryptOnUpload,
+        cryptoVersion: template.cryptoVersion,
+        existingV2Hash: template.existingV2Hash,
         versionCode: template.versionCode,
         updatelogs: template.updatelogs,
         versionLocked: template.versionLocked,
@@ -370,6 +400,10 @@ export function DownloadsSection({
         ...row,
         file: uploadItem,
         existingFileName: undefined,
+        existingV2Hash: undefined,
+        ...(preferV2 && allowV2 && allowEncryption && isVip && !canTogglePackageEncryption(row)
+          ? { encryptOnUpload: true, cryptoVersion: 2 as const }
+          : {}),
         versionLocked: readable && info.versionCode !== undefined,
         versionSource: readable ? "package" : row.versionSource,
         ...(readable && info.version ? { version: info.version } : {}),
@@ -974,6 +1008,19 @@ export function DownloadsSection({
                   </p>
                 )}
 
+                {allowV2 && item.encryptOnUpload && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-white/65">{t("加密版本")}</span>
+                    {renderVersionSelector(item)}
+                  </div>
+                )}
+                {allowV2 && item.encryptOnUpload && (
+                  <p className="text-xs text-white/65">
+                    {item.cryptoVersion === 2
+                      ? t("V2 需要 AstroBox 2.3 或更高版本。发布时原包将上传到平台临时加密。")
+                      : t("选择新包后可切换到 V2，已购权益继续有效。")}
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {isVip && allowEncryption && (
                     <div className="flex shrink-0 items-center gap-2 max-lg:ml-auto">
@@ -1025,6 +1072,7 @@ export function DownloadsSection({
                         渲染前提，这两种作者在发布页将无从配置。
                       */}
                       <EncryptConfigDialog
+                        encryptionSelector={renderVersionSelector(item)}
                         resourceId={resourceId || ""}
                         deviceId={item.platformId}
                         deviceName={

@@ -21,6 +21,7 @@ export function buildDownloadInputsFromManifest(params: {
   repo: string;
   ref: string;
   encryptedDeviceSet?: Set<string>;
+  protectedDownloads?: unknown;
 }): DownloadInput[] {
   const { downloads, owner, repo, ref, encryptedDeviceSet } = params;
   return Object.entries(downloads || {}).map(([platformId, info]) => {
@@ -32,11 +33,15 @@ export function buildDownloadInputsFromManifest(params: {
         ? Math.trunc(rawVersionCode)
         : undefined;
     const version = info?.version || "";
+    const marker = isManifestExtObject(params.protectedDownloads) ? params.protectedDownloads[platformId] : undefined;
+    const existingV2Hash = typeof marker === "string" ? marker : undefined;
     return {
       uid: crypto.randomUUID?.() ?? Math.random().toString(36),
       platformId,
       version,
-      encryptOnUpload: encryptedDeviceSet?.has(platformId) ?? false,
+      encryptOnUpload: !!existingV2Hash || !!encryptedDeviceSet?.has(platformId),
+      cryptoVersion: existingV2Hash ? 2 : 1,
+      existingV2Hash,
       versionCode: parsedVersionCode,
       updatelogs: Array.isArray(rawLogs)
         ? rawLogs
@@ -71,6 +76,7 @@ export function buildDownloadInputsFromManifest(params: {
 export function extractCustomExt(ext: ManifestExtObject | undefined): ManifestExtObject {
   if (!ext) return {};
   const next: ManifestExtObject = { ...ext };
+  delete next.resourceCryptoV2;
   delete next.enableAstroBoxCreatorFeatures;
   delete next.trialDownloads;
   delete next.bundledResources;

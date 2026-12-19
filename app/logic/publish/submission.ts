@@ -28,6 +28,7 @@ import type {
   DownloadAssetDescriptor,
   ManifestBuildResult,
 } from "./manifest";
+import { prepareProtectedUploads } from "./protected-upload";
 import { encryptFileWithAes256Ecb } from "./encryption";
 import { submitResourceCryptoInfo } from "~/api/astrobox/resource";
 import { upsertExternalAuthorization } from "~/api/astrobox/order";
@@ -232,7 +233,7 @@ async function encryptDownloadAssets(
   >();
 
   for (const asset of downloadAssets) {
-    if (asset.skipUpload || !asset.encryptOnUpload) continue;
+    if (asset.skipUpload || !asset.encryptOnUpload || asset.cryptoVersion === 2) continue;
 
     const packageKey = asset.path.trim();
     const cached = encryptedByPath.get(packageKey);
@@ -572,6 +573,7 @@ export async function uploadManifestAndAssets({
     await applyResPackThemeId(downloadAssets, themeId, onProgress);
     await applyResPackThemeId(trialDownloadAssets, themeId, onProgress);
   }
+  const protectedUploads = await prepareProtectedUploads(manifest.manifestJson, downloadAssets, onProgress, trialDownloadAssets);
   const encryptionInfoMap = await encryptDownloadAssets(downloadAssets, onProgress);
 
   // --- Prepare all assets as base64 ---
@@ -599,7 +601,7 @@ export async function uploadManifestAndAssets({
   allAssets.push(
     await prepareTextAsset(
       PUBLISH_CONFIG.manifestFileName,
-      manifest.manifestJson,
+      protectedUploads.json,
     ),
   );
 
@@ -648,6 +650,7 @@ export async function uploadManifestAndAssets({
     }
   }
 
+  await protectedUploads.register(normalizedRepo, commitSha);
   await registerExternalAuthorizationDrafts(itemId, normalizedRepo, commitSha, onProgress);
 
   return { ...normalizedRepo, commitSha };
@@ -722,6 +725,7 @@ export async function upsertManifestAndAssets({
     await applyResPackThemeId(downloadAssets, themeId, onProgress);
     await applyResPackThemeId(trialDownloadAssets, themeId, onProgress);
   }
+  const protectedUploads = await prepareProtectedUploads(manifest.manifestJson, downloadAssets, onProgress, trialDownloadAssets);
   const encryptionInfoMap = await encryptDownloadAssets(downloadAssets, onProgress);
 
   // --- Prepare all assets ---
@@ -750,7 +754,7 @@ export async function upsertManifestAndAssets({
   allAssets.push(
     await prepareTextAsset(
       PUBLISH_CONFIG.manifestFileName,
-      manifest.manifestJson,
+      protectedUploads.json,
     ),
   );
 
@@ -808,6 +812,7 @@ export async function upsertManifestAndAssets({
     }
   }
 
+  await protectedUploads.register(targetRepo, commitSha);
   await registerExternalAuthorizationDrafts(itemId, targetRepo, commitSha, onProgress);
 
   return { ...targetRepo, commitSha };

@@ -19,6 +19,7 @@ import {
   WarningOctagonIcon,
 } from "@phosphor-icons/react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { Collapsible } from "radix-ui";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -354,6 +355,7 @@ function KeyEntryRow({
   return (
     <div className="flex items-center justify-between gap-2 py-1.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <Badge size="1">V{entry.cryptoVersion ?? 1}</Badge>
         {badge && (
           <Badge size="1" variant="soft" color="green">
             {badge}
@@ -369,11 +371,11 @@ function KeyEntryRow({
           resource={resource}
           downloadFileNames={downloadFileNames}
         />
-        <KeyEntryDeleteButton
+        {entry.cryptoVersion !== 2 && <KeyEntryDeleteButton
           entry={entry}
           isDeleting={isDeleting}
           onDelete={onDelete}
-        />
+        />}
       </div>
     </div>
   );
@@ -520,6 +522,13 @@ function ResourceGroupSection({
             </span>
           </button>
         </Collapsible.Trigger>
+        {group.resource.entry.restype === "quick_app" && (
+          <Button asChild size="1" variant="soft">
+            <Link to={`/manage?encryption=v2&id=${encodeURIComponent(group.resource.entry.id)}`}>
+              {t("更新至 V2")}
+            </Link>
+          </Button>
+        )}
         {githubDownloadsUrl && (
           <a
             href={githubDownloadsUrl}

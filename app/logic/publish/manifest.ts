@@ -35,6 +35,8 @@ export interface DownloadUploadInput {
     pathOverride?: string;
     skipUpload?: boolean;
     encryptOnUpload?: boolean;
+    cryptoVersion?: 1 | 2;
+    existingV2Hash?: string;
     versionCode?: number;
     updatelogs?: ManifestUpdateLogEntry[];
     /** 导入包体时算好的内容哈希，用于判定多台设备是否共用同一个包体。 */
@@ -182,6 +184,8 @@ export interface DownloadAssetDescriptor extends AssetDescriptor {
     platformId: string;
     version: string;
     encryptOnUpload?: boolean;
+    cryptoVersion?: 1 | 2;
+    existingV2Hash?: string;
     versionCode?: number;
     updatelogs?: ManifestUpdateLogEntry[];
     canopus?: ManifestCanopusMeta;
@@ -368,6 +372,8 @@ function buildDownloadAssets(
                 file: row.file!.file,
                 skipUpload: row.file?.skipUpload ?? row.skipUpload,
                 encryptOnUpload: allowEncrypt ? row.encryptOnUpload : false,
+                cryptoVersion: row.cryptoVersion,
+                existingV2Hash: row.existingV2Hash,
                 versionCode: normalizeVersionCode(row.versionCode),
                 updatelogs: normalizeUpdateLogs(row.updatelogs),
                 canopus: row.canopus,

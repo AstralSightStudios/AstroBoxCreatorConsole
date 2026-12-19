@@ -17,7 +17,7 @@ import {
   SegmentedControl,
   Select,
 } from "~/components/ScaleAwareThemes";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import PageHeader from "~/components/page-header";
 import Page from "~/layout/page";
@@ -54,6 +54,9 @@ const SORT_MODES = Object.keys(SORT_LABELS) as ResourceSort[];
 export default function ResourceManage() {
   const { t, lang } = useCcI18n();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const preferV2 = search.get("encryption") === "v2";
+  const selectedResource = preferV2 ? search.get("id") : null;
   const [items, setItems] = useState<ResourceCatalogContext[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -74,11 +77,14 @@ export default function ResourceManage() {
   });
   const stats = listStats.data;
   const sortedItems = useMemo(() => {
-    if (sort === "default" || !stats) return items;
+    const visible = preferV2 ? items.filter(({ entry }) =>
+      entry.restype === "quick_app" && (!selectedResource || entry.id === selectedResource)
+    ) : items;
+    if (sort === "default" || !stats) return visible;
     // Equal or unavailable values keep their relative order in the catalog.
     const value = (item: ResourceCatalogContext) => stats.get(item.entry.id)?.[sort] ?? 0;
-    return [...items].sort((a, b) => value(b) - value(a));
-  }, [items, sort, stats]);
+    return [...visible].sort((a, b) => value(b) - value(a));
+  }, [items, sort, stats, preferV2, selectedResource]);
   const metric = sort !== "default" && stats ? sort : null;
   const locale = getCcLangTag(lang);
   const formatMetric = (entry: ResourceListStats | undefined) => {
@@ -185,7 +191,7 @@ export default function ResourceManage() {
             );
             setSelectProgress(t("正在打开编辑器…"));
             navigate("/publish/edit", {
-              state: { editContext: opened },
+              state: { editContext: opened, preferV2 },
             });
             return;
           } catch (err) {
@@ -204,7 +210,7 @@ export default function ResourceManage() {
       setSelectingId(null);
       setSelectProgress(null);
     }
-    navigate("/manage/edit", { state: { editContext } });
+    navigate("/manage/edit", { state: { editContext, preferV2 } });
   };
 
   return (
@@ -263,6 +269,18 @@ export default function ResourceManage() {
         />
 
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2">
+          {preferV2 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/5 p-3">
+              <span className="text-sm">
+                {!loading && !sortedItems.length
+                  ? t("没有可迁移的快应用。")
+                  : t("选择要迁移的快应用，上传新包后默认选择 V2。未替换的包体继续使用原版本。")}
+              </span>
+              <Button size="1" variant="soft" onClick={() => navigate("/manage", { replace: true })}>
+                {t("显示全部资源")}
+              </Button>
+            </div>
+          )}
           {!loading && !error && items.length > 0 && (
             <div className="flex items-center justify-end gap-2">
               {sort !== "default" && listStats.isFetching && (

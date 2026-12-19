@@ -31,6 +31,8 @@ export type DownloadInput = {
     file: UploadItem | null;
     existingFileName?: string;
     encryptOnUpload?: boolean;
+    cryptoVersion?: 1 | 2;
+    existingV2Hash?: string;
     versionCode?: number;
     updatelogs?: UpdateLogEntry[];
     /** 版本由包体或旧 manifest 派生，UI 只读。 */

@@ -1,3 +1,4 @@
+import { requireProtectedUpload } from "~/logic/publish/protected-upload";
 import { useCcI18n, ccT } from "~/i18n/core";
 import {
   Badge,
@@ -1600,6 +1601,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           repo: repo.name,
           ref,
           encryptedDeviceSet,
+          protectedDownloads: ext.resourceCryptoV2,
         });
         let trialDownloadRows = buildDownloadInputsFromManifest({
           downloads: ext.trialDownloads,
@@ -2010,6 +2012,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     version: string;
     file: UploadItem | null;
     encryptOnUpload?: boolean;
+    cryptoVersion?: 1 | 2;
+    existingV2Hash?: string;
     versionCode?: number;
     updatelogs?: UpdateLogEntry[];
     versionLocked?: boolean;
@@ -2041,6 +2045,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         // 手动挑包体（pickDownloadFile）同样会清，此处保持一致。
         existingFileName: template.file ? undefined : row.existingFileName,
         encryptOnUpload: template.encryptOnUpload ?? row.encryptOnUpload,
+        cryptoVersion: template.cryptoVersion,
+        existingV2Hash: template.existingV2Hash,
         versionCode: template.versionCode,
         versionLocked: template.versionLocked,
         versionSource: template.versionSource,
@@ -2130,6 +2136,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     version: string;
     file: UploadItem | null;
     encryptOnUpload?: boolean;
+    cryptoVersion?: 1 | 2;
+    existingV2Hash?: string;
     versionCode?: number;
     updatelogs?: UpdateLogEntry[];
     versionLocked?: boolean;
@@ -2621,6 +2629,13 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       const token = loadAccountState().github?.token;
       if (!token) {
         throw new Error(t("GitHub 未登录，无法上传文件。"));
+      }
+
+      // 服务端可能仍在灰度中，创建 GitHub 仓库前先检查，关闭时不留下空仓库。
+      if (manifestResult.downloadAssets.some(row =>
+        !row.skipUpload && row.encryptOnUpload && row.cryptoVersion === 2
+      )) {
+        await requireProtectedUpload();
       }
 
       // 加密了却没在同一资源 ID 下配 SKU，服务端会当成免费资源发放密钥，先让创作者确认。
@@ -4200,6 +4215,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 }}
               />
               <DownloadsSection
+                allowV2={resourceType === "quick_app" && !parsedExt?.pluginInstall}
+                preferV2={location.state?.preferV2 === true}
                 downloads={downloads}
                 packageOptional={canOmitDownloadPackage(parsedExt)}
                 sortedDeviceOptions={sortedDeviceOptions}

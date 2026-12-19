@@ -196,6 +196,7 @@ function getMappingTypeLabel(row: PlatformMappingRow) {
 }
 
 interface EncryptConfigDialogProps {
+  encryptionSelector?: React.ReactNode;
   resourceId: string;
   deviceId: string;
   deviceName?: string;
@@ -214,6 +215,7 @@ interface EncryptConfigDialogProps {
 }
 
 export function EncryptConfigDialog({
+  encryptionSelector,
   resourceId,
   deviceId,
   deviceName,
@@ -688,6 +690,12 @@ export function EncryptConfigDialog({
           {t("sku.dialog.desc", { device: deviceName || deviceId })}
         </Dialog.Description>
 
+        {encryptionSelector && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            {t("加密版本")}{encryptionSelector}
+            <span className="text-xs text-white/60">{t("版本随包体提交生效，V2 原包将上传到平台临时加密。")}</span>
+          </div>
+        )}
         <div className="mb-3">
           <InternationalContactReminder />
         </div>

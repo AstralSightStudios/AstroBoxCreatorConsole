@@ -1,7 +1,10 @@
 import { FingerprintSimpleIcon } from "@phosphor-icons/react";
-import { useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
-import { Tabs } from "~/components/ScaleAwareThemes";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { getAstroboxServerUrl, subscribeAstroboxServerUrl } from "~/config/abserver";
+import { getProtectedUploadCapabilities } from "~/logic/publish/protected-upload";
+import { Link, useSearchParams } from "react-router";
+import { Button, Tabs } from "~/components/ScaleAwareThemes";
 import PageHeader from "~/components/page-header";
 import Page from "~/layout/page";
 import { hasCreatorPlusOrAbove } from "~/logic/account/permissions";
@@ -31,6 +34,14 @@ export default function ResourceEncrypt() {
   const isVip = hasCreatorPlusOrAbove(displayAccount.plan);
   const [params, setParams] = useSearchParams();
   // 补单使用开发者 API 凭据，无需爱发电网页登录会话。嵌入版保留同样的会员校验。
+  const server = useSyncExternalStore(subscribeAstroboxServerUrl, getAstroboxServerUrl);
+  const protection = useQuery({
+    queryKey: ["protected-upload", server],
+    queryFn: getProtectedUploadCapabilities,
+    enabled: isVip,
+    staleTime: 60_000,
+    retry: false,
+  });
   const tabs = availableEncryptTabs(isVip);
   const tab = resolveEncryptTab(params.get("tab"), isVip);
 
@@ -80,6 +91,32 @@ export default function ResourceEncrypt() {
             icon={<FingerprintSimpleIcon size={25} className="text-purple-300" />}
           />
         </div>
+
+        {isVip && (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/5 p-4">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold">{t("资源加密 V2")}</h2>
+              <p className="mt-1 text-xs text-white/65">
+                {t("快应用上传新包时可选 V2，要求 AstroBox 2.3 或更高版本。已有购买权益继续有效。")}
+              </p>
+              {!protection.isPending && !protection.data?.quickApp && (
+                <p className="mt-1 text-xs text-amber-300" role="status">
+                  {protection.isError
+                    ? t("暂时无法确认 V2 发布状态，上传前会重试。")
+                    : t("当前节点尚未开放 V2 发布。可以先编辑草稿，V1 发布不受影响。")}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="soft" size="2">
+                <Link to="/manage?encryption=v2">{t("迁移已有资源")}</Link>
+              </Button>
+              <Button asChild size="2">
+                <Link to="/new-resource" state={{ preferV2: true }}>{t("新建 V2 资源")}</Link>
+              </Button>
+            </div>
+          </section>
+        )}
 
         <InternationalContactReminder />
 

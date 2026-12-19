@@ -129,6 +129,7 @@ export interface SellerOverviewBody {
 }
 
 export interface SellerResourceFileKey {
+    cryptoVersion?: number;
     resourceId: string;
     deviceId: string;
     encryptedFileHash: string;
