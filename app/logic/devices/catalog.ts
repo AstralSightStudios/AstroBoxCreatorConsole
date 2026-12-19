@@ -92,7 +92,16 @@ export async function loadDeviceOptions() {
     }
 }
 
+let loadingPayload: Promise<DevicesPayload> | undefined;
+
 async function loadDevicesPayload(): Promise<DevicesPayload> {
+    if (!loadingPayload) {
+        loadingPayload = fetchDevicesPayload().finally(() => { loadingPayload = undefined; });
+    }
+    return loadingPayload;
+}
+
+async function fetchDevicesPayload(): Promise<DevicesPayload> {
     const cachedPayload = payloadCache.get(DEVICE_CACHE_KEY);
     if (cachedPayload) return cachedPayload;
 

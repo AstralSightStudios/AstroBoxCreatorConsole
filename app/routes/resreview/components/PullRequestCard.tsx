@@ -14,7 +14,7 @@ import { deadlineLabel, priorityLabels, type ReviewQueueEntry } from "~/logic/re
 interface PullRequestCardProps {
   pull: GithubPullRequest;
   source: ReviewSource;
-  status: ReviewState;
+  status?: ReviewState;
   comments: GithubIssueComment[];
   /** 该 PR 上发送 NEEDFIX / CHANGES_REQUESTED 的负责审核者分布。 */
   reviewers: NeedFixAuthorStat[];
@@ -146,7 +146,7 @@ export function PullRequestCard({
               {t("插件")}</span>
           )}
           {hint && <span className="text-xs font-medium text-amber-200">{hint}</span>}
-          <ReviewStatusBadge state={status} />
+          {status ? <ReviewStatusBadge state={status} /> : <span className="text-xs text-white/50">状态待更新</span>}
           {(comments.length ?? 0) > 0 && (
             <span className="inline-flex items-center gap-1 text-xs text-white/45">
               <CommentIcon className="h-3.5 w-3.5 text-white/45" />

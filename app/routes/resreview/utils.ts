@@ -540,26 +540,19 @@ export async function loadStagingPrResourcePreviews(
   // 普通模式基准行取目标仓库默认分支上「最新」的 index_v2.csv：合入时 Action
   // 应用的是当前目录，而非 PR 创建时刻的 base.sha；回查模式则由调用方传入
   // PR 合入前的基线，避免把后续状态误当成提交前状态。
-  let baseEntries: CatalogEntry[];
-  if (options?.baseEntries) {
-    baseEntries = options.baseEntries;
-  } else if (options?.allowDefaultBase === false) {
-    baseEntries = [];
-  } else {
-    baseEntries = [];
-    try {
-      const baseFile = await getFileContent(
-        token,
-        PUBLISH_CONFIG.targetPrRepoOwner,
-        PUBLISH_CONFIG.targetPrRepoName,
-        PUBLISH_CONFIG.catalogFilePath,
-        PUBLISH_CONFIG.defaultBranch,
-      );
-      baseEntries = parseCatalogCsv(decodeCatalogContent(baseFile.content));
-    } catch {
-      baseEntries = [];
-    }
-  }
+  const basePromise: Promise<CatalogEntry[]> = options?.baseEntries
+    ? Promise.resolve(options.baseEntries)
+    : options?.allowDefaultBase === false
+      ? Promise.resolve([])
+      : getFileContent(
+          token,
+          PUBLISH_CONFIG.targetPrRepoOwner,
+          PUBLISH_CONFIG.targetPrRepoName,
+          PUBLISH_CONFIG.catalogFilePath,
+          PUBLISH_CONFIG.defaultBranch,
+        )
+          .then((file) => parseCatalogCsv(decodeCatalogContent(file.content)))
+          .catch(() => []);
 
   const headOwner = openPull.head.repo?.owner?.login || "";
   const headRepo = openPull.head.repo?.name || "";
@@ -607,16 +600,22 @@ export async function loadStagingPrResourcePreviews(
     submissionPaths.map((submissionPath, index) => ({ submissionPath, index })),
     4,
     async ({ submissionPath, index }) => {
-      const csvFile = await readSubmissionFile(
-        submissionCsvPath(submissionPath),
-      );
-      const requestFile = await readSubmissionFile(
-        submissionRequestPath(submissionPath),
-      );
-      const entry = parseSubmissionCsv(decodeCatalogContent(csvFile.content));
-      const request = parseSubmissionRequestJson(
-        decodeCatalogContent(requestFile.content),
-      );
+      const [entry, request] = await Promise.all([
+        readSubmissionFile(submissionCsvPath(submissionPath)).then((file) =>
+          parseSubmissionCsv(decodeCatalogContent(file.content)),
+        ),
+        readSubmissionFile(submissionRequestPath(submissionPath)).then((file) =>
+          parseSubmissionRequestJson(decodeCatalogContent(file.content)),
+        ),
+      ]);
+      // Both the catalog and manifest may be large. Never chain these reads.
+      const [baseEntries, manifestResult] = await Promise.all([
+        request.original_id ? basePromise : Promise.resolve([]),
+        fetchManifest(entry, token).then(
+          (manifest) => ({ manifest }),
+          (error) => ({ error }),
+        ),
+      ]);
       const baseEntry = request.original_id
         ? findCatalogEntryById(baseEntries, request.original_id)
         : undefined;
@@ -624,7 +623,8 @@ export async function loadStagingPrResourcePreviews(
 
       let preview: PrResourcePreview;
       try {
-        const manifest = await fetchManifest(entry, token);
+        if ("error" in manifestResult) throw manifestResult.error;
+        const { manifest } = manifestResult;
         const iconPath = manifest.item?.icon || entry.icon;
         const coverPath = manifest.item?.cover || entry.cover;
         preview = {

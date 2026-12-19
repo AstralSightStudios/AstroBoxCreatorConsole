@@ -1,3 +1,4 @@
+import { buildRuleCheckCacheKey } from "./rule-check-cache";
 import { inspectResourceI18n, localizedImagePaths } from "~/logic/publish/resource-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { PUBLISH_CONFIG } from "~/config/publish";
@@ -1145,7 +1146,7 @@ function isCatalogRowFile(filename?: string): boolean {
   return Boolean(submissionPath) && filename === submissionCsvPath(submissionPath!);
 }
 
-export async function runResourceRuleChecks(options: {
+interface CheckOptions {
   preview: PrResourcePreview;
   prFiles: GithubPullFile[];
   token: string;
@@ -1155,7 +1156,24 @@ export async function runResourceRuleChecks(options: {
    * 检查内部也会自动强制刷新，保证审核结论对应当前分支内容。
    */
   forceFresh?: boolean;
-}): Promise<ResourceRuleCheckResult> {
+}
+
+// Auto-started checks, the AI dialog and quick re-entry can meet while a package
+// download is still running. Share only exact inputs, never a forced refresh.
+const runningChecks = new Map<string, Promise<ResourceRuleCheckResult>>();
+export function runResourceRuleChecks(options: CheckOptions): Promise<ResourceRuleCheckResult> {
+  const { preview, prFiles, token, astroboxToken, forceFresh } = options;
+  const key = buildRuleCheckCacheKey(preview, prFiles, token, astroboxToken);
+  const pending = runningChecks.get(key);
+  if (pending && !forceFresh) return pending;
+  const task = checkResource(options).finally(() => {
+    if (runningChecks.get(key) === task) runningChecks.delete(key);
+  });
+  runningChecks.set(key, task);
+  return task;
+}
+
+async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckResult> {
   const { preview, prFiles, token, astroboxToken, forceFresh = false } = options;
   const shouldForceImage = (url: string) =>
     forceFresh || !isImmutableMediaUrl(url);
@@ -1164,6 +1182,28 @@ export async function runResourceRuleChecks(options: {
   const manifest = preview.manifest;
   const manifestItem = manifest?.item;
   const restype = (manifestItem?.restype || entry.restype || "").trim().toLowerCase();
+
+  const rawAuthors = manifestItem?.author;
+  const authorsList = Array.isArray(rawAuthors) ? rawAuthors : [];
+  // 口径与发布端共用（~/logic/publish/author-match），避免两边漂移。
+  const declaredBoundNames = collectBoundAuthorNames(authorsList);
+  const declaredUnboundNames = collectUnboundAuthorNames(authorsList);
+
+  // 共用同一份作者快照，避免付费配置与比例检查拿到不同的会员状态。
+  const boundStatuses = astroboxToken && declaredBoundNames.length
+    ? resolveAuthorProStatuses(declaredBoundNames, astroboxToken)
+    : null;
+
+  // Start independent reads before the repository tree. Each check still reports
+  // its own failures, including a commerce failure that arrives before we await it.
+  const cryptoResourceId = toNonEmptyString(manifestItem?.id) || toNonEmptyString(entry.id);
+  const commerce = astroboxToken && cryptoResourceId
+    ? (preview.reviewScope
+      ? ReviewerApi.commerce(preview.reviewScope.pr, preview.reviewScope.sha)
+      : AdminApi.orders.resourceConfigs({ resourceId: cryptoResourceId, limit: 500 })
+    ).then(configs => ({ configs }), error => ({ error }))
+    : null;
+  const devices = loadDeviceTokenResolver().catch(() => () => undefined);
 
   // 1. 资源树 + 体积
   let sizeMap = new Map<string, number>();
@@ -1181,12 +1221,7 @@ export async function runResourceRuleChecks(options: {
   }
 
   // 2. 设备令牌解析器
-  let resolver: DeviceTokenResolver = () => undefined;
-  try {
-    resolver = await loadDeviceTokenResolver();
-  } catch {
-    resolver = () => undefined;
-  }
+  const resolver: DeviceTokenResolver = await devices;
 
   // 2b. 规范化设备 ID -> vendor 映射，用于按厂商细化 versionCode 规则。
   let vendorByCanonicalId = new Map<string, string>();
@@ -1761,17 +1796,6 @@ export async function runResourceRuleChecks(options: {
     })(),
   });
 
-  const rawAuthors = manifestItem?.author;
-  const authorsList = Array.isArray(rawAuthors) ? rawAuthors : [];
-  // 口径与发布端共用（~/logic/publish/author-match），避免两边漂移。
-  const declaredBoundNames = collectBoundAuthorNames(authorsList);
-  const declaredUnboundNames = collectUnboundAuthorNames(authorsList);
-
-  // 共用同一份作者快照，避免付费配置与比例检查拿到不同的会员状态。
-  const boundStatuses = astroboxToken && declaredBoundNames.length
-    ? resolveAuthorProStatuses(declaredBoundNames, astroboxToken)
-    : null;
-
   // --- 加密与付费配置（查询始终执行，判定按开关分流） ---
   // 服务端加密文件密钥有两处用途：判定「是否加密上传却没开启
   // ext.enableAstroBoxCreatorFeatures」，以及供下方「包体内容校验」识别密文。
@@ -1787,7 +1811,6 @@ export async function runResourceRuleChecks(options: {
   let enabledPaidSkuCount = 0;
   let enabledPaidSkuDevices = 0;
   const creatorFeaturesEnabled = Boolean(manifest?.ext?.enableAstroBoxCreatorFeatures);
-  const cryptoResourceId = toNonEmptyString(manifestItem?.id) || toNonEmptyString(entry.id);
   const fullDownloadDevices = Array.from(
     new Set(Object.keys(manifest?.downloads ?? {}).map((d) => d.trim())),
   ).filter(Boolean);
@@ -1810,12 +1833,11 @@ export async function runResourceRuleChecks(options: {
     ...trialResolved.canonicals,
   ]);
 
-  if (astroboxToken && cryptoResourceId) {
+  if (commerce) {
     try {
-      // Only the metadata of the verified submission is available to delegated reviewers.
-      const configs = preview.reviewScope
-        ? await ReviewerApi.commerce(preview.reviewScope.pr, preview.reviewScope.sha)
-        : await AdminApi.orders.resourceConfigs({ resourceId: cryptoResourceId, limit: 500 });
+      const response = await commerce;
+      if ("error" in response) throw response.error;
+      const { configs } = response;
       if ("resourceId" in configs && configs.resourceId !== cryptoResourceId) {
         throw new Error("投稿与资源 ID 不一致，请刷新投稿后重试");
       }

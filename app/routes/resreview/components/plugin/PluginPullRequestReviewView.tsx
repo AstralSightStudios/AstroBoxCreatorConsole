@@ -70,6 +70,7 @@ export function PluginPullRequestReviewView(
     <>
       <PullRequestSummaryCard
         source="plugin"
+        readOnly={props.loadingDetail}
         openPull={props.openPull}
         openStatus={props.openStatus}
         onApprove={props.onApprove}

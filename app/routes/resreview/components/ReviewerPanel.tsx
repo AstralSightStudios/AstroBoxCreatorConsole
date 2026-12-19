@@ -70,13 +70,14 @@ function History({ items }: { items: (ReviewEvent & { pr?: number })[] }) {
   );
 }
 
-function useMembers(actor: Reviewer, enabled: boolean) {
+function useMembers(actor: Reviewer, enabled: boolean, fresh = false) {
   return useQuery({
     queryKey: ["reviewer-members", actor.id],
     queryFn: ReviewerApi.members,
     enabled,
     retry: false,
-    gcTime: 0,
+    staleTime: fresh ? 0 : 60_000,
+    gcTime: 60_000,
   });
 }
 export function ReviewTeam({ actor }: { actor: Reviewer }) {
@@ -84,7 +85,7 @@ export function ReviewTeam({ actor }: { actor: Reviewer }) {
   const [username, setUsername] = useState("");
   const [level, setLevel] = useState<Level>("trial");
   const [confirm, setConfirm] = useState(false);
-  const members = useMembers(actor, open && actor.level === "leader");
+  const members = useMembers(actor, open && actor.level === "leader", true);
   const audit = useQuery({
     queryKey: ["reviewer-audit", actor.id],
     queryFn: ReviewerApi.audit,

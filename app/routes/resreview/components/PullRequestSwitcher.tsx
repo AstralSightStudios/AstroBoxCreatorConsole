@@ -95,7 +95,7 @@ export function PullRequestSwitcher({
         )}
         {pulls.map((pull) => {
           const key = reviewPullKey(pull);
-          const status = statusByKey[key] ?? "waiting_review";
+          const status = statusByKey[key];
           const selected = key === openKey;
           return (
             <motion.button
@@ -155,7 +155,7 @@ export function PullRequestSwitcher({
                           {pull.merged_at ? "Merged" : "Closed"}
                         </span>
                       )}
-                      <ReviewStatusBadgeMini state={status} />
+                      {status ? <ReviewStatusBadgeMini state={status} /> : <span className="text-xs text-white/50">状态待更新</span>}
                     </span>
                   </div>
                 </div>

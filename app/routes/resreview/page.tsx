@@ -1,4 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { reviewerCaseKey } from "./useReviewerCase";
+import { useReviewAccess, useReviewIndex } from "./useReviewIndex";
 import { ReviewerApi, levels } from "~/api/astrobox/reviewer";
 import { ReviewInvitation, ReviewTeam } from "./components/ReviewerPanel";
 import { useCcI18n, ccT } from "~/i18n/core";
@@ -61,10 +63,7 @@ import {
   derivePluginReviewStatus,
 } from "~/logic/publish/plugin-review-status";
 import {
-  getCurrentGithubPermission,
-  hasCommunityRepoManagePermission,
   getPullRequest,
-  listReviewPullRequests,
   listPullRequestTimeline,
   listPullRequestTimelineWithReviews,
   listPullRequestCommits,
@@ -102,7 +101,7 @@ import {
 import { COMMUNITY_REPO_CONFIG } from "~/config/community";
 import { PullRequestCard } from "./components/PullRequestCard";
 import { useReviewQueue } from "./components/assist/useReviewQueue";
-import { currentQueueEntry, missingQueuePulls, sortReviewQueue } from "~/logic/review-assist/queue";
+import { currentQueueEntry, sortReviewQueue } from "~/logic/review-assist/queue";
 import ReviewersDrawer from "./components/ReviewersDrawer";
 import ReviewFilterDrawer from "./components/ReviewFilterDrawer";
 import BatchNoticeFailuresDrawer from "./components/BatchNoticeFailuresDrawer";
@@ -190,7 +189,16 @@ async function resolveRecipientUserIds(
   return { userIds: Array.from(userIds), resourceName, resourceId };
 }
 
+const emptyMembers = new Set<string>();
+
 export default function ResourceReviewPage() {
+  const account = useAccountState();
+  const env = useRepoEnv();
+  // Keep transient editors, pending requests and selections local to the signed-in pair.
+  return <ReviewPage key={JSON.stringify([env.id, account.github?.username, account.astrobox?.username])} />;
+}
+
+function ReviewPage() {
   const { t } = useCcI18n();
   const accountState = useAccountState();
   const env = useRepoEnv();
@@ -200,15 +208,26 @@ export default function ResourceReviewPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const [resourcePermission, setResourcePermission] = useState("");
-  const [pluginPermission, setPluginPermission] = useState("");
-  const [orgMembers, setOrgMembers] = useState<Set<string>>(new Set());
-  const [checkingPermission, setCheckingPermission] = useState(true);
-  const [permissionError, setPermissionError] = useState("");
-  const [pulls, setPulls] = useState<ReviewPullRequest[]>([]);
-  const [commentsByPr, setCommentsByPr] = useState<Record<string, GithubIssueComment[]>>({});
+  const queryClient = useQueryClient();
+  const signedIn = !!accountState.github?.token;
+  const accountKey = JSON.stringify([accountState.github?.username, accountState.astrobox?.username, env.id]);
+  const resourceAccess = useReviewAccess("resource", accountKey, signedIn);
+  const pluginAccess = useReviewAccess("plugin", accountKey, signedIn);
+  const permissionError = [resourceAccess.error, pluginAccess.error]
+    .filter(Boolean)
+    .map(getErrorMessage)
+    .join("；");
+  const members = useQuery({
+    queryKey: ["review-members", accountKey, env.owner],
+    queryFn: () => listOrganizationMembers(env.owner),
+    enabled: signedIn,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const orgMembers = members.data ?? emptyMembers;
+  const [detailComments, setCommentsByPr] = useState<Record<string, GithubIssueComment[]>>({});
   const [commitsByPr, setCommitsByPr] = useState<Record<string, GithubPullCommit[]>>({});
-  const [pluginReviewsByKey, setPluginReviewsByKey] = useState<
+  const [detailReviews, setPluginReviewsByKey] = useState<
     Record<string, GithubPullReview[]>
   >({});
   const prParam = searchParams.get("pr");
@@ -227,10 +246,19 @@ export default function ResourceReviewPage() {
   const [auditDialogOpen, setAuditDialogOpen] = useState(false);
   const [files, setFiles] = useState<import("~/api/github/pr-review").GithubPullFile[]>([]);
   const [resourcePreviews, setResourcePreviews] = useState<PrResourcePreview[]>([]);
-  const [loadingPulls, setLoadingPulls] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
-  const [stateFilter, setStateFilter] = useState<ReviewState | "all">("all");
-  const [sourceFilter, setSourceFilter] = useState<ReviewSource | "all">("all");
+  const listRef = useRef<HTMLDivElement>(null);
+  const [restore] = useState(() =>
+    queryClient.getQueryData<{
+      state: ReviewState | "all";
+      source: ReviewSource | "all";
+      sort: boolean;
+      top: number;
+    }>(["review-list-position", accountKey]),
+  );
+  const restored = useRef(false);
+  const [stateFilter, setStateFilter] = useState<ReviewState | "all">(restore?.state ?? "all");
+  const [sourceFilter, setSourceFilter] = useState<ReviewSource | "all">(restore?.source ?? "all");
   const [pendingOnly, setPendingOnly] = usePendingOnlyFilter();
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [generalComment, setGeneralComment] = useState("");
@@ -268,14 +296,14 @@ export default function ResourceReviewPage() {
   const [retryingNumbers, setRetryingNumbers] = useState<Set<number>>(new Set());
   const loadDetailRef = useRef<number>(0);
   /**
-   * 按 PR 的 updated_at 缓存最近一次完整时间线。列表刷新和详情加载共用，
-   * PR 没有变化时不再重复请求 comments + reviews + commits。
+   * 仅供详情切换复用完整时间线。列表的批量状态不参与审批。
    */
   const timelineCacheRef = useRef(
     new Map<
       string,
       {
         updatedAt: string;
+        sha: string;
         comments: GithubIssueComment[];
         reviews: GithubPullReview[];
         commits: GithubPullCommit[];
@@ -286,29 +314,82 @@ export default function ResourceReviewPage() {
   );
 
   const delegated = useQuery({
-    queryKey: ["reviewer-me", accountState.astrobox?.username, env.id],
+    queryKey: ["reviewer-me", accountKey],
     enabled: env.id === "official" && !!accountState.astrobox?.token,
-    queryFn: ReviewerApi.me, retry: false, gcTime: 0,
+    queryFn: ReviewerApi.me, retry: false, gcTime: 60_000, refetchOnMount: "always",
   });
   const actor = env.id === "official" && accountState.astrobox?.token && !delegated.error
     ? delegated.data?.actor : null;
-  const direct = hasCommunityRepoManagePermission(resourcePermission);
-  const canReviewResource = direct || !!actor;
-  const resourceNumbers = pulls.filter((p) => p.source === "resource").map((p) => p.number).slice(0, 500);
+  const direct = resourceAccess.allowed;
+  const canReviewResource = signedIn && (direct || !!actor);
+  const canReviewPlugin = pluginAccess.allowed;
+  const canReview = canReviewResource || canReviewPlugin;
+  const reviewQueue = useReviewQueue(canReviewResource && env.id === "official" && !auditMode, `${env.owner}/${env.repoName}`);
+  const [intelligentSort, setIntelligentSort] = useState(restore?.sort ?? true);
+  const listEnabled = !auditMode && (!openNumber || isDesktop);
+  const resources = useReviewIndex("resource", accountKey, canReviewResource && listEnabled, !!openNumber);
+  const plugins = useReviewIndex("plugin", accountKey, canReviewPlugin && listEnabled, !!openNumber);
+  const loadingPulls = resources.updating || plugins.updating;
+  const checkingPermission = resourceAccess.loading || pluginAccess.loading || delegated.isLoading;
+  const queuePreview = resources.loading && reviewQueue.available && !openNumber;
+  const { pulls, commentsByPr, pluginReviewsByKey, unknown } = useMemo(() => {
+    const commentsByPr: Record<string, GithubIssueComment[]> = {};
+    const pluginReviewsByKey: Record<string, GithubPullReview[]> = {};
+    const unknown = new Set<string>();
+    const pulls: ReviewPullRequest[] = [];
+    const resourceRows = queuePreview
+      ? (reviewQueue.data?.items.flatMap((e) => (e.pull?.head.repo ? [e.pull] : [])) ?? [])
+      : resources.pulls;
+    for (const source of ["resource", "plugin"] as const) {
+      const index = source === "resource" ? resources : plugins;
+      for (const pull of source === "resource" ? resourceRows : plugins.pulls) {
+        const key = reviewPullKeyOf(source, pull.number);
+        const entry = index.timelines[pull.number];
+        const detail = key === reviewPullKeyOf(openSource, openNumber ?? -1);
+        const raw = (detail ? detailComments[key] : undefined) ?? entry?.timeline;
+        const comments =
+          raw && source === "resource" ? filterReviewTagComments(raw, orgMembers, pull.user?.login) : raw;
+        if (source === "resource" && comments?.some((c) => /^\s*\[ABCC_REFUSE\]/i.test(c.body || "")))
+          continue;
+        if (!comments || members.isLoading || !!members.error) unknown.add(key);
+        commentsByPr[key] = comments ?? [];
+        if (source === "plugin")
+          pluginReviewsByKey[key] = (detail ? detailReviews[key] : undefined) ?? entry?.reviews ?? [];
+        pulls.push({ ...pull, source });
+      }
+    }
+    return { pulls, commentsByPr, pluginReviewsByKey, unknown };
+  }, [
+    resources.pulls,
+    plugins.pulls,
+    resources.timelines,
+    plugins.timelines,
+    queuePreview,
+    reviewQueue.data,
+    members.isLoading,
+    members.error,
+    orgMembers,
+    detailComments,
+    detailReviews,
+    openNumber,
+    openSource,
+  ]);
+  const resourceNumbers = resources.pulls.map((p) => p.number).slice(0, 500);
   const overview = useQuery({
     queryKey: ["reviewer-overview", actor?.id, resourceNumbers, refreshTick],
     queryFn: () => ReviewerApi.overview(resourceNumbers),
     enabled: !!actor && !openNumber && !!resourceNumbers.length,
-    retry: false, gcTime: 0,
+    retry: false,
+    gcTime: 0,
   });
-  const reviewHints = new Map(overview.data?.map(c => [c.pr,c]));
-  const canReviewPlugin = hasCommunityRepoManagePermission(pluginPermission);
-  const canReview = canReviewResource || canReviewPlugin;
-  const reviewQueue = useReviewQueue(canReviewResource && env.id === "official" && !auditMode, `${env.owner}/${env.repoName}`);
-  const [intelligentSort, setIntelligentSort] = useState(true);
+  const reviewHints = new Map(overview.data?.map((c) => [c.pr, c]));
   const isInitialLoading =
-    checkingPermission || delegated.isLoading ||
-    (!auditMode && loadingPulls && pulls.length === 0);
+    ((!canReview || (!openNumber && !pulls.length)) && checkingPermission && !delegated.data?.invitation) ||
+    (!!openNumber && !detailPull && !detailError && (members.isLoading || delegated.isLoading)) ||
+    (!openNumber && !pulls.length && (resources.loading || plugins.loading)) ||
+    (!!openNumber &&
+      !(openSource === "resource" ? canReviewResource : canReviewPlugin) &&
+      checkingPermission);
   const openKey =
     openNumber !== null ? reviewPullKeyOf(openSource, openNumber) : "";
   const listedPull =
@@ -318,13 +399,13 @@ export default function ResourceReviewPage() {
   // Never swap the SHA under an already rendered review when the queue refreshes.
   const openPull = detailPull?.number === openNumber && detailPull.source === openSource
     ? detailPull : listedPull;
-  const openComments = openKey ? commentsByPr[openKey] ?? [] : [];
+  const openComments = openKey ? detailComments[openKey] ?? commentsByPr[openKey] ?? [] : [];
   const openCommits = openKey ? commitsByPr[openKey] ?? [] : [];
   const openStatus: ReviewStatusResult =
     openSource === "plugin"
       ? {
           state: derivePluginReviewStatus(
-            pluginReviewsByKey[openKey] ?? [],
+            detailReviews[openKey] ?? pluginReviewsByKey[openKey] ?? [],
             orgMembers,
           ),
           items: [],
@@ -334,13 +415,14 @@ export default function ResourceReviewPage() {
     const map: Record<string, ReviewState> = {};
     for (const pull of pulls) {
       const key = reviewPullKey(pull);
+      if (unknown.has(key)) continue;
       map[key] =
         pull.source === "plugin"
           ? derivePluginReviewStatus(pluginReviewsByKey[key] ?? [], orgMembers)
           : deriveReviewStatus(commentsByPr[key] ?? []).state;
     }
     return map;
-  }, [pulls, commentsByPr, pluginReviewsByKey, orgMembers]);
+  }, [pulls, commentsByPr, pluginReviewsByKey, orgMembers, unknown]);
   const rollbackPreviews = useMemo(() => {
     if (!auditResourceId) return resourcePreviews;
     const needle = auditResourceId.trim().toLowerCase();
@@ -397,38 +479,6 @@ export default function ResourceReviewPage() {
     });
   }, [files, resourcePreviews, reviewModeForOpenPr, openSource]);
 
-  const loadPermission = async () => {
-    setCheckingPermission(true);
-    setPermissionError("");
-    const resourceRepo = reviewRepoRef("resource");
-    const pluginRepo = reviewRepoRef("plugin");
-    const [resourceResult, pluginResult] = await Promise.allSettled([
-      getCurrentGithubPermission(resourceRepo),
-      getCurrentGithubPermission(pluginRepo),
-    ]);
-    if (resourceResult.status === "fulfilled") {
-      setResourcePermission(resourceResult.value.permission);
-    } else {
-      setResourcePermission("");
-    }
-    if (pluginResult.status === "fulfilled") {
-      setPluginPermission(pluginResult.value.permission);
-    } else {
-      setPluginPermission("");
-    }
-    const errors = [resourceResult, pluginResult]
-      .filter((result): result is PromiseRejectedResult => result.status === "rejected")
-      .map((result) => getErrorMessage(result.reason));
-    setPermissionError(errors.join("；"));
-    setCheckingPermission(false);
-  };
-
-  useEffect(() => {
-    void listOrganizationMembers(COMMUNITY_REPO_CONFIG.owner)
-      .then(setOrgMembers)
-      .catch(() => setOrgMembers(new Set()));
-  }, []);
-
   /**
    * 同时读取评论时间线与 PR commits。commit 请求失败时回退旧缓存，
    * 不能因为它导致整个评论时间线加载失败；commitsFailed 会让下一次刷新重试。
@@ -463,142 +513,27 @@ export default function ResourceReviewPage() {
     };
   };
 
-  const loadPulls = async () => {
-
-    setLoadingPulls(true);
-    try {
-      const [resourcePulls, pluginPulls] = await Promise.all([
-        canReviewResource
-          ? listReviewPullRequests("open", reviewRepoRef("resource"))
-          : Promise.resolve([]),
-        canReviewPlugin
-          ? listReviewPullRequests("open", reviewRepoRef("plugin"))
-          : Promise.resolve([]),
-      ]);
-      const combined: ReviewPullRequest[] = [
-        ...resourcePulls.map((pull) => ({ ...pull, source: "resource" as const })),
-        ...pluginPulls.map((pull) => ({ ...pull, source: "plugin" as const })),
-      ];
-      // 补入服务端找到的旧 PR；逐个核对开放状态，避免轮询间隔内已关闭的条目重新出现。
-      const missing = missingQueuePulls(combined, reviewQueue.data);
-      const older = await runWithConcurrency(missing, 6, async (pull) => {
-        try {
-          const current = await getPullRequest(pull.number, reviewRepoRef("resource"));
-          return current.state === "open" && current.head.repo ? { ...current, source: "resource" as const } : null;
-        } catch { return null; }
-      });
-      combined.push(...older.filter((pull) => pull !== null));
-
-      const entries = await runWithConcurrency(
-        combined,
-        6,
-        async (pull) => {
-          const key = reviewPullKey(pull);
-          const repo = reviewRepoRef(pull.source);
-          const updatedAt = pull.updated_at || "";
-          const cached = timelineCacheRef.current.get(key);
-          try {
-            if (pull.source === "plugin") {
-              const result = await fetchTimelineBundle(
-                pull.source,
-                pull.number,
-                repo,
-                cached?.commits,
-              );
-              timelineCacheRef.current.set(key, {
-                updatedAt,
-                comments: result.timeline,
-                reviews: result.reviews,
-                commits: result.commits,
-                commitsFailed: result.commitsFailed,
-                fetchedAt: Date.now(),
-              });
-              return {
-                key,
-                pull,
-                comments: result.timeline,
-                reviews: result.reviews,
-                commits: result.commits,
-              };
-            }
-            let comments: GithubIssueComment[];
-            let commits: GithubPullCommit[];
-            if (cached && cached.updatedAt === updatedAt && !cached.commitsFailed) {
-              comments = cached.comments;
-              commits = cached.commits ?? [];
-            } else {
-              const result = await fetchTimelineBundle(
-                pull.source,
-                pull.number,
-                repo,
-                cached?.commits,
-              );
-              comments = result.timeline;
-              commits = result.commits;
-              timelineCacheRef.current.set(key, {
-                updatedAt,
-                comments,
-                reviews: [],
-                commits,
-                commitsFailed: result.commitsFailed,
-                fetchedAt: Date.now(),
-              });
-            }
-            return {
-              key,
-              pull,
-              comments: filterReviewTagComments(
-                comments,
-                orgMembers,
-                pull.user?.login,
-              ),
-              reviews: [] as GithubPullReview[],
-              commits,
-            };
-          } catch {
-            // 限流等情况保留上一次缓存，避免把已知的审核状态清空。
-            return {
-              key,
-              pull,
-              comments: cached?.comments ?? [],
-              reviews: cached?.reviews ?? [],
-              commits: cached?.commits ?? [],
-            };
-          }
-        },
-      );
-
-      const commentMap: Record<string, GithubIssueComment[]> = {};
-      const reviewMap: Record<string, GithubPullReview[]> = {};
-      const commitMap: Record<string, GithubPullCommit[]> = {};
-      const refusedKeys = new Set<string>();
-      for (const entry of entries) {
-        commentMap[entry.key] = entry.comments;
-        reviewMap[entry.key] = entry.reviews;
-        commitMap[entry.key] = entry.commits;
-        if (
-          entry.pull.source === "resource" &&
-          entry.comments.some((comment) =>
-            /^\s*\[ABCC_REFUSE\]/i.test(comment.body || ""),
-          )
-        ) {
-          refusedKeys.add(entry.key);
-        }
-      }
-      setPulls(combined.filter((pull) => !refusedKeys.has(reviewPullKey(pull))));
-      setCommentsByPr(commentMap);
-      setCommitsByPr(commitMap);
-      setPluginReviewsByKey(reviewMap);
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setLoadingPulls(false);
-    }
+  const loadPulls = async (force = false) => {
+    await Promise.all([resources.refresh(force), plugins.refresh(force)]);
   };
 
+  // A newly synchronized priority snapshot may contain new PRs, but the first
+  // snapshot often arrives during page load and must not restart that same fetch.
+  const lastSync = useRef(reviewQueue.data?.syncedAt);
+  useEffect(() => {
+    const syncedAt = reviewQueue.data?.syncedAt;
+    const previous = lastSync.current;
+    lastSync.current = syncedAt;
+    if (previous && syncedAt && previous !== syncedAt && !openNumber && !resources.updating) {
+      void resources.refresh();
+    }
+  }, [reviewQueue.data?.syncedAt]);
+
   const handleRefreshList = () => {
+    if (members.error) void members.refetch();
     // 手动刷新强制重新拉取时间线，不受 updated_at 缓存影响。
     timelineCacheRef.current.clear();
+    void loadPulls(true);
     if (reviewQueue.isEnabled) void reviewQueue.refetch();
     setRotate((prev) => prev + 360);
     setRefreshTick((prev) => prev + 1);
@@ -629,7 +564,7 @@ export default function ResourceReviewPage() {
       if (fresh.state === "open") {
         await closePullRequest(number, repo);
         toast.success(t("检测到 REFUSE 标签，PR 已关闭并拒绝。"));
-        await loadPulls();
+        resources.removeClosed(number);
         navigate("/resreview", { replace: true });
       }
       return;
@@ -681,6 +616,7 @@ export default function ResourceReviewPage() {
     );
     timelineCacheRef.current.set(key, {
       updatedAt: pull?.updated_at || "",
+      sha: pull?.head.sha ?? "",
       comments: result.timeline,
       reviews: result.reviews,
       commits: result.commits,
@@ -714,18 +650,23 @@ export default function ResourceReviewPage() {
     const key = reviewPullKeyOf(source, number);
     const repo = reviewRepoRef(source);
     try {
-      let pull: ReviewPullRequest | null =
-        pulls.find(
-          (item) => item.number === number && item.source === source,
-        ) ??
-        (detailPull?.number === number && detailPull.source === source
-          ? detailPull
-          : null);
-      if (!pull || source === "resource") {
-        const fetched = await getPullRequest(number, repo);
-        if (callId !== loadDetailRef.current) return;
-        pull = { ...fetched, source };
-        setDetailPull(pull);
+      // Revalidate the open PR even when the list has a snapshot. Start independent
+      // reads together, but never use the list SHA to enable review actions.
+      const [pull, nextFiles] = await Promise.all([
+        getPullRequest(number, repo).then((fetched) => ({ ...fetched, source })),
+        listPullRequestFiles(number, repo),
+      ]);
+      if (callId !== loadDetailRef.current) return;
+      setDetailPull(pull);
+      setFiles(nextFiles);
+      if (source === "resource" && actor && !auditMode && pull.state === "open") {
+        // Overlap server-side ownership checks with local staging and manifest reads.
+        void queryClient.prefetchQuery({
+          queryKey: reviewerCaseKey(actor.id, number, pull.head.sha),
+          queryFn: () => ReviewerApi.read(number, pull.head.sha),
+          retry: false,
+          gcTime: 30_000,
+        });
       }
 
       // 回查模式要还原 PR 合入前的目录状态；普通模式仍然看当前默认分支。
@@ -743,7 +684,7 @@ export default function ResourceReviewPage() {
       // 列表里的 updated_at 可能已经过时；详情打开时超过 30 秒就重新拉取。
       const timelineFresh =
         cachedTimeline &&
-        cachedTimeline.updatedAt === updatedAt &&
+        cachedTimeline.updatedAt === updatedAt && cachedTimeline.sha === pull.head.sha &&
         !cachedTimeline.commitsFailed &&
         Date.now() - cachedTimeline.fetchedAt < 30_000;
       const timelinePromise: Promise<{
@@ -758,8 +699,10 @@ export default function ResourceReviewPage() {
           })
         : fetchTimelineBundle(source, number, repo, cachedTimeline?.commits).then(
             (result) => {
+              if (callId !== loadDetailRef.current) return result;
               timelineCacheRef.current.set(key, {
                 updatedAt,
+                sha: pull.head.sha,
                 comments: result.timeline,
                 reviews: result.reviews,
                 commits: result.commits,
@@ -769,74 +712,75 @@ export default function ResourceReviewPage() {
               return result;
             },
           );
-      const [timelineResult, nextFiles, baseline] = await Promise.all([
-        timelinePromise,
-        listPullRequestFiles(number, repo),
-        baselinePromise,
-      ]);
-      if (callId !== loadDetailRef.current) return;
-      const nextComments =
-        source === "plugin"
-          ? timelineResult.timeline
-          : filterReviewTagComments(
-              timelineResult.timeline,
-              orgMembers,
-              pull?.user?.login,
-            );
-      // 文件列表与评论不依赖资源 manifest，先落状态：资源信息还在解析时，
-      // 「改动文件」「评论」等标签页已经可以展示内容。
-      setCommentsByPr((prev) => ({ ...prev, [key]: nextComments }));
-      setCommitsByPr((prev) => ({ ...prev, [key]: timelineResult.commits }));
-      if (source === "plugin") {
-        setPluginReviewsByKey((prev) => ({
-          ...prev,
-          [key]: timelineResult.reviews,
-        }));
-      }
-      setFiles(nextFiles);
-
-      // 资源行解析完成一个就先展示一个，不必等全部 manifest 都返回。
-      const reviewScope = source === "resource" && env.id === "official" && actor && !auditMode &&
-        !accountState.astrobox?.roles?.some(r => r === "admin" || r === "moderator")
-          ? { pr: number, sha: pull.head.sha, canReadPackage: actor.level === "regular" || actor.level === "leader" }
-          : undefined;
-      const scoped = (preview: PrResourcePreview) => reviewScope ? { ...preview, reviewScope } : preview;
-      const previewSlots: Array<PrResourcePreview | undefined> = [];
-      const publishPreview = (preview: PrResourcePreview, index: number) => {
+      const timelineReady = timelinePromise.then((timelineResult) => {
+        if (callId !== loadDetailRef.current) return [];
+        const nextComments =
+          source === "plugin"
+            ? timelineResult.timeline
+            : filterReviewTagComments(
+                timelineResult.timeline,
+                orgMembers,
+                pull?.user?.login,
+              );
+        // 文件列表与评论不依赖资源 manifest，先落状态：资源信息还在解析时，
+        // 「改动文件」「评论」等标签页已经可以展示内容。
+        setCommentsByPr((prev) => ({ ...prev, [key]: nextComments }));
+        setCommitsByPr((prev) => ({ ...prev, [key]: timelineResult.commits }));
+        if (source === "plugin") {
+          setPluginReviewsByKey((prev) => ({
+            ...prev,
+            [key]: timelineResult.reviews,
+          }));
+        }
+        return nextComments;
+      });
+      const previewsReady = async () => {
+        const baseline = await baselinePromise;
         if (callId !== loadDetailRef.current) return;
-        previewSlots[index] = scoped(preview);
-        setResourcePreviews(
-          previewSlots.filter(
-            (item): item is PrResourcePreview => Boolean(item),
-          ),
-        );
-      };
-      const readToken = getGithubReadToken() || "";
-      const nextResourcePreviews =
-        source === "resource" && pull &&
-        (publishMode === "staging" || hasSubmissionFiles(nextFiles))
-          ? await loadStagingPrResourcePreviews(
-              nextFiles,
-              readToken,
-              pull,
-              auditMode
-                ? {
-                    baseEntries: baseline?.entries ?? [],
-                    allowDefaultBase: false,
-                    onPreview: publishPreview,
-                  }
-                : { onPreview: publishPreview },
-            )
-          : source === "resource"
-            ? await loadPrResourcePreviews(
+        // 资源行解析完成一个就先展示一个，不必等全部 manifest 都返回。
+        const reviewScope = source === "resource" && env.id === "official" && actor && !auditMode &&
+          !accountState.astrobox?.roles?.some(r => r === "admin" || r === "moderator")
+            ? { pr: number, sha: pull.head.sha, canReadPackage: actor.level === "regular" || actor.level === "leader" }
+            : undefined;
+        const scoped = (preview: PrResourcePreview) => reviewScope ? { ...preview, reviewScope } : preview;
+        const previewSlots: Array<PrResourcePreview | undefined> = [];
+        const publishPreview = (preview: PrResourcePreview, index: number) => {
+          if (callId !== loadDetailRef.current) return;
+          previewSlots[index] = scoped(preview);
+          setResourcePreviews(
+            previewSlots.filter(
+              (item): item is PrResourcePreview => Boolean(item),
+            ),
+          );
+        };
+        const readToken = getGithubReadToken() || "";
+        const nextResourcePreviews =
+          source === "resource" &&
+          (publishMode === "staging" || hasSubmissionFiles(nextFiles))
+            ? await loadStagingPrResourcePreviews(
                 nextFiles,
                 readToken,
-                publishPreview,
+                pull,
+                auditMode
+                  ? {
+                      baseEntries: baseline?.entries ?? [],
+                      allowDefaultBase: false,
+                      onPreview: publishPreview,
+                    }
+                  : { onPreview: publishPreview },
               )
-            : [];
+            : source === "resource"
+              ? await loadPrResourcePreviews(
+                  nextFiles,
+                  readToken,
+                  publishPreview,
+                )
+              : [];
+        if (callId !== loadDetailRef.current) return;
+        setResourcePreviews(nextResourcePreviews.map((preview, index) => previewSlots[index] ?? scoped(preview)));
+      };
+      const [nextComments] = await Promise.all([timelineReady, previewsReady()]);
       if (callId !== loadDetailRef.current) return;
-      setResourcePreviews(nextResourcePreviews.map(scoped));
-
       // 资源行已经就绪，先结束 loading 再执行标签副作用；图片等展示资源
       // 由 loadingDetail 关闭后再开始请求，避免和收尾请求抢带宽。
       setLoadingDetail(false);
@@ -857,16 +801,7 @@ export default function ResourceReviewPage() {
     }
   };
 
-  useEffect(() => {
-    void loadPermission();
-  }, [accountState.github?.token, env.id]);
-
-  useEffect(() => {
-    // 回查只需要目标 PR，不加载开放 PR 列表，避免无谓请求与列表状态干扰。
-    if (!canReview || auditMode) return;
-    void loadPulls();
-  }, [canReview, canReviewResource, canReviewPlugin, refreshTick, orgMembers, auditMode, reviewQueue.data?.syncedAt]);
-
+  const canOpenDetail = openSource === "resource" ? canReviewResource : canReviewPlugin;
   useEffect(() => {
     setGeneralComment("");
     setReplyTarget(null);
@@ -874,7 +809,7 @@ export default function ResourceReviewPage() {
     setNoticeDraft(null);
     setDetailError("");
     if (openNumber) {
-      if (openSource === "resource" ? canReviewResource : canReviewPlugin) {
+      if (canOpenDetail && !members.isLoading && !delegated.isLoading) {
         void loadDetail(openSource, openNumber);
       }
     } else {
@@ -885,8 +820,8 @@ export default function ResourceReviewPage() {
       setResourcePreviews([]);
       setLoadingDetail(false);
     }
-    // detailPull 由 loadDetail 自己维护；依赖它会让详情加载再次触发自身。
-  }, [openNumber, openSource, accountState.github?.token, publishMode, orgMembers, auditMode, canReviewResource, canReviewPlugin, actor?.id, actor?.level]);
+    return () => { loadDetailRef.current += 1; };
+  }, [openNumber, openSource, accountState.github?.token, publishMode, orgMembers, auditMode, canOpenDetail, members.isLoading, delegated.isLoading, actor?.id, actor?.level]);
 
   // 检测当前 PR 的审核通知（NEEDFIX / 关闭 / 拒绝）是否送达 AstroBox 信箱，
   // 结果按评论回填：送达状态与重发入口都挂在对应评论上，PR 概览不再单独展示。
@@ -896,7 +831,7 @@ export default function ResourceReviewPage() {
       setNoticeStatusByCommentId({});
       return;
     }
-    const comments = commentsByPr[openKey] ?? [];
+    const comments = detailComments[openKey] ?? [];
     const plan = buildCcNoticeCheckPlan(openNumber, comments);
     if (plan.targets.length === 0) {
       setNoticeStatusByCommentId({});
@@ -940,7 +875,7 @@ export default function ResourceReviewPage() {
     openNumber,
     openSource,
     openKey,
-    commentsByPr,
+    detailComments,
     resourcePreviews,
     accountState.astrobox?.token,
     noticeStatusTick,
@@ -955,17 +890,23 @@ export default function ResourceReviewPage() {
         : list.filter((pull) => pull.source === sourceFilter);
     if (pendingOnly) {
       return sourceFiltered.filter((pull) =>
-        isPendingOnlyState(
-          statusByKey[reviewPullKey(pull)] ?? "waiting_review",
-        ),
+        !unknown.has(reviewPullKey(pull)) && isPendingOnlyState(statusByKey[reviewPullKey(pull)]),
       );
     }
     if (stateFilter === "all") return sourceFiltered;
     return sourceFiltered.filter((pull) => {
-      const status = statusByKey[reviewPullKey(pull)] ?? "waiting_review";
+      const status = statusByKey[reviewPullKey(pull)];
       return status === stateFilter;
     });
-  }, [commentsByPr, pulls, stateFilter, sourceFilter, pendingOnly, statusByKey, intelligentSort, reviewQueue.available, reviewQueue.entries]);
+  }, [commentsByPr, pulls, stateFilter, sourceFilter, pendingOnly, statusByKey, unknown, intelligentSort, reviewQueue.available, reviewQueue.entries]);
+
+  useLayoutEffect(() => {
+    if (!openNumber && visiblePulls.length && listRef.current && !restored.current && restore) {
+      listRef.current.scrollTop = restore.top;
+      restored.current = true;
+      queryClient.removeQueries({ queryKey: ["review-list-position", accountKey], exact: true });
+    }
+  }, [openNumber, visiblePulls.length, restore, queryClient, accountKey]);
 
   const refreshDetail = () => {
     if (!openNumber) return;
@@ -1181,7 +1122,7 @@ export default function ResourceReviewPage() {
         createMode: isCreateMode,
       });
       toast.success(t("PR 已合入，仓库 Action 将自动应用资源请求。"), { duration: 4000 });
-      await loadPulls();
+      resources.removeClosed(number);
       if (openNumber === number) {
         navigate("/resreview", { replace: true });
       }
@@ -1313,7 +1254,7 @@ export default function ResourceReviewPage() {
             : t("PR 已合入"),
           { duration: 4000 },
         );
-        await loadPulls();
+        plugins.removeClosed(number);
         navigate("/resreview", { replace: true });
       } catch (err) {
         toast.error(getErrorMessage(err));
@@ -1397,9 +1338,8 @@ export default function ResourceReviewPage() {
       toast.error(getErrorMessage(err));
     } finally {
       if (closed) {
-        // 关闭成功后 PR 已不在开放列表里，刷新列表并回到列表页；
-        // 刷新期间保持 closing 状态，避免按钮短暂恢复可点造成重复关闭。
-        await loadPulls();
+        // 先移除确认关闭的项目，列表页重新挂载时统一核对服务器状态。
+        (openSource === "plugin" ? plugins : resources).removeClosed(number);
         if (openNumber === number) {
           navigate("/resreview", { replace: true });
         }
@@ -1445,7 +1385,7 @@ export default function ResourceReviewPage() {
         senderNote: reason,
       });
       toast.success(t("PR 已拒绝，不再显示在审核列表中。"));
-      await loadPulls();
+      resources.removeClosed(number);
       navigate("/resreview", { replace: true });
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -1794,9 +1734,7 @@ export default function ResourceReviewPage() {
   const rollbackScopeLabel = auditResourceId
     ? t("资源 ID {1}", [auditResourceId])
     : t("{1} 个资源行", [rollbackPreviews.length]);
-  const showDetailError = Boolean(
-    openNumber && !openPull && !loadingDetail && detailError,
-  );
+  const showDetailError = Boolean(openNumber && !loadingDetail && detailError);
 
   useLayoutEffect(() => {
     setHeaderActions(topbarActions);
@@ -1825,6 +1763,11 @@ export default function ResourceReviewPage() {
   }
 
   const handleSelectPull = (pull: ReviewPullRequest) => {
+    if (listRef.current) {
+      queryClient.setQueryData(["review-list-position",accountKey],{
+        source:sourceFilter,state:stateFilter,sort:intelligentSort,top:listRef.current.scrollTop,
+      });
+    }
     const params = new URLSearchParams({ pr: String(pull.number) });
     if (pull.source === "plugin") params.set("source", "plugin");
     navigate(`/resreview/detail?${params.toString()}`);
@@ -1898,7 +1841,7 @@ export default function ResourceReviewPage() {
                   files={files}
                   resourcePreviews={resourcePreviews}
                   repoFileChanges={repoFileChanges}
-                  loadingDetail={loadingDetail}
+                  loadingDetail={loadingDetail || detailPull?.number!==openNumber || detailPull?.source!==openSource}
                   loadingPulls={loadingPulls}
                   generalComment={generalComment}
                   replyTarget={replyTarget}
@@ -1956,7 +1899,14 @@ export default function ResourceReviewPage() {
             <div className="flex h-full flex-col gap-2">
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-0.5 text-sm text-white/60">
-                  <span>{t("目标仓库：")}{env.owner}/{env.repoName}</span>
+                  {resources.error && <span className="text-amber-200">{`资源列表更新失败：${getErrorMessage(resources.error)}`}</span>}
+                  {plugins.error && <span className="text-amber-200">{`插件列表更新失败：${getErrorMessage(plugins.error)}`}</span>}
+                  {!loadingPulls && unknown.size > 0 && (
+                    <span className="text-amber-200">部分审核状态未能加载，请刷新重试。</span>
+                  )}
+                  <span>{t("目标仓库：")}{env.owner}/{env.repoName}
+                    {loadingPulls && <span role="status" className="ml-2 text-xs">{queuePreview ? "正在核对最新投稿…" : "更新中…"}</span>}
+                  </span>
                   {reviewQueue.message && <span className="text-amber-200/80">{reviewQueue.message}</span>}
                   {reviewQueue.available && <span>{intelligentSort ? t("资源按答复时限与提交表现排序") : t("资源按最近更新时间排序")} {t("· 48 小时内答复")}{reviewQueue.data?.syncedAt ? t(" · 同步于 {1}", [formatTime(reviewQueue.data.syncedAt)]) : ""}</span>}
                 </div>
@@ -2045,7 +1995,7 @@ export default function ResourceReviewPage() {
                           <DropdownMenu.Separator />
                           <DropdownMenu.Item
                             className="gap-2"
-                            disabled={!direct || !!actor || visiblePulls.length === 0}
+                            disabled={!direct || !!actor || loadingPulls || queuePreview || unknown.size>0 || !!resources.error || !!plugins.error || visiblePulls.length === 0}
                             onSelect={enterSelectMode}
                           >
                             <CheckSquare size={15} />
@@ -2086,9 +2036,9 @@ export default function ResourceReviewPage() {
               </div>
 
               <section className="flex min-h-0 flex-1 flex-col">
-                <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3 no-scrollbar">
+                <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3 no-scrollbar">
                   {visiblePulls.length === 0 ? (
-                    <div className="py-16 text-center text-sm text-white/45">{t("暂无 PR")}</div>
+                    <div className="py-16 text-center text-sm text-white/45">{loadingPulls ? t("正在加载审核列表") : t("暂无 PR")}</div>
                   ) : (
                     <LayoutGroup>
                       <div className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -2116,7 +2066,7 @@ export default function ResourceReviewPage() {
                               key={key}
                               pull={pull}
                               source={pull.source}
-                              status={statusByKey[key] ?? "waiting_review"}
+                              status={statusByKey[key]}
                               comments={comments}
                               reviewers={reviewers}
                               priority={reviewQueue.available ? currentQueueEntry(pull, reviewQueue.entries) : undefined}

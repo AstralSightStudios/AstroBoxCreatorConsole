@@ -23,6 +23,7 @@ export function communityRepoRef(): GithubRepoRef {
 }
 
 export interface GithubPullRequest {
+  node_id?: string;
   number: number;
   title: string;
   html_url: string;
@@ -181,10 +182,11 @@ export async function getCurrentGithubPermission(
   );
 }
 
-let orgMembersCache: { expiresAt: number; members: Set<string> } | null = null;
+let orgMembersCache: { key: string; expiresAt: number; members: Set<string> } | null = null;
 
 export async function listOrganizationMembers(org: string): Promise<Set<string>> {
-  if (orgMembersCache && orgMembersCache.expiresAt > Date.now()) {
+  const key = org + "/" + getGithubAuth().username;
+  if (orgMembersCache?.key === key && orgMembersCache.expiresAt > Date.now()) {
     return new Set(orgMembersCache.members);
   }
   const members = new Set<string>();
@@ -202,6 +204,7 @@ export async function listOrganizationMembers(org: string): Promise<Set<string>>
     if (data.length < 100) break;
   }
   orgMembersCache = {
+    key,
     expiresAt: Date.now() + 5 * 60 * 1000,
     members,
   };
@@ -234,15 +237,24 @@ export async function getGithubUserProfile(
   return profile;
 }
 
+async function readPages<T>(path: string, repo: GithubRepoRef) {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const batch = await githubFetch<T[]>(
+      repoPath(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`, repo),
+      { headers: headers() },
+      { auth: "read" },
+    );
+    items.push(...batch);
+    if (batch.length < 100) return items;
+  }
+}
+
 export async function listReviewPullRequests(
   state: "open" | "closed" | "all" = "open",
   repo: GithubRepoRef = communityRepoRef(),
 ) {
-  const pulls = await githubFetch<GithubPullRequest[]>(
-    repoPath(`/pulls?state=${state}&per_page=80&sort=updated&direction=desc`, repo),
-    { headers: headers() },
-    { auth: "read" },
-  );
+  const pulls = await readPages<GithubPullRequest>(`/pulls?state=${state}&sort=updated&direction=desc`, repo);
   // 已合并或 head 分支已被删除的 PR 无法再处理，不展示。
   return pulls.filter(
     (pull) => !pull.merged_at && Boolean(pull.head?.repo),
@@ -365,14 +377,10 @@ export async function listPullRequestComments(
   prNumber: number,
   repo: GithubRepoRef = communityRepoRef(),
 ) {
-  return githubFetch<GithubIssueComment[]>(
-    repoPath(`/issues/${prNumber}/comments?per_page=100&sort=created&direction=desc`, repo),
-    { headers: headers() },
-    { auth: "read" },
-  );
+  return readPages<GithubIssueComment>(`/issues/${prNumber}/comments?sort=created&direction=desc`, repo);
 }
 
-function mapReviewsToComments(
+export function mapReviewsToComments(
   reviews: GithubPullReview[],
   prNumber: number,
   repo: GithubRepoRef,
@@ -477,11 +485,7 @@ export async function listPullRequestReviews(
   prNumber: number,
   repo: GithubRepoRef = communityRepoRef(),
 ) {
-  return githubFetch<GithubPullReview[]>(
-    repoPath(`/pulls/${prNumber}/reviews?per_page=100`, repo),
-    { headers: headers() },
-    { auth: "read" },
-  );
+  return readPages<GithubPullReview>(`/pulls/${prNumber}/reviews`, repo);
 }
 
 export async function createPullRequestComment(

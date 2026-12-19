@@ -23,6 +23,7 @@ export function useReviewerCase(
     queryFn: () => ReviewerApi.read(pr!, sha!),
     enabled: !!actor && !!pr && !!sha,
     retry: false,
+    staleTime: 10_000,
     gcTime: 0,
     refetchInterval: (q) =>
       (q.state.data?.pending ||
