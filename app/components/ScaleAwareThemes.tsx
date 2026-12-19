@@ -29,7 +29,7 @@ function usePortalContainer(
 }
 
 /**
- * 受控弹窗的关闭回调。Dialog.Content 只在真正打开时挂载，因此可以把
+ * 受控弹窗的关闭回调。包装组件会在关闭时保持挂载，只有 open 时才传入回调，把
  * “系统返回手势关闭弹窗”统一收口到包装层，避免每个业务弹窗单独接历史记录。
  */
 const DialogDismissContext = createContext<(() => void) | null>(null);
@@ -48,7 +48,7 @@ function DialogRoot({
     // 只接管受控弹窗：非受控弹窗（靠 Trigger 自己开关）没有可靠的关闭入口，
     // 贸然压入历史记录会导致返回后弹窗仍在、历史记录却已经没了的怪异状态。
     const controlledDismiss =
-        onOpenChange && open !== undefined ? dismiss : null;
+        onOpenChange && open === true ? dismiss : null;
 
     return (
         <DialogDismissContext.Provider value={controlledDismiss}>
@@ -77,7 +77,7 @@ function AlertDialogRoot({
         onOpenChangeRef.current?.(false);
     }, []);
     const controlledDismiss =
-        onOpenChange && open !== undefined ? dismiss : null;
+        onOpenChange && open === true ? dismiss : null;
 
     return (
         <AlertDialogDismissContext.Provider value={controlledDismiss}>
