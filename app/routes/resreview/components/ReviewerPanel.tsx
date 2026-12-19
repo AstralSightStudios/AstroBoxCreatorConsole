@@ -362,11 +362,20 @@ export function ReviewerPanel({
         )}
       </div>
     );
-  const busy = pending || act.isPending || forceRelease.isPending || query.isFetching || !!refreshingDetail;
+  // 后台轮询刷新不应禁用决定按钮：服务端在 act 时会重新核验版本与权限，
+  // 否则未核验身份时的 30 秒轮询会让「要求修改 / 拒绝」周期性变灰。
+  const busy =
+    pending || act.isPending || forceRelease.isPending || (query.isFetching && !query.data) || !!refreshingDetail;
   const run = (action: string, value = text) => act.mutate({ action, value });
   const p = c.pending;
   const choices = ["approve", "changes", "reject", "abstain"];
   const claimedByOther = !!c.claim && !c.claim.mine;
+  // 「通过」被禁用的唯一原因是否是身份未确认：锁定、指派、公投、待执行决定另有提示，
+  // 不能借身份问题的名义展示，也不能反过来影响要求修改/拒绝。
+  const canActOnCase =
+    !p && !c.poll && !c.conflict &&
+    (leader || (!c.locked && !claimedByOther && (!c.assigned || c.assigned === actor.id)));
+  const identityPending = !!c.identity && !c.identity.verifiedBy && regular && canActOnCase;
   return (
     <section className="flex flex-col gap-3 rounded-[14px] border border-white/10 bg-nav-item p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -558,7 +567,7 @@ export function ReviewerPanel({
           </>
         )}
       </div>
-      {(c.allowed.length > 0 || (c.identity && !c.identity.verifiedBy && regular && !p)) && (
+      {(c.allowed.length > 0 || identityPending) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
           <span className="mr-auto text-xs text-white/60">将公开审核理由及用户名 · 提交后可撤回</span>
           {c.allowed.map((k) => (
@@ -572,7 +581,7 @@ export function ReviewerPanel({
               {labels[k]}
             </Button>
           ))}
-          {c.identity && !c.identity.verifiedBy && !c.allowed.includes("approve") && (
+          {identityPending && !c.allowed.includes("approve") && (
             <Button
               variant="soft"
               color="gray"
