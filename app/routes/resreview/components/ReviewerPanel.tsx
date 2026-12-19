@@ -9,14 +9,14 @@ import {
   type Reviewer,
   type Level,
   type ReviewEvent,
-  type AuthorIdentity,
 } from "~/api/astrobox/reviewer";
 import { ReviewOperations } from "./ReviewOperations";
 import { ReviewAssistBar, type ReviewAssistContext } from "./assist/ReviewAssistBar";
+import { useReviewerCase } from "../useReviewerCase";
 
 const labels: Record<string, string> = {
-  verifyAuthor: "已核验第一作者",
-  revokeAuthor: "已撤销作者核验",
+  verifyAuthor: "已忽略第一作者身份问题",
+  revokeAuthor: "已撤销忽略",
   resolveEscalation: "完成复核",
   report: "登记事故",
   resolve: "处理完成",
@@ -281,97 +281,6 @@ export function ReviewTeam({ actor }: { actor: Reviewer }) {
   );
 }
 
-function AuthorCheck({
-  identity,
-  busy,
-  onConfirm,
-}: {
-  identity: AuthorIdentity;
-  busy: boolean;
-  onConfirm: (action: "verifyAuthor" | "revokeAuthor", version: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const verified = !!identity.verifiedBy;
-  const canAct = verified ? identity.canRevoke : identity.canVerify;
-  const fields = [
-    ["投稿 GitHub", "@" + identity.submitter],
-    ["关联的 AstroBox 账号", identity.linkedAccount ? "@" + identity.linkedAccount : "未找到绑定"],
-    ["本次第一作者", identity.author ? "@" + identity.author : "未填写"],
-    ...(identity.original || identity.previous
-      ? [
-          ["原第一作者", identity.previous ? "@" + identity.previous : "未填写"],
-          ["当前作品归属", identity.original ? "@" + identity.original : "未查到"],
-        ]
-      : []),
-  ];
-  return (
-    <div className="min-w-0 rounded-xl border border-white/10 bg-white/[0.025] p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <strong>第一作者身份</strong>
-        <Badge color={verified ? "green" : "amber"}>
-          {verified ? "已核验" : identity.matched ? "待核验" : "未匹配"}
-        </Badge>
-      </div>
-      <p className="mt-1 text-xs leading-relaxed text-white/65">{identity.reason}</p>
-      <dl className="my-3 grid min-w-0 gap-x-4 gap-y-2 sm:grid-cols-2">
-        {fields.map(([label, value]) => (
-          <div key={label} className="min-w-0">
-            <dt className="text-xs text-white/50">{label}</dt>
-            <dd className="break-all font-medium">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0 flex-1 basis-44 break-words text-xs text-white/60">
-          {verified
-            ? `${identity.verifiedBy} 已核验此版本 · ${new Date(identity.verifiedAt!).toLocaleString()}`
-            : identity.matched
-              ? "核对作者身份或代投授权后，按原审核等级处理投稿。"
-              : "请让作者修正清单或账号绑定后重新提交。"}
-        </span>
-        {canAct && (
-          <Button
-            size="2"
-            color={verified ? "gray" : "green"}
-            variant={verified ? "soft" : "solid"}
-            disabled={busy}
-            onClick={() => setOpen(true)}
-          >
-            {verified ? "撤销核验" : "核验第一作者"}
-          </Button>
-        )}
-      </div>
-      <Dialog.Root open={open && canAct} onOpenChange={setOpen}>
-        <Dialog.Content maxWidth="440px">
-          <Dialog.Title>{verified ? "撤销第一作者核验" : "核验第一作者身份"}</Dialog.Title>
-          <Dialog.Description className="break-words">
-            {verified
-              ? "撤销后，审核组需要重新核验此版本才能通过投稿。"
-              : `请确认 GitHub @${identity.submitter} 有权以 AstroBox @${identity.author} 的身份提交此作品。核验仅对当前版本生效，不会自动通过投稿或修改账号绑定。`}
-          </Dialog.Description>
-          <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <Dialog.Close>
-              <Button color="gray" variant="soft">
-                取消
-              </Button>
-            </Dialog.Close>
-            <Button
-              color={verified ? "red" : "green"}
-              disabled={busy}
-              onClick={() => {
-                setOpen(false);
-                onConfirm(verified ? "revokeAuthor" : "verifyAuthor", identity.version);
-              }}
-            >
-              {verified ? "确认撤销" : "确认已核验"}
-            </Button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Root>
-    </div>
-  );
-}
-
 export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: ReviewAssistContext }) {
   const { number, head } = context.pull;
   const leader = actor.level === "leader",
@@ -379,20 +288,7 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
   const [text, setText] = useState("");
   const [confirm, setConfirm] = useState("");
   const members = useMembers(actor, leader);
-  const query = useQuery({
-    queryKey: ["reviewer-case", actor.id, number, head.sha],
-    queryFn: () => ReviewerApi.read(number, head.sha),
-    retry: false,
-    gcTime: 0,
-    refetchInterval: (q) =>
-      (q.state.data?.pending ||
-        q.state.data?.poll ||
-        (q.state.data?.identity?.matched && !q.state.data.identity.verifiedBy)) &&
-      !q.state.error
-        ? 30000
-        : false,
-    refetchIntervalInBackground: false,
-  });
+  const query = useReviewerCase(actor, number, head.sha);
   const act = useMutation({
     mutationFn: ({
       action,
@@ -407,9 +303,9 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
       if (op.value === text) setText("");
       toast.success(
         op.action === "verifyAuthor"
-          ? "第一作者已核验"
+          ? "已忽略第一作者身份问题"
           : op.action === "revokeAuthor"
-            ? "已撤销核验"
+            ? "已撤销忽略，通过按钮已禁用"
             : "已记录审核操作",
       );
     },
@@ -462,14 +358,6 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
             (c.conflict ? "存在利益冲突或 GitHub 绑定异常，请交由其他审核员处理。" : "当前仅开放内部协作。")}
         </p>
       )}
-      {c.identity && (
-        <AuthorCheck
-          key={c.identity.version + ":" + c.identity.verifiedAt}
-          identity={c.identity}
-          busy={busy}
-          onConfirm={(action, identityVersion) => act.mutate({ action, value: "", identityVersion })}
-        />
-      )}
       {c.execute && !p && !c.conflict && !c.message && !c.allowed.includes("approve") && (
         <p className="text-xs text-white/65">
           {c.locked && !leader
@@ -479,12 +367,10 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
               : c.poll
                 ? "公投结束后可以继续审批。"
                 : actor.level === "trial"
-                  ? "试用审核可核验身份，投稿由上级审核员审批。"
+                  ? "试用审核无终审权，投稿由上级审核员审批。"
                   : actor.level === "junior" && c.kind !== "edit"
                     ? "此类投稿需普通审核或 Leader 审批。"
-                    : c.identity?.matched
-                      ? "完成身份核验后即可使用「通过」。"
-                      : ""}
+                    : ""}
         </p>
       )}
       {p && (
@@ -601,7 +487,7 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
           </>
         )}
       </div>
-      {!!c.allowed.length && (
+      {(c.allowed.length > 0 || (c.identity && !c.identity.verifiedBy && regular && !p)) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
           <span className="mr-auto text-xs text-white/60">公开至 GitHub</span>
           {c.allowed.map((k) => (
@@ -615,6 +501,16 @@ export function ReviewerPanel({ actor, context }: { actor: Reviewer; context: Re
               {labels[k]}
             </Button>
           ))}
+          {c.identity && !c.identity.verifiedBy && !c.allowed.includes("approve") && (
+            <Button
+              variant="soft"
+              color="gray"
+              disabled
+              title="请前往「自动检查」完成第一作者身份确认后再通过"
+            >
+              通过
+            </Button>
+          )}
         </div>
       )}
       <Dialog.Root

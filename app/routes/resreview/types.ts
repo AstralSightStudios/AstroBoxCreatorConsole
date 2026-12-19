@@ -67,6 +67,10 @@ export interface RuleCheckItem {
   title: string;
   status: "pass" | "fail" | "warn" | "manual";
   detail: string;
+  /** 可展开的详细说明，支持换行。 */
+  describe?: string;
+  /** 检查项上的人工处理入口。 */
+  action?: { label: string; onClick: () => void; disabled?: boolean; title?: string };
   /** 详情容器锚点；缺省表示该项没有逐条明细，detail 本身已足够。 */
   anchor?: RuleCheckAnchorKind;
   /** images 锚点下具体高亮哪张图（icon / cover / preview 序号）。 */

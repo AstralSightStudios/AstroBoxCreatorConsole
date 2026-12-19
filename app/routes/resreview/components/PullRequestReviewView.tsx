@@ -129,8 +129,9 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
 
   const accountState = useAccountState();
   const [tabValue, setTabValue] = useState("resources");
-  // 首次访问时才加载标签页，之后保留组件与请求结果，避免切换时重置或重复加载。
-  const [visitedTabs, setVisitedTabs] = useState(() => new Set(["resources"]));
+  // 自动检查在打开 PR 时就开始跑：合并前必须完成检查，不能等用户点到该标签页。
+  // 其余标签页仍在首次访问时才加载，之后保留结果避免切换时重置或重复加载。
+  const [visitedTabs, setVisitedTabs] = useState(() => new Set(["resources", "checks"]));
   const handleTabChange = useCallback((value: string) => {
     setTabValue(value);
     setVisitedTabs((previous) => previous.has(value) ? previous : new Set([...previous, value]));
@@ -276,6 +277,9 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                 <RuleCheckPanel
                   resources={resourcePreviews}
                   prFiles={files}
+                  reviewer={props.reviewer}
+                  pullNumber={openPull?.number}
+                  headSha={openPull?.head.sha}
                   onJumpToResourceImage={handleJumpToResourceImage}
                 />
               )}

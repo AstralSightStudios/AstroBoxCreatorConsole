@@ -1,4 +1,8 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Button, Dialog } from "~/components/ScaleAwareThemes";
+import { ReviewerApi, type AuthorIdentity, type Reviewer } from "~/api/astrobox/reviewer";
+import { reviewerCaseKey, useReviewerCase } from "../useReviewerCase";
 import { authorQueryKey } from "../owner-pro";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
@@ -37,6 +41,10 @@ import { LoadingIndicator } from "./LoadingIndicator";
 interface RuleCheckPanelProps {
   resources: PrResourcePreview[];
   prFiles: GithubPullFile[];
+  /** 审核组成员：读取同一份投稿判定，在自动检查里完成身份确认。 */
+  reviewer?: Reviewer;
+  pullNumber?: number;
+  headSha?: string;
   /** 跳到「资源信息」Tab 并高亮指定图片（icon / cover / preview）。 */
   onJumpToResourceImage?: (label: string) => void;
 }
@@ -45,6 +53,54 @@ interface CheckState {
   loading: boolean;
   result?: ResourceRuleCheckResult;
   error?: string;
+}
+
+/** 服务端的身份核验结果 -> 自动检查项。人工「忽略」只记录判断，不等于验证身份。 */
+function identityCheckItem(
+  identity: AuthorIdentity,
+  onAction: (action: "verifyAuthor" | "revokeAuthor") => void,
+  busy: boolean,
+): RuleCheckItem {
+  const verified = !!identity.verifiedBy;
+  const canAct = verified ? identity.canRevoke : identity.canVerify;
+  const fields: [string, string][] = [
+    ["投稿 GitHub", "@" + identity.submitter],
+    ["关联的 AstroBox 账号", identity.linkedAccount ? "@" + identity.linkedAccount : "未找到绑定"],
+    ["本次第一作者", identity.author ? "@" + identity.author : "未填写"],
+    ...(identity.original || identity.previous
+      ? ([
+          ["原第一作者", identity.previous ? "@" + identity.previous : "未填写"],
+          ["当前作品归属", identity.original ? "@" + identity.original : "未查到"],
+        ] as [string, string][])
+      : []),
+  ];
+  return {
+    title: "第一作者身份需人工确认",
+    status: verified ? "pass" : "warn",
+    detail: verified
+      ? `${identity.verifiedBy} 已忽略此问题 · ${new Date(identity.verifiedAt!).toLocaleString()}`
+      : identity.reason,
+    describe: [
+      "此项需要人工确认：服务端无法自动判定投稿 GitHub 与清单署名是否属于同一作者，请核对以下信息。",
+      ...fields.map(([label, value]) => `${label}：${value}`),
+      "",
+      verified
+        ? `${identity.verifiedBy} 已确认忽略此问题。撤销后需重新确认才能使用「通过」。`
+        : identity.matched
+          ? "「忽略此问题」仅表示你已人工核对并愿意继续审核，不代表服务端已验证身份，也不会修改账号绑定或自动通过投稿。当前版本未确认前「通过」不可用。"
+          : "第一作者未匹配到唯一的 AstroBox 账号，暂不能忽略。请让作者修正清单署名或账号绑定后重新提交。",
+    ].join("\n"),
+    action: canAct
+      ? {
+          label: verified ? "撤销忽略" : "忽略此问题",
+          onClick: () => onAction(verified ? "revokeAuthor" : "verifyAuthor"),
+          disabled: busy,
+          title: verified
+            ? "撤销后「通过」将重新禁用"
+            : "仅记录人工已确认，不会验证身份、修改绑定或自动通过投稿",
+        }
+      : undefined,
+  };
 }
 
 function useResourceRuleChecks(
@@ -130,7 +186,7 @@ const STATUS_META: Record<
   manual: { icon: Spinner, color: "text-white/45", label: "人工" },
 };
 
-export function RuleCheckPanel({ resources, prFiles, onJumpToResourceImage }: RuleCheckPanelProps) {
+export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headSha, onJumpToResourceImage }: RuleCheckPanelProps) {
   const { t } = useCcI18n();
   const accountState = useAccountState();
   const [activeIdx, setActiveIdx] = useState(0);
@@ -156,6 +212,24 @@ export function RuleCheckPanel({ resources, prFiles, onJumpToResourceImage }: Ru
   );
 
   const queryClient = useQueryClient();
+  const reviewerCase = useReviewerCase(reviewer, pullNumber, headSha);
+  const [confirm, setConfirm] = useState<"verifyAuthor" | "revokeAuthor" | null>(null);
+  const identityAct = useMutation({
+    mutationFn: ({ action, version }: { action: "verifyAuthor" | "revokeAuthor"; version: string }) =>
+      ReviewerApi.act(pullNumber!, headSha!, action, "", version),
+    onSuccess: (_, op) => {
+      toast.success(op.action === "verifyAuthor" ? "已忽略第一作者身份问题" : "已撤销忽略，通过按钮已禁用");
+      void queryClient.invalidateQueries({
+        queryKey: reviewerCaseKey(reviewer?.id, pullNumber, headSha),
+      });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const identity = reviewerCase.data?.identity;
+  const identityCheck = useMemo(
+    () => identity ? identityCheckItem(identity, setConfirm, identityAct.isPending) : undefined,
+    [identity, identityAct.isPending],
+  );
   const reload = useCallback(() => {
     resetPaidRatioCaches();
     void queryClient.invalidateQueries({ queryKey: authorQueryKey });
@@ -167,6 +241,7 @@ export function RuleCheckPanel({ resources, prFiles, onJumpToResourceImage }: Ru
   }
 
   return (
+    <>
     <div className="flex flex-col gap-3">
       {resources.length > 1 && (
         <div className="flex flex-wrap gap-1">
@@ -204,6 +279,7 @@ export function RuleCheckPanel({ resources, prFiles, onJumpToResourceImage }: Ru
         <RuleCheckResultView
           key={resource.entry.id + reloadTick}
           result={result}
+          extraChecks={identityCheck ? [identityCheck] : []}
           loading={loading}
           onReload={reload}
           onJumpToResourceImage={onJumpToResourceImage ?? (() => {})}
@@ -212,6 +288,38 @@ export function RuleCheckPanel({ resources, prFiles, onJumpToResourceImage }: Ru
         />
       )}
     </div>
+    <Dialog.Root
+      open={!!confirm}
+      onOpenChange={(open) => {
+        if (!open) setConfirm(null);
+      }}
+    >
+      <Dialog.Content maxWidth="440px">
+        <Dialog.Title>{confirm === "revokeAuthor" ? "撤销忽略第一作者身份问题" : "忽略第一作者身份问题"}</Dialog.Title>
+        <Dialog.Description className="break-words">
+          {confirm === "revokeAuthor"
+            ? "撤销后当前版本的「通过」会重新禁用，需要再次人工确认。"
+            : "确认你已人工核对投稿 GitHub 与清单署名，愿意继续审核。此操作只记录你的判断，不验证身份、不修改账号绑定，也不会自动通过投稿。"}
+        </Dialog.Description>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <Dialog.Close>
+            <Button color="gray" variant="soft">取消</Button>
+          </Dialog.Close>
+          <Button
+            color={confirm === "revokeAuthor" ? "red" : "green"}
+            disabled={identityAct.isPending || !identity}
+            onClick={() => {
+              const action = confirm;
+              setConfirm(null);
+              if (action && identity) identityAct.mutate({ action, version: identity.version });
+            }}
+          >
+            {confirm === "revokeAuthor" ? "确认撤销" : "确认忽略"}
+          </Button>
+        </div>
+      </Dialog.Content>
+    </Dialog.Root>
+    </>
   );
 }
 
@@ -225,6 +333,7 @@ const ANCHOR_LABELS: Record<AnchorKind, string> = {
 
 function RuleCheckResultView({
   result,
+  extraChecks,
   loading,
   onReload,
   onJumpToResourceImage,
@@ -232,6 +341,7 @@ function RuleCheckResultView({
   onTogglePassed,
 }: {
   result: ResourceRuleCheckResult;
+  extraChecks: RuleCheckItem[];
   loading: boolean;
   onReload: () => void;
   onJumpToResourceImage: (label: string) => void;
@@ -239,7 +349,9 @@ function RuleCheckResultView({
   onTogglePassed: () => void;
 }) {
   const { t } = useCcI18n();
-  const { checks, packageChecks, imageSizes, repoTruncated, paidRatioChecks } = result;
+  const { checks: baseChecks, packageChecks, imageSizes, repoTruncated, paidRatioChecks } = result;
+  // 身份确认项置顶：通过前必须先处理它。
+  const checks = useMemo(() => [...extraChecks, ...baseChecks], [extraChecks, baseChecks]);
 
   // 只有真正列出资源清单或判定为 Creator Pro 时才值得展示容器；
   // 「免费资源跳过判定」「账户未匹配」没有清单可列。
@@ -404,6 +516,29 @@ function CheckRow({
       <div className="min-w-0 flex-1">
         <div className="text-sm text-white">{check.title}</div>
         <div className="mt-0.5 break-words text-xs text-white/55">{check.detail}</div>
+        {check.describe && (
+          <details className="mt-1.5">
+            <summary className="w-fit cursor-pointer text-[11px] text-white/45 transition hover:text-white/70">
+              {t("问题详情")}
+            </summary>
+            <div className="mt-1.5 whitespace-pre-wrap break-words rounded-md border border-white/10 bg-black/20 p-2 text-[11px] leading-relaxed text-white/65">
+              {check.describe}
+            </div>
+          </details>
+        )}
+        {check.action && (
+          <Button
+            size="1"
+            variant="soft"
+            color={check.action.label === "撤销忽略" ? "gray" : "green"}
+            disabled={check.action.disabled}
+            title={check.action.title}
+            onClick={check.action.onClick}
+            className="mt-2!"
+          >
+            {check.action.label}
+          </Button>
+        )}
       </div>
       {check.anchor && canJump && (
         <button
