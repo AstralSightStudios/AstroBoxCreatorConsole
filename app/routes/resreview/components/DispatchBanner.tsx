@@ -12,6 +12,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { ReviewerApi, type Reviewer } from "~/api/astrobox/reviewer";
+import { getPendingItems } from "../reviewerState";
 import { useReviewerCase, reviewerCaseKey } from "../useReviewerCase";
 import { useCcI18n } from "~/i18n/core";
 
@@ -182,7 +183,10 @@ export function DispatchBanner({
   const expired = isMyClaim && expiresAtMs !== null && remainingMs <= 0;
   const busy = nextMutation.isPending || releaseMutation.isPending;
 
-  if (completedAction || caseQuery.data?.pending?.mine) {
+  const myPendingItems = getPendingItems(caseQuery.data).filter((item) => item.mine);
+  const myChangesCount = myPendingItems.filter((item) => item.action === "changes").length;
+
+  if (completedAction || myPendingItems.length > 0) {
     const doneText =
       completedAction === "poll"
         ? t("已转入公投并释放派单锁")
@@ -190,7 +194,9 @@ export function DispatchBanner({
           ? t("已请求复核并释放派单锁")
           : completedAction === "deferToAuthor"
             ? t("已退回等待作者并释放派单锁")
-            : t("本单已提交审核决定并释放锁定");
+            : myChangesCount > 0
+              ? t("已排队 {1} 条修改意见并释放锁定（可继续补充要求修改，或直接领取下一单）", [myChangesCount])
+              : t("本单已提交审核决定并释放锁定");
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-sm">
         <div className="flex items-center gap-2 text-emerald-100">

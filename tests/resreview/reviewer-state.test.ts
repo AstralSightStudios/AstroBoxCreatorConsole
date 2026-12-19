@@ -4,6 +4,8 @@ import type { ReviewCase, Reviewer } from "../../app/api/astrobox/reviewer";
 import {
   changeDraft,
   clearSentDraft,
+  getPendingItems,
+  MAX_PENDING_CHANGES,
   missingChangesReason,
   needsCaseRetry,
   reviewDraftKey,
@@ -57,4 +59,41 @@ test("do not retry a real restriction as a missing decision", () => {
   }
   expect(needsCaseRetry(base, { ...actor, level: "trial" })).toBe(false);
   expect(needsCaseRetry({ ...base, kind: "create" }, { ...actor, level: "junior" })).toBe(false);
+});
+
+test("queued changes keep changes available until queue cap or terminal decision", () => {
+  const item = (id: string, action: "changes" | "approve" = "changes") => ({
+    id,
+    action,
+    state: "waiting" as const,
+    due: Date.now() + 30_000,
+    name: "R",
+    mine: true,
+    reason: `理由 ${id}`,
+  });
+  const queuedCase: ReviewCase = {
+    ...base,
+    allowed: ["changes"],
+    pending: item("1"),
+    pendingList: [item("1"), item("2")],
+  };
+  expect(getPendingItems(queuedCase)).toHaveLength(2);
+  expect(missingChangesReason(queuedCase, actor)).toBe("");
+  expect(needsCaseRetry(queuedCase, actor)).toBe(false);
+
+  const terminalCase: ReviewCase = {
+    ...base,
+    allowed: [],
+    pending: item("a", "approve"),
+    pendingList: [item("a", "approve")],
+  };
+  expect(missingChangesReason(terminalCase, actor)).toContain("终审决定");
+  expect(needsCaseRetry(terminalCase, actor)).toBe(false);
+
+  const fullCase: ReviewCase = {
+    ...base,
+    allowed: [],
+    pendingList: Array.from({ length: MAX_PENDING_CHANGES }, (_, i) => item(String(i))),
+  };
+  expect(missingChangesReason(fullCase, actor)).toContain("上限");
 });

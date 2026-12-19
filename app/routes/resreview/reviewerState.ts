@@ -1,4 +1,13 @@
-import type { ReviewCase, Reviewer } from "~/api/astrobox/reviewer";
+import type { ReviewCase, ReviewPendingItem, Reviewer } from "~/api/astrobox/reviewer";
+
+export const MAX_PENDING_CHANGES = 15;
+
+export function getPendingItems(
+  c: Pick<ReviewCase, "pending" | "pendingList"> | null | undefined,
+): ReviewPendingItem[] {
+  if (Array.isArray(c?.pendingList)) return c.pendingList;
+  return c?.pending ? [c.pending] : [];
+}
 
 export function reviewDraftKey(actorId: string, pr: number) {
   return ["reviewer-draft", actorId, pr] as const;
@@ -25,7 +34,14 @@ export function missingChangesReason(c: ReviewCase, actor: Reviewer) {
   if (c.message) return c.message;
   if (c.conflict) return "存在利益冲突或 GitHub 绑定异常，请交由其他审核员处理。";
   if (!c.execute) return "当前仅开放内部协作。";
-  if (c.pending) return "已有审核决定，执行结束或撤回后才能再次提交。";
+  const pendingItems = getPendingItems(c);
+  if (pendingItems.some((item) => item.action !== "changes")) {
+    return "已有终审决定，执行结束或撤回后才能再次提交。";
+  }
+  if (pendingItems.filter((item) => item.action === "changes").length >= MAX_PENDING_CHANGES) {
+    return "待发送的修改意见已达队列上限，请等待部分执行完成或撤回后再继续。";
+  }
+  if (pendingItems.length > 0) return "已有审核决定，执行结束或撤回后才能再次提交。";
   if (c.poll) return "公投结束后可以继续审批。";
   if (actor.level !== "leader") {
     if (c.locked) return "审核已暂停，需 Leader 解锁。";
@@ -43,6 +59,6 @@ export function missingChangesReason(c: ReviewCase, actor: Reviewer) {
 // Some transient GitHub read failures are returned as a successful manual case.
 // Never infer a grant locally. Re-read once if the server sent no usable decision.
 export function needsCaseRetry(c: ReviewCase, actor: Reviewer) {
-  if (c.allowed.includes("changes") || c.pending || c.poll || !c.execute || c.conflict) return false;
+  if (c.allowed.includes("changes") || getPendingItems(c).length > 0 || c.poll || !c.execute || c.conflict) return false;
   return !missingChangesReason(c, actor) || /^读取 GitHub 投稿失败（HTTP (404|5\d\d)）/.test(c.message ?? "");
 }

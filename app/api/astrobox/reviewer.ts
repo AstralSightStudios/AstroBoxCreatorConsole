@@ -115,6 +115,15 @@ export interface DispatchHub {
   };
   polls: ActivePollItem[];
 }
+export interface ReviewPendingItem {
+  id: string;
+  action: Decision;
+  state: "waiting" | "sent" | "executing";
+  due: number;
+  name: string;
+  mine: boolean;
+  reason?: string;
+}
 export interface ReviewCase {
   identity?: AuthorIdentity | null;
   kind: "manual" | "edit" | "sensitive" | "create";
@@ -132,14 +141,8 @@ export interface ReviewCase {
   votes: { choice: string; id: string }[];
   history: ReviewEvent[];
   allowed: Decision[];
-  pending?: {
-    id: string;
-    action: Decision;
-    state: "waiting" | "sent" | "executing";
-    due: number;
-    name: string;
-    mine: boolean;
-  };
+  pending?: ReviewPendingItem;
+  pendingList?: ReviewPendingItem[];
 }
 export type Invitation = { token: string; expires: string; level: Level; from: string };
 export type Incident = "complaint" | "rollback" | "other";
@@ -265,9 +268,16 @@ export const ReviewerApi = {
     }),
   audit: () => sendApiRequest<(ReviewEvent & { pr: number })[]>("/reviewer/audit", "GET"),
   read: (pr: number, sha: string) => sendApiRequest<ReviewCase>(`/reviewer/pulls/${pr}?sha=${sha}`, "GET"),
-  act: (pr: number, sha: string, action: string, text: string, identityVersion?: string) =>
+  act: (
+    pr: number,
+    sha: string,
+    action: string,
+    text: string,
+    identityVersion?: string,
+    decisionId?: string,
+  ) =>
     sendApiRequest<{ ok: true; receipt?: { id: string; due: number; serverNow: number } }>(
-      `/reviewer/pulls/${pr}`, "POST", undefined, { sha, action, text, identityVersion },
+      `/reviewer/pulls/${pr}`, "POST", undefined, { sha, action, text, identityVersion, decisionId },
     ),
   withdraw: (pr: number, sha: string, id: string) =>
     sendApiRequest<{ ok: true; draft?: string }>(`/reviewer/pulls/${pr}/withdraw`, "POST", undefined, { sha, id }),

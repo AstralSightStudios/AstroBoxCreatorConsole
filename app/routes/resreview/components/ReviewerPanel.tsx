@@ -12,7 +12,7 @@ import {
 } from "~/api/astrobox/reviewer";
 import { ReviewOperations } from "./ReviewOperations";
 import { ReviewAssistBar, type ReviewAssistContext } from "./assist/ReviewAssistBar";
-import { missingChangesReason } from "../reviewerState";
+import { getPendingItems, missingChangesReason } from "../reviewerState";
 import { useReviewDecision } from "../useReviewDecision";
 import { useReviewerCase } from "../useReviewerCase";
 
@@ -323,11 +323,13 @@ export function ReviewerPanel({
       action,
       value,
       identityVersion,
+      decisionId,
     }: {
       action: string;
       value: string;
       identityVersion?: string;
-    }) => ReviewerApi.act(number, head.sha, action, value, identityVersion),
+      decisionId?: string;
+    }) => ReviewerApi.act(number, head.sha, action, value, identityVersion, decisionId),
     onSuccess: (_, op) => {
       if (["poll", "veto"].includes(op.action)) setText((draft) => draft === op.value ? "" : draft);
       toast.success(
@@ -403,14 +405,17 @@ export function ReviewerPanel({
     ? `审核状态未能更新，请刷新后再提交。${query.error.message}`
     : missingChangesReason(c, actor);
   const missingChanges = canDraft && !c.allowed.includes("changes");
-  const run = (action: string, value = text) => act.mutate({ action, value });
-  const p = c.pending;
+  const run = (action: string, value = text, decisionId?: string) => act.mutate({ action, value, decisionId });
+  const pendingItems = getPendingItems(c);
+  const hasAnyPending = pendingItems.length > 0;
+  const queuedChangesCount = pendingItems.filter((item) => item.action === "changes").length;
+  const approvePending = pendingItems.find((item) => item.action === "approve" && item.state === "waiting");
   const choices = ["approve", "changes", "reject", "abstain"];
   const claimedByOther = !!c.claim && !c.claim.mine;
   // 「通过」被禁用的唯一原因是否是身份未确认：锁定、指派、公投、待执行决定另有提示，
   // 不能借身份问题的名义展示，也不能反过来影响要求修改/拒绝。
   const canActOnCase =
-    !p && !c.poll && !c.conflict &&
+    !hasAnyPending && !c.poll && !c.conflict &&
     (leader || (!c.locked && !claimedByOther && (!c.assigned || c.assigned === actor.id)));
   const identityPending = !!c.identity && !c.identity.verifiedBy && regular && canActOnCase;
   return (
@@ -449,29 +454,65 @@ export function ReviewerPanel({
           {reason || (query.isFetching ? "正在更新审核权限…" : "未获取到审核权限，请刷新状态后重试。")}
         </p>
       )}
-      {p && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-white/5 p-3">
-          {p.name} · {labels[p.action]} ·{" "}
-          {p.state === "waiting" ? "预计 " + new Date(p.due).toLocaleString() + " 提交仓库" : labels[p.state]}
-          {p.state !== "executing" && (
-            <>
-              {(p.mine || leader) && (
-                <Button size="1" disabled={pending || act.isPending || !p.id} onClick={() => withdraw(p.id)}>
-                  撤回
-                </Button>
-              )}
-              {leader && (
-                <Button size="1" color="red" disabled={busy || !text.trim()} onClick={() => run("veto")}>
-                  填写理由后否决
-                </Button>
-              )}
-              {leader && p.state === "waiting" && p.action === "approve" && (
-                <Button size="1" disabled={busy} onClick={() => setConfirm(true)}>
-                  立即执行
-                </Button>
-              )}
-            </>
+      {hasAnyPending && (
+        <div className="flex flex-col gap-2 rounded-lg bg-white/5 p-3">
+          {pendingItems.length > 1 && (
+            <div className="text-xs font-medium text-white/75">
+              待执行队列 · {pendingItems.length} 条（将依次提交仓库）
+            </div>
           )}
+          {pendingItems.map((item, idx) => (
+            <div
+              key={item.id}
+              className="flex flex-wrap items-center gap-2 rounded-md bg-white/[0.03] px-2.5 py-2"
+            >
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <span>
+                  {pendingItems.length > 1 ? `#${idx + 1} · ` : ""}
+                  {item.name} · {labels[item.action]} ·{" "}
+                  {item.state === "waiting"
+                    ? "预计 " + new Date(item.due).toLocaleTimeString() + " 提交仓库"
+                    : labels[item.state]}
+                </span>
+                {item.reason && (
+                  <span
+                    className="max-w-[360px] truncate text-xs text-white/60"
+                    title={item.reason}
+                  >
+                    「{item.reason.replace(/\s+/g, " ")}」
+                  </span>
+                )}
+              </div>
+              {item.state !== "executing" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {(item.mine || leader) && (
+                    <Button
+                      size="1"
+                      disabled={act.isPending || !item.id}
+                      onClick={() => withdraw(item.id)}
+                    >
+                      撤回
+                    </Button>
+                  )}
+                  {leader && (
+                    <Button
+                      size="1"
+                      color="red"
+                      disabled={busy || !text.trim()}
+                      onClick={() => run("veto", text, item.id)}
+                    >
+                      填写理由后否决
+                    </Button>
+                  )}
+                  {leader && item.state === "waiting" && item.action === "approve" && (
+                    <Button size="1" disabled={busy} onClick={() => setConfirm(true)}>
+                      立即执行
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
       <details open={c.poll || undefined}>
@@ -506,7 +547,7 @@ export function ReviewerPanel({
         >
           {c.escalated ? (regular ? "完成复核" : "已请求复核") : "请求复核"}
         </Button>
-        {actor.level !== "trial" && !p && !c.poll && (
+        {actor.level !== "trial" && !hasAnyPending && !c.poll && (
           <Button
             variant="soft"
             color="gray"
@@ -518,7 +559,7 @@ export function ReviewerPanel({
             退回等待作者
           </Button>
         )}
-        {regular && !p && (!c.poll || c.mayEndPoll) && (
+        {regular && !hasAnyPending && (!c.poll || c.mayEndPoll) && (
           <Button
             variant="soft"
             color="gray"
@@ -546,14 +587,14 @@ export function ReviewerPanel({
               size="1"
               variant="soft"
               color="amber"
-              disabled={busy || !!p}
+              disabled={busy || hasAnyPending}
               onClick={() => run(c.locked ? "unlock" : "lock", "")}
             >
               {c.locked ? "解除锁定" : "暂停审核"}
             </Button>
             <Select.Root
               value={c.assigned || "none"}
-              disabled={busy || !!p}
+              disabled={busy || hasAnyPending}
               onValueChange={(v) => run("assign", v === "none" ? "" : v)}
             >
               <Select.Trigger variant="soft" color="gray" />
@@ -573,7 +614,11 @@ export function ReviewerPanel({
       </div>
       {canDraft && (
         <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
-          <span className="mr-auto text-xs text-white/60">将公开审核理由及用户名 · 提交后可撤回</span>
+          <span className="mr-auto text-xs text-white/60">
+            {queuedChangesCount > 0 && c.allowed.includes("changes")
+              ? `已有 ${queuedChangesCount} 条修改意见排队中，可继续连续提交要求修改`
+              : "将公开审核理由及用户名 · 提交后可撤回"}
+          </span>
           {c.allowed.map((k) => (
             <Button
               key={k}
@@ -614,9 +659,9 @@ export function ReviewerPanel({
                 返回
               </Button>
             </Dialog.Close>
-            <Button disabled={busy || p?.action !== "approve" || p.state !== "waiting"} onClick={() => {
+            <Button disabled={busy || !approvePending} onClick={() => {
               setConfirm(false);
-              run("expedite", "");
+              run("expedite", "", approvePending?.id);
             }}>
               确认立即执行
             </Button>
