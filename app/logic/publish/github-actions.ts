@@ -1,3 +1,4 @@
+import { isStaticConsoleHost } from "../github-raw";
 import { MAIN_RESOURCE_BRANCH } from "./branch";
 import { loadAccountState } from "../account/store";
 import {
@@ -23,7 +24,7 @@ function proxyGithubUrl(url: string): string {
     if (isAbEmbeddedRuntime()) {
         return url;
     }
-    if (isWeb && url.startsWith("https://api.github.com/")) {
+    if (isWeb && !isStaticConsoleHost() && url.startsWith("https://api.github.com/")) {
         return url.replace("https://api.github.com/", "/github-api/");
     }
     return url;

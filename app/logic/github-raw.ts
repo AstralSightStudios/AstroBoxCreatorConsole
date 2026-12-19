@@ -101,9 +101,13 @@ export function rawGithubUrlToBlobUrl(rawUrl: string): string | null {
   return `https://github.com/${encodeUrlPathPart(parsed.owner)}/${encodeUrlPathPart(parsed.repo)}/blob/${ref}/${path}`;
 }
 
-/** Web（非 Tauri 且非 AstroBox 嵌入）环境把 api.github.com 转成同源代理，规避 CORS。 */
+/** The production CC domain is a static host. Only the dev server provides /github-api. */
+export function isStaticConsoleHost() {
+  return typeof window !== "undefined" && window.location?.hostname === "abcc-fe.abox.run";
+}
+
 export function toProxiedApiUrl(apiUrl: string): string {
-  if (isTauriRuntime() || isEmbeddedInAstroBox()) return apiUrl;
+  if (isStaticConsoleHost() || isTauriRuntime() || isEmbeddedInAstroBox()) return apiUrl;
   return apiUrl.startsWith(`${GITHUB_API_ORIGIN}/`)
     ? apiUrl.replace(`${GITHUB_API_ORIGIN}/`, "/github-api/")
     : apiUrl;
