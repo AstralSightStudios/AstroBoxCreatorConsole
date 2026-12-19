@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { reviewerCaseKey } from "./useReviewerCase";
+import { readReviewerCase, reviewerCaseKey } from "./useReviewerCase";
 import { useReviewAccess, useReviewIndex } from "./useReviewIndex";
 import { ReviewerApi, levels } from "~/api/astrobox/reviewer";
 import { ReviewInvitation, ReviewTeam } from "./components/ReviewerPanel";
@@ -736,7 +736,7 @@ function ReviewPage() {
     if (!actor || auditMode) return;
     void queryClient.prefetchQuery({
       queryKey: reviewerCaseKey(actor.id, pr, sha),
-      queryFn: () => ReviewerApi.read(pr, sha),
+      queryFn: () => readReviewerCase(actor, pr, sha),
       retry: false,
       gcTime: 30_000,
       staleTime,
@@ -1033,6 +1033,8 @@ function ReviewPage() {
     if (actor) {
       void queryClient.invalidateQueries({
         queryKey: ["reviewer-case", actor.id, openNumber],
+        // loadDetail revalidates once the current head is known.
+        refetchType: "none",
       });
       void queryClient.invalidateQueries({ queryKey: ["reviewer-hub"] });
     }
@@ -1988,7 +1990,7 @@ function ReviewPage() {
                 <PullRequestReviewWorkspace
                   reviewer={actor ?? undefined}
                   allowDirect={direct}
-                  detailReady={!loadingDetail && !detailError && detailPull?.number === openNumber && detailPull?.source === openSource}
+                  detailReady={!detailError && detailPull?.number === openNumber && detailPull?.source === openSource}
                   detailRefreshTick={detailRefreshTick}
                   onRefreshDetail={refreshDetail}
                   topBanner={

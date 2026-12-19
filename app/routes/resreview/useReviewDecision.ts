@@ -3,6 +3,7 @@ import { QueryObserver, useIsMutating, useMutation, useQueryClient } from "@tans
 import { toast } from "sonner";
 import { ReviewerApi, type Decision, type ReviewCase, type Reviewer } from "~/api/astrobox/reviewer";
 import { loadAccountState } from "~/logic/account/store";
+import { changeDraft, clearSentDraft, reviewDraftKey, type ReviewDraft } from "./reviewerState";
 import { reviewerCaseKey } from "./useReviewerCase";
 
 // The request and its undo action can both outlive the detail view. Never use the
@@ -10,20 +11,23 @@ import { reviewerCaseKey } from "./useReviewerCase";
 export function useReviewDecision(actor: Reviewer, pr: number, sha: string) {
   const client = useQueryClient();
   const key = reviewerCaseKey(actor.id, pr, sha);
-  const draftKey = [...key, "draft"];
-  const mutationKey = ["review-decision", actor.id, pr, sha];
+  const draftKey = reviewDraftKey(actor.id, pr);
+  const mutationKey = ["review-decision", actor.id, pr];
   const pending = useIsMutating({ mutationKey }) > 0;
   // Controlled inputs need synchronous notifications. useQuery batches observer
   // callbacks, which would revert rapid keystrokes before the next render.
-  const draft = useMemo(() => new QueryObserver<string>(client, {
-    queryKey: [...reviewerCaseKey(actor.id, pr, sha), "draft"],
-    initialData: "",
+  const observer = useMemo(() => new QueryObserver<ReviewDraft>(client, {
+    queryKey: reviewDraftKey(actor.id, pr),
+    initialData: { text: "", sha: "" },
     enabled: false,
     gcTime: 30 * 60_000,
-  }), [client, actor.id, pr, sha]);
-  const text = useSyncExternalStore(draft.subscribe, () => draft.getCurrentResult().data ?? "");
+  }), [client, actor.id, pr]);
+  const draft = useSyncExternalStore(observer.subscribe, () => observer.getCurrentResult().data!);
+  const text = draft.text;
+  const previousVersion = !!text && draft.sha !== sha;
   const setText = (value: string | ((prev: string) => string)) =>
-    client.setQueryData<string>(draftKey, (old = "") => typeof value === "string" ? value : value(old));
+    client.setQueryData<ReviewDraft>(draftKey, (old) => changeDraft(old, sha, value));
+  const clearDraft = () => client.setQueryData<ReviewDraft>(draftKey, (old) => clearSentDraft(old, draft));
   const refresh = () => {
     void client.invalidateQueries({ queryKey: key, exact: true });
     for (const name of ["reviewer-hub", "reviewer-overview", "reviewer-audit"]) {
@@ -77,7 +81,7 @@ export function useReviewDecision(actor: Reviewer, pr: number, sha: string) {
       try {
         const { receipt } = await ReviewerApi.act(pr, sha, action, text);
         if (!receipt) throw new Error("未收到撤回凭据，请检查审核记录");
-        setText((current) => current === text ? "" : current);
+        clearDraft();
         if (undoRequested) {
           withdraw(receipt.id);
           return;
@@ -106,5 +110,5 @@ export function useReviewDecision(actor: Reviewer, pr: number, sha: string) {
   const send = (action: Decision, label: string) => {
     if (!client.isMutating({ mutationKey })) submit.mutate({ action, label });
   };
-  return { text, setText, pending, send, withdraw };
+  return { text, setText, previousVersion, pending, send, withdraw };
 }

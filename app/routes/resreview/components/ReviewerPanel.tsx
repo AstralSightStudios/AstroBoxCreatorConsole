@@ -12,6 +12,7 @@ import {
 } from "~/api/astrobox/reviewer";
 import { ReviewOperations } from "./ReviewOperations";
 import { ReviewAssistBar, type ReviewAssistContext } from "./assist/ReviewAssistBar";
+import { missingChangesReason } from "../reviewerState";
 import { useReviewDecision } from "../useReviewDecision";
 import { useReviewerCase } from "../useReviewerCase";
 
@@ -303,7 +304,7 @@ export function ReviewerPanel({
   const queryClient = useQueryClient();
   const leader = actor.level === "leader",
     regular = leader || actor.level === "regular";
-  const { text, setText, send, withdraw, pending } = useReviewDecision(actor, number, head.sha);
+  const { text, setText, previousVersion, send, withdraw, pending } = useReviewDecision(actor, number, head.sha);
   const [confirm, setConfirm] = useState(false);
   const members = useMembers(actor, leader);
   const query = useReviewerCase(actor, number, head.sha);
@@ -328,7 +329,7 @@ export function ReviewerPanel({
       identityVersion?: string;
     }) => ReviewerApi.act(number, head.sha, action, value, identityVersion),
     onSuccess: (_, op) => {
-      setText((draft) => draft === op.value ? "" : draft);
+      if (["poll", "veto"].includes(op.action)) setText((draft) => draft === op.value ? "" : draft);
       toast.success(
         op.action === "verifyAuthor"
           ? "已忽略第一作者身份问题"
@@ -351,21 +352,57 @@ export function ReviewerPanel({
     },
   });
   const c = query.data;
-  if (!c || query.error)
+  const canDraft = regular || actor.level === "junior";
+  const editor = canDraft && (
+    <div key="draft-editor" className="overflow-hidden rounded-lg border border-white/10">
+      <ReviewAssistBar
+        context={context}
+        draft={text}
+        onInsert={(s) => setText((old) => [old, s].filter(Boolean).join("\n"))}
+      />
+      {previousVersion && (
+        <p className="px-3 py-2 text-xs text-amber-200/85" role="status">
+          作者已更新投稿，已保留上一版本的草稿，请核对后再提交。
+        </p>
+      )}
+      <TextArea
+        rows={3}
+        maxLength={1500}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={c?.pending && leader ? "填写否决理由" : "填写公开审核理由或公投议题，提交前请核对操作范围"}
+      />
+    </div>
+  );
+  if (!c) {
     return (
-      <div className="flex items-center gap-2 text-sm text-white/60">
-        {query.error?.message ?? "正在核对投稿归属和变更范围…"}
-        {query.error && (
-          <Button size="1" variant="ghost" onClick={() => void query.refetch()}>
-            重试
-          </Button>
-        )}
-      </div>
+      <section className="flex flex-col gap-3 rounded-[14px] border border-white/10 bg-nav-item p-4 text-sm">
+        <div role="status" className="flex items-center gap-2 text-white/60">
+          {query.error?.message ?? "正在核对投稿归属和变更范围…"}
+          {query.error && (
+            <Button
+              size="1"
+              variant="ghost"
+              disabled={query.isFetching || refreshingDetail}
+              onClick={() => onRefreshDetail ? onRefreshDetail() : void query.refetch()}
+            >
+              重试
+            </Button>
+          )}
+        </div>
+        {editor}
+        {canDraft && <Button variant="soft" color="gray" className="self-end" disabled>要求修改</Button>}
+      </section>
     );
+  }
   // 后台轮询刷新不应禁用决定按钮：服务端在 act 时会重新核验版本与权限，
   // 否则未核验身份时的 30 秒轮询会让「要求修改 / 拒绝」周期性变灰。
-  const busy =
-    pending || act.isPending || forceRelease.isPending || (query.isFetching && !query.data) || !!refreshingDetail;
+  const updating = pending || act.isPending || forceRelease.isPending || !!refreshingDetail;
+  const busy = updating || !!query.error;
+  const reason = query.error
+    ? `审核状态未能更新，请刷新后再提交。${query.error.message}`
+    : missingChangesReason(c, actor);
+  const missingChanges = canDraft && !c.allowed.includes("changes");
   const run = (action: string, value = text) => act.mutate({ action, value });
   const p = c.pending;
   const choices = ["approve", "changes", "reject", "abstain"];
@@ -398,7 +435,7 @@ export function ReviewerPanel({
           variant="ghost"
           color="gray"
           className="ml-auto!"
-          disabled={busy}
+          disabled={updating}
           onClick={() => {
             if (onRefreshDetail) onRefreshDetail();
             else void query.refetch();
@@ -407,27 +444,9 @@ export function ReviewerPanel({
           刷新状态
         </Button>
       </div>
-      {(!c.execute || c.message || c.conflict) && (
-        <p className="text-amber-200/80">
-          {c.message ||
-            (c.conflict ? "存在利益冲突或 GitHub 绑定异常，请交由其他审核员处理。" : "当前仅开放内部协作。")}
-        </p>
-      )}
-      {c.execute && !p && !c.conflict && !c.message && !c.allowed.includes("approve") && (
-        <p className="text-xs text-white/65">
-          {c.locked && !leader
-            ? "审核已暂停，需 Leader 解锁。"
-            : claimedByOther && !leader
-              ? `这份投稿正由 ${c.claim!.name} 锁定审核中（预计 ${new Date(c.claim!.expiresAt).toLocaleTimeString()} 无操作后自动释放）。`
-              : c.assigned && c.assigned !== actor.id && !leader
-                ? "这份投稿已指派给其他审核员。"
-                : c.poll
-                  ? "公投结束后可以继续审批。"
-                  : actor.level === "trial"
-                    ? "试用审核无终审权，投稿由上级审核员审批；如处于公投中可参与投票。"
-                    : actor.level === "junior" && c.kind !== "edit"
-                      ? "此类投稿需普通审核或 Leader 审批。"
-                      : ""}
+      {(reason || missingChanges) && (
+        <p role="status" className="text-xs text-amber-200/85">
+          {reason || (query.isFetching ? "正在更新审核权限…" : "未获取到审核权限，请刷新状态后重试。")}
         </p>
       )}
       {p && (
@@ -475,22 +494,7 @@ export function ReviewerPanel({
           ))}
         </div>
       )}
-      {(regular || c.allowed.length > 0) && (
-        <div className="overflow-hidden rounded-lg border border-white/10">
-          <ReviewAssistBar
-            context={context}
-            draft={text}
-            onInsert={(s) => setText((old) => [old, s].filter(Boolean).join("\n"))}
-          />
-          <TextArea
-            rows={3}
-            maxLength={1500}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={p && leader ? "填写否决理由" : "填写公开审核理由或公投议题，提交前请核对操作范围"}
-          />
-        </div>
-      )}
+      {editor}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-white/60">仅审核组</span>
         <Button
@@ -567,7 +571,7 @@ export function ReviewerPanel({
           </>
         )}
       </div>
-      {(c.allowed.length > 0 || identityPending) && (
+      {canDraft && (
         <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
           <span className="mr-auto text-xs text-white/60">将公开审核理由及用户名 · 提交后可撤回</span>
           {c.allowed.map((k) => (
@@ -581,6 +585,11 @@ export function ReviewerPanel({
               {labels[k]}
             </Button>
           ))}
+          {missingChanges && (
+            <Button variant="soft" color="gray" disabled title={reason || "尚未取得审核权限"}>
+              要求修改
+            </Button>
+          )}
           {identityPending && !c.allowed.includes("approve") && (
             <Button
               variant="soft"

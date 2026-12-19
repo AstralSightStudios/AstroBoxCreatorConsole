@@ -205,7 +205,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
       )}
       <div ref={setRef}>
         <PullRequestSummaryCard
-          readOnly={!props.detailReady || (auditMode ? !props.allowDirect : delegated)}
+          readOnly={loadingDetail || !props.detailReady || (auditMode ? !props.allowDirect : delegated)}
           auditMode={auditMode}
           openPull={openPull}
           openStatus={openStatus}

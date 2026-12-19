@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { needsCaseRetry } from "./reviewerState";
 import { ReviewerApi, type ReviewCase, type Reviewer } from "~/api/astrobox/reviewer";
 
 export function reviewerCaseKey(
@@ -7,6 +8,20 @@ export function reviewerCaseKey(
   sha: string | undefined,
 ) {
   return ["reviewer-case", actorId, pr, sha] as const;
+}
+
+// Use the same read policy for dispatch prefetch, the panel and automatic checks.
+// Retry reads only. In particular, a stale SHA (409) needs a fresh PR, not a replay.
+export async function readReviewerCase(actor: Reviewer, pr: number, sha: string) {
+  try {
+    const result = await ReviewerApi.read(pr, sha);
+    if (!needsCaseRetry(result, actor)) return result;
+  } catch (error) {
+    const status = (error as { status?: number })?.status;
+    if (status && status < 500) throw error;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  return ReviewerApi.read(pr, sha);
 }
 
 /**
@@ -20,7 +35,7 @@ export function useReviewerCase(
 ) {
   return useQuery<ReviewCase>({
     queryKey: reviewerCaseKey(actor?.id, pr, sha),
-    queryFn: () => ReviewerApi.read(pr!, sha!),
+    queryFn: () => readReviewerCase(actor!, pr!, sha!),
     enabled: !!actor && !!pr && !!sha,
     retry: false,
     staleTime: 10_000,
@@ -28,6 +43,9 @@ export function useReviewerCase(
     refetchInterval: (q) =>
       (q.state.data?.pending ||
         q.state.data?.poll ||
+        q.state.data?.locked ||
+        (q.state.data?.claim && !q.state.data.claim.mine) ||
+        (q.state.data?.assigned && q.state.data.assigned !== actor?.id) ||
         (q.state.data?.identity?.matched && !q.state.data.identity.verifiedBy)) &&
       !q.state.error
         ? 30000
