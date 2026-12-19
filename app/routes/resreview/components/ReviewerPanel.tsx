@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge, Select } from "@radix-ui/themes";
 import { Button, Dialog, TextArea } from "~/components/ScaleAwareThemes";
@@ -44,8 +44,21 @@ export function ReviewerPanel({
     regular = leader || actor.level === "regular";
   const { text, setText, previousVersion, send, withdraw, pending } = useReviewDecision(actor, number, head.sha);
   const [confirm, setConfirm] = useState(false);
+  const [voteReason, setVoteReason] = useState("");
+  const voteReasonSyncedKeyRef = useRef("");
   const members = useMembers(actor, leader);
   const query = useReviewerCase(actor, number, head.sha);
+  const myVote = query.data?.votes.find((v) => v.id === actor.id);
+  const pollKey = `${number}:${head.sha}`;
+  useEffect(() => {
+    setVoteReason("");
+    voteReasonSyncedKeyRef.current = "";
+  }, [pollKey]);
+  useEffect(() => {
+    if (!query.data || voteReasonSyncedKeyRef.current === pollKey) return;
+    voteReasonSyncedKeyRef.current = pollKey;
+    if (myVote?.reason) setVoteReason(myVote.reason);
+  }, [pollKey, query.data, myVote?.reason]);
   const forceRelease = useMutation({
     mutationFn: () => ReviewerApi.releaseClaim(number, false),
     onSuccess: () => {
@@ -62,12 +75,14 @@ export function ReviewerPanel({
       value,
       identityVersion,
       decisionId,
+      reason,
     }: {
       action: string;
       value: string;
       identityVersion?: string;
       decisionId?: string;
-    }) => ReviewerApi.act(number, head.sha, action, value, identityVersion, decisionId),
+      reason?: string;
+    }) => ReviewerApi.act(number, head.sha, action, value, identityVersion, decisionId, reason),
     onSuccess: (_, op) => {
       if (["poll", "veto"].includes(op.action)) setText((draft) => draft === op.value ? "" : draft);
       toast.success(
@@ -77,7 +92,9 @@ export function ReviewerPanel({
             ? "已撤销忽略，通过按钮已禁用"
             : op.action === "deferToAuthor"
               ? "已退回等待作者并释放锁单"
-              : "已记录审核操作",
+              : op.action === "vote"
+                ? "已提交公投投票"
+                : "已记录审核操作",
       );
       void queryClient.invalidateQueries({ queryKey: ["reviewer-hub"] });
       void queryClient.invalidateQueries({ queryKey: ["reviewer-overview"] });
@@ -143,7 +160,8 @@ export function ReviewerPanel({
     ? `审核状态未能更新，请刷新后再提交。${query.error.message}`
     : missingChangesReason(c, actor);
   const missingChanges = canDraft && !c.allowed.includes("changes");
-  const run = (action: string, value = text, decisionId?: string) => act.mutate({ action, value, decisionId });
+  const run = (action: string, value = text, decisionId?: string, voteReasonText?: string) =>
+    act.mutate({ action, value, decisionId, reason: voteReasonText });
   const pendingItems = getPendingItems(c);
   const hasAnyPending = pendingItems.length > 0;
   const queuedChangesCount = pendingItems.filter((item) => item.action === "changes").length;
@@ -261,22 +279,86 @@ export function ReviewerPanel({
         <summary className="cursor-pointer text-white/70">审核记录 · {c.history.length}</summary>
         <History items={[...c.history].reverse()} />
       </details>
-      {(c.poll || c.votes.length > 0) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {c.poll ? "公投中" : "公投已结束"}
-          {choices.map((v) => (
-            <Button
-              size="1"
-              key={v}
-              variant={c.votes.some((x) => x.id === actor.id && x.choice === v) ? "solid" : "soft"}
-              disabled={busy || !c.poll}
-              onClick={() => run("vote", v)}
-            >
-              {labels[v]} {c.votes.filter((x) => x.choice === v).length}
-            </Button>
-          ))}
-        </div>
-      )}
+      {(c.poll || c.votes.length > 0) && (() => {
+        const latestPollEntry = [...c.history].reverse().find((h) => h.action === "poll");
+        const choiceColor = (choice: string): "green" | "amber" | "red" | "gray" =>
+          choice === "approve" ? "green" : choice === "changes" ? "amber" : choice === "reject" ? "red" : "gray";
+        return (
+          <div className="flex flex-col gap-2.5 rounded-lg border border-white/10 bg-white/[0.03] p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong className="text-white/90">{c.poll ? "公投中" : "公投已结束"}</strong>
+              <Badge color="gray">{c.votes.length} 票</Badge>
+              {latestPollEntry?.name && (
+                <span className="text-xs text-white/55">
+                  由 {latestPollEntry.name} 发起
+                </span>
+              )}
+            </div>
+            {latestPollEntry?.text && (
+              <div className="rounded-md bg-white/[0.04] px-2.5 py-2 text-xs whitespace-pre-wrap break-words text-white/80">
+                <span className="text-white/55">议题：</span>
+                {latestPollEntry.text}
+              </div>
+            )}
+            {c.poll && (
+              <TextArea
+                rows={2}
+                maxLength={1000}
+                value={voteReason}
+                onChange={(e) => setVoteReason(e.target.value)}
+                disabled={busy}
+                placeholder="可选：填写你的投票理由（仅审核组内部可见），再点击下方选项投票或更新理由"
+              />
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {choices.map((v) => {
+                const selected = c.votes.some((x) => x.id === actor.id && x.choice === v);
+                return (
+                  <Button
+                    size="1"
+                    key={v}
+                    color={selected ? choiceColor(v) : "gray"}
+                    variant={selected ? "solid" : "soft"}
+                    disabled={busy || !c.poll}
+                    onClick={() => run("vote", v, undefined, voteReason)}
+                  >
+                    {labels[v]} {c.votes.filter((x) => x.choice === v).length}
+                  </Button>
+                );
+              })}
+              {c.poll && myVote && (
+                <span className="text-xs text-white/55">
+                  已投「{labels[myVote.choice] ?? myVote.choice}」，修改理由后点击任意选项可更新
+                </span>
+              )}
+            </div>
+            {c.votes.length > 0 && (
+              <div className="flex flex-col gap-1.5 border-t border-white/10 pt-2">
+                {c.votes.map((v) => (
+                  <div
+                    key={v.id}
+                    className="flex flex-col gap-1 rounded-md bg-white/[0.03] px-2.5 py-1.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-white/90">{v.name || "审核员"}</strong>
+                      {v.level && <Badge color="gray">{levels[v.level]}</Badge>}
+                      <Badge color={choiceColor(v.choice)}>{labels[v.choice] ?? v.choice}</Badge>
+                      {v.at && (
+                        <span className="text-white/45">{new Date(v.at).toLocaleString()}</span>
+                      )}
+                    </div>
+                    {v.reason ? (
+                      <p className="whitespace-pre-wrap break-words text-white/80">{v.reason}</p>
+                    ) : (
+                      <p className="text-white/40">未填写投票理由</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
       {editor}
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-white/60">仅审核组</span>

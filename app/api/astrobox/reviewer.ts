@@ -124,6 +124,14 @@ export interface ReviewPendingItem {
   mine: boolean;
   reason?: string;
 }
+export interface PollVote {
+  id: string;
+  choice: string;
+  name?: string;
+  level?: Level;
+  reason?: string;
+  at?: string | null;
+}
 export interface ReviewCase {
   identity?: AuthorIdentity | null;
   kind: "manual" | "edit" | "sensitive" | "create";
@@ -138,7 +146,7 @@ export interface ReviewCase {
   execute: boolean;
   poll: boolean;
   mayEndPoll: boolean;
-  votes: { choice: string; id: string }[];
+  votes: PollVote[];
   history: ReviewEvent[];
   allowed: Decision[];
   pending?: ReviewPendingItem;
@@ -275,9 +283,10 @@ export const ReviewerApi = {
     text: string,
     identityVersion?: string,
     decisionId?: string,
+    reason?: string,
   ) =>
     sendApiRequest<{ ok: true; receipt?: { id: string; due: number; serverNow: number } }>(
-      `/reviewer/pulls/${pr}`, "POST", undefined, { sha, action, text, identityVersion, decisionId },
+      `/reviewer/pulls/${pr}`, "POST", undefined, { sha, action, text, identityVersion, decisionId, reason },
     ),
   withdraw: (pr: number, sha: string, id: string) =>
     sendApiRequest<{ ok: true; draft?: string }>(`/reviewer/pulls/${pr}/withdraw`, "POST", undefined, { sha, id }),
