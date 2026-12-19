@@ -285,10 +285,14 @@ export function ReviewTeam({ actor }: { actor: Reviewer }) {
 export function ReviewerPanel({
   actor,
   context,
+  refreshingDetail,
+  onRefreshDetail,
   onCaseActionDone,
 }: {
   actor: Reviewer;
   context: ReviewAssistContext;
+  refreshingDetail?: boolean;
+  onRefreshDetail?: () => void;
   onCaseActionDone?: (action: string) => void;
 }) {
   const { number, head } = context.pull;
@@ -352,7 +356,7 @@ export function ReviewerPanel({
         )}
       </div>
     );
-  const busy = act.isPending || forceRelease.isPending || query.isFetching;
+  const busy = act.isPending || forceRelease.isPending || query.isFetching || !!refreshingDetail;
   const run = (action: string, value = text) => act.mutate({ action, value });
   const p = c.pending;
   const choices = ["approve", "changes", "reject", "abstain"];
@@ -378,7 +382,10 @@ export function ReviewerPanel({
           color="gray"
           className="ml-auto!"
           disabled={busy}
-          onClick={() => void query.refetch()}
+          onClick={() => {
+            if (onRefreshDetail) onRefreshDetail();
+            else void query.refetch();
+          }}
         >
           刷新状态
         </Button>

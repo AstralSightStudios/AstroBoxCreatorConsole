@@ -19,6 +19,8 @@ interface PullRequestReviewWorkspaceProps {
   reviewer?: import("~/api/astrobox/reviewer").Reviewer;
   allowDirect?: boolean;
   detailReady?: boolean;
+  detailRefreshTick?: number;
+  onRefreshDetail?: () => void;
   topBanner?: React.ReactNode;
   onCaseActionDone?: (action: string) => void;
   isDesktop: boolean;
@@ -174,6 +176,8 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
               onApproveAndMerge={props.onApproveAndMerge}
               onClose={props.onClose}
               onRefuse={props.onRefuse}
+              detailRefreshTick={props.detailRefreshTick}
+              onRefreshDetail={props.onRefreshDetail}
               onCaseActionDone={props.onCaseActionDone}
             />
           )}

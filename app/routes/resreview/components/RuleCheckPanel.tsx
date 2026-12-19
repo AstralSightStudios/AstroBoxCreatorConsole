@@ -45,6 +45,8 @@ interface RuleCheckPanelProps {
   reviewer?: Reviewer;
   pullNumber?: number;
   headSha?: string;
+  /** 外部（如详情页全局「刷新状态」）递增以强制跳过缓存重跑检查。 */
+  externalReloadTick?: number;
   /** 跳到「资源信息」Tab 并高亮指定图片（icon / cover / preview）。 */
   onJumpToResourceImage?: (label: string) => void;
 }
@@ -118,8 +120,8 @@ function useResourceRuleChecks(
     );
     return cached ? { loading: false, result: cached } : { loading: true };
   });
-  // 记录已经处理过的「重新检查」计数；计数增长代表用户显式要求跳过缓存。
-  const appliedReloadTickRef = useRef(reloadTick);
+  // 记录已经处理过的「重新检查」计数；计数增长（含外部刷新后重挂）代表显式要求跳过缓存。
+  const appliedReloadTickRef = useRef(0);
 
   useEffect(() => {
     if (!resource) {
@@ -186,11 +188,12 @@ const STATUS_META: Record<
   manual: { icon: Spinner, color: "text-white/45", label: "人工" },
 };
 
-export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headSha, onJumpToResourceImage }: RuleCheckPanelProps) {
+export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headSha, externalReloadTick = 0, onJumpToResourceImage }: RuleCheckPanelProps) {
   const { t } = useCcI18n();
   const accountState = useAccountState();
   const [activeIdx, setActiveIdx] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
+  const effectiveReloadTick = reloadTick + externalReloadTick;
   // 通过项默认折叠：审核员主要看失败/警告，几十项全绿铺开会把问题项挤出屏幕。
   // 状态放在 Panel 层，切换资源、重新检查时保持用户的选择。
   const [showPassedChecks, setShowPassedChecks] = useState(false);
@@ -198,7 +201,7 @@ export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headS
   // 导致规则检查重跑，同时在手动重新检查时允许换一个读取账号。
   const token = useMemo(
     () => getGithubReadToken() || "",
-    [accountState, reloadTick],
+    [accountState, effectiveReloadTick],
   );
   const astroboxToken = accountState.astrobox?.token;
   const safeActiveIdx = Math.min(activeIdx, Math.max(0, resources.length - 1));
@@ -208,7 +211,7 @@ export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headS
     prFiles,
     token,
     astroboxToken,
-    reloadTick,
+    effectiveReloadTick,
   );
 
   const queryClient = useQueryClient();

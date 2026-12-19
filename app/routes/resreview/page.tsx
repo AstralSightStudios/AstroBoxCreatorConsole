@@ -43,7 +43,9 @@ import type { CcNoticeSubtype } from "~/logic/inbox/types";
 
 /** notifyCc 的三态：发送成功 / 找不到收件人（根本没发）/ 发送失败。 */
 type CcNoticeSendResult = "sent" | "skipped" | "failed";
-import { resolveAuthorProStatuses } from "./owner-pro";
+import { authorQueryKey, resolveAuthorProStatuses } from "./owner-pro";
+import { clearRuleCheckCache } from "./rule-check-cache";
+import { resetPaidRatioCaches } from "./utils/paid-ratio";
 import { useRepoEnv } from "~/config/repoEnv";
 import { useReviewMode } from "~/config/publishMode";
 import {
@@ -281,6 +283,7 @@ function ReviewPage() {
   const [noticeStatusTick, setNoticeStatusTick] = useState(0);
   const [rotate, setRotate] = useState(0);
   const [detailRotate, setDetailRotate] = useState(0);
+  const [detailRefreshTick, setDetailRefreshTick] = useState(0);
   const [isWorkbenchSidebarCollapsed, setIsWorkbenchSidebarCollapsed] =
     useState(true);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -589,6 +592,10 @@ function ReviewPage() {
   useEffect(() => {
     setCompletedDispatchAction(null);
   }, [openNumber, openSource, detailPull?.head.sha]);
+
+  useEffect(() => {
+    setDetailRefreshTick(0);
+  }, [openNumber, openSource]);
 
   useEffect(() => {
     setSelectMode(false);
@@ -984,6 +991,16 @@ function ReviewPage() {
   const refreshDetail = () => {
     if (!openNumber) return;
     timelineCacheRef.current.delete(reviewPullKeyOf(openSource, openNumber));
+    clearRuleCheckCache();
+    resetPaidRatioCaches();
+    void queryClient.invalidateQueries({ queryKey: authorQueryKey });
+    if (actor) {
+      void queryClient.invalidateQueries({
+        queryKey: ["reviewer-case", actor.id, openNumber],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["reviewer-hub"] });
+    }
+    setDetailRefreshTick((prev) => prev + 1);
     setDetailRotate((prev) => prev + 360);
     void loadDetail(openSource, openNumber);
   };
@@ -1934,6 +1951,8 @@ function ReviewPage() {
                   reviewer={actor ?? undefined}
                   allowDirect={direct}
                   detailReady={!loadingDetail && !detailError && detailPull?.number === openNumber && detailPull?.source === openSource}
+                  detailRefreshTick={detailRefreshTick}
+                  onRefreshDetail={refreshDetail}
                   topBanner={
                     showDispatchBanner && actor && openPull ? (
                       <DispatchBanner

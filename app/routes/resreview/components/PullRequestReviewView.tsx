@@ -75,6 +75,8 @@ export interface PullRequestReviewViewProps {
   onClose: (reason: string) => void;
   onRefuse: (reason: string) => void;
   onRollback: () => void;
+  detailRefreshTick?: number;
+  onRefreshDetail?: () => void;
   onCaseActionDone?: (action: string) => void;
   summaryCardRef?: React.RefObject<HTMLDivElement | null>;
 }
@@ -229,6 +231,8 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
           key={props.reviewer.id + openPull.head.sha}
           actor={props.reviewer}
           context={assistContext}
+          refreshingDetail={loadingDetail}
+          onRefreshDetail={props.onRefreshDetail}
           onCaseActionDone={props.onCaseActionDone}
         />
       )}
@@ -286,6 +290,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                   reviewer={props.reviewer}
                   pullNumber={openPull?.number}
                   headSha={openPull?.head.sha}
+                  externalReloadTick={props.detailRefreshTick}
                   onJumpToResourceImage={handleJumpToResourceImage}
                 />
               )}
