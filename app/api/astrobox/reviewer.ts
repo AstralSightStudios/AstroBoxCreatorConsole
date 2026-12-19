@@ -37,7 +37,22 @@ export interface ReviewEvent {
   title?: string;
   by: string;
 }
+export interface AuthorIdentity {
+  version: string;
+  author: string;
+  original: string | null;
+  previous: string | null;
+  submitter: string;
+  linkedAccount: string | null;
+  matched: boolean;
+  reason: string;
+  canVerify: boolean;
+  canRevoke: boolean;
+  verifiedBy: string | null;
+  verifiedAt: string | null;
+}
 export interface ReviewCase {
+  identity?: AuthorIdentity | null;
   kind: "manual" | "edit" | "sensitive" | "create";
   conflict: boolean;
   escalated: boolean;
@@ -156,6 +171,6 @@ export const ReviewerApi = {
     }),
   audit: () => sendApiRequest<(ReviewEvent & { pr: number })[]>("/reviewer/audit", "GET"),
   read: (pr: number, sha: string) => sendApiRequest<ReviewCase>(`/reviewer/pulls/${pr}?sha=${sha}`, "GET"),
-  act: (pr: number, sha: string, action: string, text: string) =>
-    sendApiRequest(`/reviewer/pulls/${pr}`, "POST", undefined, { sha, action, text }),
+  act: (pr: number, sha: string, action: string, text: string, identityVersion?: string) =>
+    sendApiRequest(`/reviewer/pulls/${pr}`, "POST", undefined, { sha, action, text, identityVersion }),
 };
