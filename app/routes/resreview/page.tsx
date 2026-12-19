@@ -52,16 +52,12 @@ import {
 } from "~/config/reviewQuickFilter";
 import {
   deriveReviewStatus,
-  deriveNeedFixAuthors,
   filterReviewTagComments,
   resolveLatestTagAction,
   type ReviewState,
   type ReviewStatusResult,
 } from "~/logic/publish/review-status";
-import {
-  derivePluginRequestAuthors,
-  derivePluginReviewStatus,
-} from "~/logic/publish/plugin-review-status";
+import { derivePluginReviewStatus } from "~/logic/publish/plugin-review-status";
 import {
   getPullRequest,
   listPullRequestTimeline,
@@ -101,8 +97,7 @@ import {
 import { COMMUNITY_REPO_CONFIG } from "~/config/community";
 import { PullRequestCard } from "./components/PullRequestCard";
 import { useReviewQueue } from "./components/assist/useReviewQueue";
-import { currentQueueEntry, sortReviewQueue } from "~/logic/review-assist/queue";
-import ReviewersDrawer from "./components/ReviewersDrawer";
+import { currentQueueEntry, missingQueuePulls, sortReviewQueue } from "~/logic/review-assist/queue";
 import ReviewFilterDrawer from "./components/ReviewFilterDrawer";
 import BatchNoticeFailuresDrawer from "./components/BatchNoticeFailuresDrawer";
 import { AuditLookupDialog } from "./components/AuditLookupDialog";
@@ -274,7 +269,6 @@ function ReviewPage() {
   const [detailRotate, setDetailRotate] = useState(0);
   const [isWorkbenchSidebarCollapsed, setIsWorkbenchSidebarCollapsed] =
     useState(true);
-  const [reviewersKey, setReviewersKey] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [submittingComment, setSubmittingComment] = useState(false);
   const [approving, setApproving] = useState(false);
@@ -2053,13 +2047,6 @@ function ReviewPage() {
                             info.sha === pull.head.sha && info.pending && "等待执行",
                           ].filter(Boolean).join(" · ") : "";
                           const comments = commentsByPr[key] ?? [];
-                          const reviewers =
-                            pull.source === "plugin"
-                              ? derivePluginRequestAuthors(
-                                  pluginReviewsByKey[key] ?? [],
-                                  orgMembers,
-                                )
-                              : deriveNeedFixAuthors(comments);
                           return (
                             <PullRequestCard
                               hint={hint}
@@ -2068,14 +2055,12 @@ function ReviewPage() {
                               source={pull.source}
                               status={statusByKey[key]}
                               comments={comments}
-                              reviewers={reviewers}
                               priority={reviewQueue.available ? currentQueueEntry(pull, reviewQueue.entries) : undefined}
                               now={reviewQueue.now}
                               selectable={selectMode}
                               selected={selectedKeys.has(key)}
                               onClick={() => handleSelectPull(pull)}
                               onToggleSelect={() => toggleSelect(key)}
-                              onOpenReviewers={() => setReviewersKey(key)}
                             />
                           );
                         })}
@@ -2098,38 +2083,6 @@ function ReviewPage() {
         canReviewPlugin={canReviewPlugin}
         onStateFilterChange={setStateFilter}
         onSourceFilterChange={setSourceFilter}
-      />
-      <ReviewersDrawer
-        open={reviewersKey !== null}
-        onClose={() => setReviewersKey(null)}        pull={
-          reviewersKey !== null
-            ? pulls.find((pull) => reviewPullKey(pull) === reviewersKey) ?? null
-            : null
-        }
-        comments={
-          reviewersKey !== null ? commentsByPr[reviewersKey] ?? [] : []
-        }
-        reviewers={
-          reviewersKey !== null
-            ? (() => {
-                const pull = pulls.find(
-                  (item) => reviewPullKey(item) === reviewersKey,
-                );
-                return pull?.source === "plugin"
-                  ? derivePluginRequestAuthors(
-                      pluginReviewsByKey[reviewersKey] ?? [],
-                      orgMembers,
-                    )
-                  : undefined;
-              })()
-            : undefined
-        }
-        statLabel={
-          pulls.find((pull) => reviewPullKey(pull) === reviewersKey)
-            ?.source === "plugin"
-            ? "changes request"
-            : "needfix"
-        }
       />
       <BatchNoticeFailuresDrawer
         open={failuresDrawerOpen}

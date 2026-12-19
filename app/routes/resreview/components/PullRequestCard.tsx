@@ -1,9 +1,6 @@
 import { useCcI18n } from "~/i18n/core";
 import type { GithubIssueComment, GithubPullRequest } from "~/api/github/pr-review";
-import {
-  type NeedFixAuthorStat,
-  type ReviewState,
-} from "~/logic/publish/review-status";
+import type { ReviewState } from "~/logic/publish/review-status";
 import { Check, PuzzlePiece, UserCircle } from "@phosphor-icons/react";
 import { motion } from "framer-motion";
 import { PrStatusBadge, ReviewStatusBadge } from "./StatusBadges";
@@ -16,35 +13,14 @@ interface PullRequestCardProps {
   source: ReviewSource;
   status?: ReviewState;
   comments: GithubIssueComment[];
-  /** 该 PR 上发送 NEEDFIX / CHANGES_REQUESTED 的负责审核者分布。 */
-  reviewers: NeedFixAuthorStat[];
   priority?: ReviewQueueEntry;
   hint?: string;
   now?: number;
-  /** 选择模式：底部审核栏左侧留出复选框格，点击卡片勾选而非进入详情。 */
+  /** 选择模式：底部栏左侧留出复选框格，点击卡片勾选而非进入详情。 */
   selectable?: boolean;
   selected?: boolean;
   onClick: () => void;
   onToggleSelect?: () => void;
-  onOpenReviewers: () => void;
-}
-
-function ReviewerAvatar({ reviewer }: { reviewer: NeedFixAuthorStat }) {
-  if (reviewer.avatar_url) {
-    return (
-      <img
-        src={reviewer.avatar_url}
-        className="h-6 w-6 shrink-0 rounded-full object-cover ring-2 ring-nav-item"
-        loading="lazy"
-        alt={reviewer.login}
-      />
-    );
-  }
-  return (
-    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-[10px] font-medium text-white/70 ring-2 ring-nav-item">
-      {reviewer.login.slice(0, 1).toUpperCase()}
-    </span>
-  );
 }
 
 export function PullRequestCard({
@@ -52,7 +28,6 @@ export function PullRequestCard({
   source,
   status,
   comments,
-  reviewers,
   priority,
   hint,
   now = Date.now(),
@@ -60,7 +35,6 @@ export function PullRequestCard({
   selected = false,
   onClick,
   onToggleSelect,
-  onOpenReviewers,
 }: PullRequestCardProps) {
   const { t } = useCcI18n();
   const prBadgeState: "open" | "closed" | "merged" =
@@ -69,28 +43,6 @@ export function PullRequestCard({
         ? "merged"
         : "closed"
       : "open";
-
-  const reviewerContent = (
-    <>
-      <span className="shrink-0 text-xs font-medium text-white/45">{t("负责审核")}</span>
-      {reviewers.length > 0 ? (
-        <span className="flex min-w-0 items-center">
-          <span className="flex items-center -space-x-2">
-            {reviewers.slice(0, 5).map((reviewer) => (
-              <ReviewerAvatar key={reviewer.login} reviewer={reviewer} />
-            ))}
-          </span>
-          {reviewers.length > 5 && (
-            <span className="ml-1.5 shrink-0 text-xs text-white/45">
-              +{reviewers.length - 5}
-            </span>
-          )}
-        </span>
-      ) : (
-        <span className="truncate text-xs text-white/35">{t("暂无负责审核者")}</span>
-      )}
-    </>
-  );
 
   return (
     <div
@@ -176,18 +128,15 @@ export function PullRequestCard({
         </details>
       )}
 
-      {/*
-        底部审核栏与卡片正文同属一个容器，用横向分割线连接（不再留空隙）。
-        多选模式下在审核栏左侧切出复选框格，用纵向分割线隔开复选框与审核栏。
-      */}
-      {selectable ? (
+      {/* 多选模式下保留底部复选框栏，与卡片正文用横向分割线连接。 */}
+      {selectable && (
         <div className="flex h-11 shrink-0 items-stretch border-t border-white/10">
           <button
             type="button"
             aria-label={selected ? t("取消选择该 PR") : t("选择该 PR")}
             aria-pressed={selected}
             onClick={onToggleSelect}
-            className="flex w-12 shrink-0 items-center justify-center border-r border-white/10 transition-colors hover:bg-nav-item-hover"
+            className="flex w-12 shrink-0 items-center justify-center transition-colors hover:bg-nav-item-hover"
           >
             <span
               aria-hidden="true"
@@ -200,22 +149,7 @@ export function PullRequestCard({
               <Check size={13} weight="bold" />
             </span>
           </button>
-          <button
-            type="button"
-            onClick={onOpenReviewers}
-            className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 text-left transition-colors hover:bg-nav-item-hover"
-          >
-            {reviewerContent}
-          </button>
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={onOpenReviewers}
-          className="flex h-11 w-full min-w-0 shrink-0 items-center justify-between gap-3 border-t border-white/10 px-4 text-left transition-colors hover:bg-nav-item-hover"
-        >
-          {reviewerContent}
-        </button>
       )}
     </div>
   );
