@@ -18,7 +18,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useSetHeaderActions } from "~/layout/header-actions";
 import { useNavVisibility } from "~/layout/nav-visibility-context";
 import { useAccountState, getAstroboxToken } from "~/logic/account/store";
@@ -101,7 +101,9 @@ import { currentQueueEntry, missingQueuePulls, sortReviewQueue } from "~/logic/r
 import ReviewFilterDrawer from "./components/ReviewFilterDrawer";
 import BatchNoticeFailuresDrawer from "./components/BatchNoticeFailuresDrawer";
 import { AuditLookupDialog } from "./components/AuditLookupDialog";
+import { DispatchBanner } from "./components/DispatchBanner";
 import { PullRequestReviewWorkspace } from "./components/PullRequestReviewWorkspace";
+import { ReviewDispatchHub } from "./components/ReviewDispatchHub";
 import {
   loadCatalogRollbackBaseline,
   rollbackCatalogRowsForPr,
@@ -200,6 +202,7 @@ function ReviewPage() {
   const publishMode = useReviewMode();
   const setHeaderActions = useSetHeaderActions();
   const { isDesktop } = useNavVisibility();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -228,6 +231,10 @@ function ReviewPage() {
   const prParam = searchParams.get("pr");
   const openNumber = prParam && /^\d+$/.test(prParam) ? Number(prParam) : null;
   const openSource = parseReviewSource(searchParams.get("source"));
+  const dispatchMode =
+    openSource === "resource" &&
+    searchParams.get("dispatch") === "1" &&
+    openNumber !== null;
   const auditMode =
     openSource === "resource" &&
     searchParams.get("audit") === "1" &&
@@ -235,6 +242,15 @@ function ReviewPage() {
   const auditResourceId = auditMode
     ? searchParams.get("resource")?.trim() || null
     : null;
+  const viewMode: "hub" | "resource_list" | "plugin_list" | "detail" =
+    openNumber !== null
+      ? "detail"
+      : pathname === "/resreview/list"
+        ? "resource_list"
+        : pathname === "/resreview/plugins"
+          ? "plugin_list"
+          : "hub";
+  const [completedDispatchAction, setCompletedDispatchAction] = useState<string | null>(null);
   const [detailPull, setDetailPull] = useState<ReviewPullRequest | null>(null);
   const [detailError, setDetailError] = useState("");
   const [auditBaselineError, setAuditBaselineError] = useState("");
@@ -246,14 +262,12 @@ function ReviewPage() {
   const [restore] = useState(() =>
     queryClient.getQueryData<{
       state: ReviewState | "all";
-      source: ReviewSource | "all";
       sort: boolean;
       top: number;
-    }>(["review-list-position", accountKey]),
+    }>(["review-list-position", accountKey, pathname]),
   );
   const restored = useRef(false);
   const [stateFilter, setStateFilter] = useState<ReviewState | "all">(restore?.state ?? "all");
-  const [sourceFilter, setSourceFilter] = useState<ReviewSource | "all">(restore?.source ?? "all");
   const [pendingOnly, setPendingOnly] = usePendingOnlyFilter();
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [generalComment, setGeneralComment] = useState("");
@@ -320,17 +334,41 @@ function ReviewPage() {
   const canReview = canReviewResource || canReviewPlugin;
   const reviewQueue = useReviewQueue(canReviewResource && env.id === "official" && !auditMode, `${env.owner}/${env.repoName}`);
   const [intelligentSort, setIntelligentSort] = useState(restore?.sort ?? true);
-  const listEnabled = !auditMode && (!openNumber || isDesktop);
-  const resources = useReviewIndex("resource", accountKey, canReviewResource && listEnabled, !!openNumber);
-  const plugins = useReviewIndex("plugin", accountKey, canReviewPlugin && listEnabled, !!openNumber);
-  const loadingPulls = resources.updating || plugins.updating;
+  const resourceListEnabled =
+    !auditMode &&
+    (viewMode === "hub" ||
+      viewMode === "resource_list" ||
+      (viewMode === "detail" && openSource === "resource" && isDesktop && !dispatchMode));
+  const pluginListEnabled =
+    !auditMode &&
+    (viewMode === "hub" ||
+      viewMode === "plugin_list" ||
+      (viewMode === "detail" && openSource === "plugin" && isDesktop));
+  const resources = useReviewIndex("resource", accountKey, canReviewResource && resourceListEnabled, viewMode === "detail");
+  const plugins = useReviewIndex("plugin", accountKey, canReviewPlugin && pluginListEnabled, viewMode === "detail");
+  const dispatchHub = useQuery({
+    queryKey: ["reviewer-hub", actor?.id, refreshTick],
+    queryFn: ReviewerApi.hub,
+    enabled: !!actor && env.id === "official" && viewMode === "hub",
+    retry: false,
+    staleTime: 10_000,
+    refetchInterval: viewMode === "hub" ? 30_000 : false,
+  });
+  const loadingPulls =
+    viewMode === "resource_list"
+      ? resources.updating
+      : viewMode === "plugin_list"
+        ? plugins.updating
+        : resources.updating || plugins.updating || dispatchHub.isFetching;
   const checkingPermission = resourceAccess.loading || pluginAccess.loading || delegated.isLoading;
-  const queuePreview = resources.loading && reviewQueue.available && !openNumber;
-  const { pulls, commentsByPr, pluginReviewsByKey, unknown } = useMemo(() => {
+  const queuePreview = resources.loading && reviewQueue.available && (viewMode === "hub" || viewMode === "resource_list");
+  const { pulls, resourcePulls, pluginPulls, commentsByPr, pluginReviewsByKey, unknown } = useMemo(() => {
     const commentsByPr: Record<string, GithubIssueComment[]> = {};
     const pluginReviewsByKey: Record<string, GithubPullReview[]> = {};
     const unknown = new Set<string>();
     const pulls: ReviewPullRequest[] = [];
+    const resourcePulls: ReviewPullRequest[] = [];
+    const pluginPulls: ReviewPullRequest[] = [];
     const resourceRows = queuePreview
       ? (reviewQueue.data?.items.flatMap((e) => (e.pull?.head.repo ? [e.pull] : [])) ?? [])
       : resources.pulls;
@@ -349,10 +387,13 @@ function ReviewPage() {
         commentsByPr[key] = comments ?? [];
         if (source === "plugin")
           pluginReviewsByKey[key] = (detail ? detailReviews[key] : undefined) ?? entry?.reviews ?? [];
-        pulls.push({ ...pull, source });
+        const item: ReviewPullRequest = { ...pull, source };
+        pulls.push(item);
+        if (source === "resource") resourcePulls.push(item);
+        else pluginPulls.push(item);
       }
     }
-    return { pulls, commentsByPr, pluginReviewsByKey, unknown };
+    return { pulls, resourcePulls, pluginPulls, commentsByPr, pluginReviewsByKey, unknown };
   }, [
     resources.pulls,
     plugins.pulls,
@@ -372,16 +413,17 @@ function ReviewPage() {
   const overview = useQuery({
     queryKey: ["reviewer-overview", actor?.id, resourceNumbers, refreshTick],
     queryFn: () => ReviewerApi.overview(resourceNumbers),
-    enabled: !!actor && !openNumber && !!resourceNumbers.length,
+    enabled: !!actor && viewMode === "resource_list" && !!resourceNumbers.length,
     retry: false,
     gcTime: 0,
   });
   const reviewHints = new Map(overview.data?.map((c) => [c.pr, c]));
   const isInitialLoading =
-    ((!canReview || (!openNumber && !pulls.length)) && checkingPermission && !delegated.data?.invitation) ||
-    (!!openNumber && !detailPull && !detailError && (members.isLoading || delegated.isLoading)) ||
-    (!openNumber && !pulls.length && (resources.loading || plugins.loading)) ||
-    (!!openNumber &&
+    (!canReview && checkingPermission && !delegated.data?.invitation) ||
+    (viewMode === "detail" && !detailPull && !detailError && (members.isLoading || delegated.isLoading)) ||
+    (viewMode === "resource_list" && !resourcePulls.length && resources.loading && !queuePreview) ||
+    (viewMode === "plugin_list" && !pluginPulls.length && plugins.loading) ||
+    (viewMode === "detail" &&
       !(openSource === "resource" ? canReviewResource : canReviewPlugin) &&
       checkingPermission);
   const openKey =
@@ -529,10 +571,29 @@ function ReviewPage() {
     timelineCacheRef.current.clear();
     void loadPulls(true);
     if (reviewQueue.isEnabled) void reviewQueue.refetch();
+    if (viewMode === "hub" && actor && env.id === "official") void dispatchHub.refetch();
     setRotate((prev) => prev + 360);
     setRefreshTick((prev) => prev + 1);
   };
 
+  const returnToList = (source: ReviewSource = openSource) => {
+    if (source === "plugin") {
+      navigate("/resreview/plugins", { replace: true });
+    } else if (dispatchMode) {
+      navigate("/resreview", { replace: true });
+    } else {
+      navigate("/resreview/list", { replace: true });
+    }
+  };
+
+  useEffect(() => {
+    setCompletedDispatchAction(null);
+  }, [openNumber, openSource, detailPull?.head.sha]);
+
+  useEffect(() => {
+    setSelectMode(false);
+    setSelectedKeys(new Set());
+  }, [viewMode]);
   /** 快速筛选接管审核状态：开启时清空抽屉里的单状态选择，避免叠加出空列表。 */
   const togglePendingOnly = (enabled: boolean) => {
     setPendingOnly(enabled);
@@ -559,7 +620,7 @@ function ReviewPage() {
         await closePullRequest(number, repo);
         toast.success(t("检测到 REFUSE 标签，PR 已关闭并拒绝。"));
         resources.removeClosed(number);
-        navigate("/resreview", { replace: true });
+        returnToList("resource");
       }
       return;
     }
@@ -876,31 +937,49 @@ function ReviewPage() {
     actor?.id,
   ]);
 
+  const activeListSource: ReviewSource =
+    viewMode === "plugin_list" || (viewMode === "detail" && openSource === "plugin")
+      ? "plugin"
+      : "resource";
+
+  const resourcePendingCount = useMemo(() => {
+    if (!resourcePulls.length) return 0;
+    let knownCount = 0;
+    let pendingCount = 0;
+    for (const pull of resourcePulls) {
+      const key = reviewPullKey(pull);
+      if (unknown.has(key)) continue;
+      knownCount += 1;
+      if (isPendingOnlyState(statusByKey[key])) pendingCount += 1;
+    }
+    return knownCount === 0 ? null : pendingCount;
+  }, [resourcePulls, statusByKey, unknown]);
+
   const visiblePulls = useMemo(() => {
-    const list = sortReviewQueue(pulls, reviewQueue.entries, intelligentSort && reviewQueue.available);
-    const sourceFiltered =
-      sourceFilter === "all"
-        ? list
-        : list.filter((pull) => pull.source === sourceFilter);
+    const basePulls = activeListSource === "plugin" ? pluginPulls : resourcePulls;
+    const list =
+      activeListSource === "plugin"
+        ? [...basePulls].sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""))
+        : sortReviewQueue(basePulls, reviewQueue.entries, intelligentSort && reviewQueue.available);
     if (pendingOnly) {
-      return sourceFiltered.filter((pull) =>
+      return list.filter((pull) =>
         !unknown.has(reviewPullKey(pull)) && isPendingOnlyState(statusByKey[reviewPullKey(pull)]),
       );
     }
-    if (stateFilter === "all") return sourceFiltered;
-    return sourceFiltered.filter((pull) => {
+    if (stateFilter === "all") return list;
+    return list.filter((pull) => {
       const status = statusByKey[reviewPullKey(pull)];
       return status === stateFilter;
     });
-  }, [commentsByPr, pulls, stateFilter, sourceFilter, pendingOnly, statusByKey, unknown, intelligentSort, reviewQueue.available, reviewQueue.entries]);
+  }, [activeListSource, pluginPulls, resourcePulls, stateFilter, pendingOnly, statusByKey, unknown, intelligentSort, reviewQueue.available, reviewQueue.entries]);
 
   useLayoutEffect(() => {
-    if (!openNumber && visiblePulls.length && listRef.current && !restored.current && restore) {
+    if ((viewMode === "resource_list" || viewMode === "plugin_list") && visiblePulls.length && listRef.current && !restored.current && restore) {
       listRef.current.scrollTop = restore.top;
       restored.current = true;
-      queryClient.removeQueries({ queryKey: ["review-list-position", accountKey], exact: true });
+      queryClient.removeQueries({ queryKey: ["review-list-position", accountKey, pathname], exact: true });
     }
-  }, [openNumber, visiblePulls.length, restore, queryClient, accountKey]);
+  }, [viewMode, visiblePulls.length, restore, queryClient, accountKey, pathname]);
 
   const refreshDetail = () => {
     if (!openNumber) return;
@@ -1118,7 +1197,7 @@ function ReviewPage() {
       toast.success(t("PR 已合入，仓库 Action 将自动应用资源请求。"), { duration: 4000 });
       resources.removeClosed(number);
       if (openNumber === number) {
-        navigate("/resreview", { replace: true });
+        returnToList("resource");
       }
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -1249,7 +1328,7 @@ function ReviewPage() {
           { duration: 4000 },
         );
         plugins.removeClosed(number);
-        navigate("/resreview", { replace: true });
+        returnToList("plugin");
       } catch (err) {
         toast.error(getErrorMessage(err));
       } finally {
@@ -1335,7 +1414,7 @@ function ReviewPage() {
         // 先移除确认关闭的项目，列表页重新挂载时统一核对服务器状态。
         (openSource === "plugin" ? plugins : resources).removeClosed(number);
         if (openNumber === number) {
-          navigate("/resreview", { replace: true });
+          returnToList(openSource);
         }
       }
       setClosing(false);
@@ -1380,7 +1459,7 @@ function ReviewPage() {
       });
       toast.success(t("PR 已拒绝，不再显示在审核列表中。"));
       resources.removeClosed(number);
-      navigate("/resreview", { replace: true });
+      returnToList("resource");
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -1747,7 +1826,18 @@ function ReviewPage() {
     return <ReviewInvitation invite={delegated.data.invitation} onDone={()=>void delegated.refetch()}/>;
   }
 
-  if (!canReview || (openNumber && !(openSource === "resource" ? canReviewResource : canReviewPlugin))) {
+  const hasCurrentRouteAccess =
+    viewMode === "detail"
+      ? openSource === "resource"
+        ? canReviewResource
+        : canReviewPlugin
+      : viewMode === "resource_list"
+        ? canReviewResource
+        : viewMode === "plugin_list"
+          ? canReviewPlugin
+          : canReview;
+
+  if (!canReview || !hasCurrentRouteAccess) {
     return (
       <ReviewAccessMessage
         title={t("PR审核")}
@@ -1757,9 +1847,11 @@ function ReviewPage() {
   }
 
   const handleSelectPull = (pull: ReviewPullRequest) => {
-    if (listRef.current) {
-      queryClient.setQueryData(["review-list-position",accountKey],{
-        source:sourceFilter,state:stateFilter,sort:intelligentSort,top:listRef.current.scrollTop,
+    if (listRef.current && (viewMode === "resource_list" || viewMode === "plugin_list")) {
+      queryClient.setQueryData(["review-list-position", accountKey, pathname], {
+        state: stateFilter,
+        sort: intelligentSort,
+        top: listRef.current.scrollTop,
       });
     }
     const params = new URLSearchParams({ pr: String(pull.number) });
@@ -1771,13 +1863,36 @@ function ReviewPage() {
     handleSelectPull(pull);
   };
 
-  const showWorkbench = openNumber !== null;
-  const showList = !showWorkbench;
+  const handleOpenDispatchedPr = (pr: number) => {
+    setCompletedDispatchAction(null);
+    navigate(`/resreview/detail?pr=${pr}&dispatch=1`);
+  };
+
+  const handleOpenPollPr = (pr: number) => {
+    setCompletedDispatchAction(null);
+    navigate(`/resreview/detail?pr=${pr}`);
+  };
+
+  const isPluginList = viewMode === "plugin_list";
+  const canBulkManageCurrentList = isPluginList ? canReviewPlugin : direct && !actor;
+  const activeListError = isPluginList ? plugins.error : resources.error;
+  const activeUnknownCount = (isPluginList ? pluginPulls : resourcePulls).filter((p) =>
+    unknown.has(reviewPullKey(p)),
+  ).length;
+  const showDispatchBanner =
+    viewMode === "detail" &&
+    openSource === "resource" &&
+    env.id === "official" &&
+    !auditMode &&
+    !!actor &&
+    !!openPull &&
+    openPull.state === "open" &&
+    !!openPull.head.sha;
 
   return (
     <div className="relative h-full overflow-hidden">
       <AnimatePresence mode="popLayout">
-        {showWorkbench ? (
+        {viewMode === "detail" ? (
           <motion.div
             key="workbench"
             className="absolute inset-0 px-2 pb-3"
@@ -1802,10 +1917,10 @@ function ReviewPage() {
                     <Button
                       variant="soft"
                       color="gray"
-                      onClick={() => navigate("/resreview")}
+                      onClick={() => returnToList(openSource)}
                     >
                       <ArrowLeft size={15} />
-                      {t("返回审核列表")}</Button>
+                      {dispatchMode ? t("返回派单大厅") : t("返回审核列表")}</Button>
                     {auditMode && (
                       <Button onClick={() => setAuditDialogOpen(true)}>
                         {t("重新回查")}</Button>
@@ -1819,10 +1934,28 @@ function ReviewPage() {
                   reviewer={actor ?? undefined}
                   allowDirect={direct}
                   detailReady={!loadingDetail && !detailError && detailPull?.number === openNumber && detailPull?.source === openSource}
+                  topBanner={
+                    showDispatchBanner && actor && openPull ? (
+                      <DispatchBanner
+                        actor={actor}
+                        pr={openNumber!}
+                        sha={openPull.head.sha}
+                        dispatchMode={dispatchMode}
+                        completedAction={completedDispatchAction}
+                        onClaimNext={handleOpenDispatchedPr}
+                        onExitHub={() => navigate("/resreview", { replace: true })}
+                      />
+                    ) : undefined
+                  }
+                  onCaseActionDone={(action) => {
+                    if (dispatchMode || openSource === "resource") {
+                      setCompletedDispatchAction(action);
+                    }
+                  }}
                   isDesktop={isDesktop}
                   auditMode={auditMode}
                   auditBaselineError={auditBaselineError}
-                  showSwitcher={!auditMode}
+                  showSwitcher={!auditMode && !dispatchMode}
                   focusResourceId={auditResourceId}
                   pulls={visiblePulls}
                   openKey={openKey}
@@ -1881,9 +2014,44 @@ function ReviewPage() {
               </LayoutGroup>
             )}
           </motion.div>
+        ) : viewMode === "hub" ? (
+          <motion.div
+            key="hub"
+            className="absolute inset-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 0.61, 0.36, 1] }}
+          >
+            <ReviewDispatchHub
+              envOwner={env.owner}
+              envRepoName={env.repoName}
+              isOfficialEnv={env.id === "official"}
+              actor={actor ?? null}
+              canReviewResource={canReviewResource}
+              canReviewPlugin={canReviewPlugin}
+              resourceCount={resourcePulls.length}
+              resourcePendingCount={resourcePendingCount}
+              resourceLoading={resources.loading && !queuePreview}
+              pluginCount={pluginPulls.length}
+              pluginLoading={plugins.loading}
+              hub={dispatchHub.data}
+              hubLoading={dispatchHub.isLoading}
+              hubError={(dispatchHub.error as Error | null) ?? null}
+              refreshing={loadingPulls}
+              batchFailureCount={batchFailures.length}
+              onRefresh={handleRefreshList}
+              onOpenResourceList={() => navigate("/resreview/list")}
+              onOpenPluginList={() => navigate("/resreview/plugins")}
+              onOpenAuditDialog={() => setAuditDialogOpen(true)}
+              onOpenFailuresDrawer={() => setFailuresDrawerOpen(true)}
+              onOpenDispatchedPr={handleOpenDispatchedPr}
+              onOpenPollPr={handleOpenPollPr}
+            />
+          </motion.div>
         ) : (
           <motion.div
-            key="list"
+            key={viewMode}
             className="absolute inset-0 px-2 pb-3"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -1893,21 +2061,42 @@ function ReviewPage() {
             <div className="flex h-full flex-col gap-2">
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-0.5 text-sm text-white/60">
-                  {resources.error && <span className="text-amber-200">{`资源列表更新失败：${getErrorMessage(resources.error)}`}</span>}
-                  {plugins.error && <span className="text-amber-200">{`插件列表更新失败：${getErrorMessage(plugins.error)}`}</span>}
-                  {!loadingPulls && unknown.size > 0 && (
+                  {activeListError && (
+                    <span className="text-amber-200">
+                      {isPluginList
+                        ? `插件列表更新失败：${getErrorMessage(activeListError)}`
+                        : `资源列表更新失败：${getErrorMessage(activeListError)}`}
+                    </span>
+                  )}
+                  {!loadingPulls && activeUnknownCount > 0 && (
                     <span className="text-amber-200">部分审核状态未能加载，请刷新重试。</span>
                   )}
-                  <span>{t("目标仓库：")}{env.owner}/{env.repoName}
-                    {loadingPulls && <span role="status" className="ml-2 text-xs">{queuePreview ? "正在核对最新投稿…" : "更新中…"}</span>}
+                  <span>
+                    {t("目标仓库：")}
+                    {isPluginList
+                      ? `${NG_PLUGIN_REPO_CONFIG.owner}/${NG_PLUGIN_REPO_CONFIG.name}`
+                      : `${env.owner}/${env.repoName}`}
+                    {loadingPulls && (
+                      <span role="status" className="ml-2 text-xs">
+                        {!isPluginList && queuePreview ? "正在核对最新投稿…" : "更新中…"}
+                      </span>
+                    )}
                   </span>
-                  {reviewQueue.message && <span className="text-amber-200/80">{reviewQueue.message}</span>}
-                  {reviewQueue.available && <span>{intelligentSort ? t("资源按答复时限与提交表现排序") : t("资源按最近更新时间排序")} {t("· 48 小时内答复")}{reviewQueue.data?.syncedAt ? t(" · 同步于 {1}", [formatTime(reviewQueue.data.syncedAt)]) : ""}</span>}
+                  {!isPluginList && reviewQueue.message && (
+                    <span className="text-amber-200/80">{reviewQueue.message}</span>
+                  )}
+                  {!isPluginList && reviewQueue.available && (
+                    <span>
+                      {intelligentSort ? t("资源按答复时限与提交表现排序") : t("资源按最近更新时间排序")}{" "}
+                      {t("· 48 小时内答复")}
+                      {reviewQueue.data?.syncedAt ? t(" · 同步于 {1}", [formatTime(reviewQueue.data.syncedAt)]) : ""}
+                    </span>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-3">
-                  {actor && <span className="text-sm text-white/60">{levels[actor.level]}</span>}
-                  {actor?.level === "leader" && <ReviewTeam actor={actor}/>}
-                  {selectMode && direct && !actor ? (
+                  {!isPluginList && actor && <span className="text-sm text-white/60">{levels[actor.level]}</span>}
+                  {!isPluginList && actor?.level === "leader" && <ReviewTeam actor={actor}/>}
+                  {selectMode && canBulkManageCurrentList ? (
                     <>
                       <span className="shrink-0 text-sm text-white/70">
                         {t("已选")} {selectedKeys.size} {t("项")}</span>
@@ -1974,22 +2163,33 @@ function ReviewPage() {
                             onCheckedChange={togglePendingOnly}
                           >
                             {t("只看待审核和已修复待审核")}</DropdownMenu.CheckboxItem>
-                          {reviewQueue.available && (
+                          {!isPluginList && reviewQueue.available && (
                             <DropdownMenu.Item onSelect={() => setIntelligentSort(value => !value)}>
                               {intelligentSort ? t("改按最近更新排序") : t("使用智能优先级排序")}
                             </DropdownMenu.Item>
                           )}
+                          {!isPluginList && (
+                            <>
+                              <DropdownMenu.Separator />
+                              <DropdownMenu.Item
+                                className="gap-2"
+                                onSelect={() => setAuditDialogOpen(true)}
+                              >
+                                <MagnifyingGlass size={15} />
+                                {t("提交回查")}</DropdownMenu.Item>
+                            </>
+                          )}
                           <DropdownMenu.Separator />
                           <DropdownMenu.Item
                             className="gap-2"
-                            onSelect={() => setAuditDialogOpen(true)}
-                          >
-                            <MagnifyingGlass size={15} />
-                            {t("提交回查")}</DropdownMenu.Item>
-                          <DropdownMenu.Separator />
-                          <DropdownMenu.Item
-                            className="gap-2"
-                            disabled={!direct || !!actor || loadingPulls || queuePreview || unknown.size>0 || !!resources.error || !!plugins.error || visiblePulls.length === 0}
+                            disabled={
+                              !canBulkManageCurrentList ||
+                              loadingPulls ||
+                              (!isPluginList && queuePreview) ||
+                              activeUnknownCount > 0 ||
+                              !!activeListError ||
+                              visiblePulls.length === 0
+                            }
                             onSelect={enterSelectMode}
                           >
                             <CheckSquare size={15} />
@@ -2012,7 +2212,7 @@ function ReviewPage() {
                     <X size={14} className="shrink-0" />
                   </button>
                 )}
-                {batchFailures.length > 0 && (
+                {!isPluginList && batchFailures.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setFailuresDrawerOpen(true)}
@@ -2041,6 +2241,9 @@ function ReviewPage() {
                           const info = actor && pull.source === "resource" ? reviewHints.get(pull.number) : null;
                           const hint = info ? [
                             info.locked && "已锁定",
+                            info.sha === pull.head.sha &&
+                              info.claim &&
+                              (info.claim.mine ? "我已锁单" : `${info.claim.name} 审核中`),
                             info.assigned === "mine" && "指派给我",
                             info.sha === pull.head.sha && info.escalated && "待复核",
                             info.sha === pull.head.sha && info.poll && "公投中",
@@ -2055,7 +2258,7 @@ function ReviewPage() {
                               source={pull.source}
                               status={statusByKey[key]}
                               comments={comments}
-                              priority={reviewQueue.available ? currentQueueEntry(pull, reviewQueue.entries) : undefined}
+                              priority={pull.source === "resource" && reviewQueue.available ? currentQueueEntry(pull, reviewQueue.entries) : undefined}
                               now={reviewQueue.now}
                               selectable={selectMode}
                               selected={selectedKeys.has(key)}
@@ -2077,12 +2280,8 @@ function ReviewPage() {
         open={filterDrawerOpen}
         onClose={() => setFilterDrawerOpen(false)}
         stateFilter={stateFilter}
-        sourceFilter={sourceFilter}
         pendingOnly={pendingOnly}
-        canReviewResource={canReviewResource}
-        canReviewPlugin={canReviewPlugin}
         onStateFilterChange={setStateFilter}
-        onSourceFilterChange={setSourceFilter}
       />
       <BatchNoticeFailuresDrawer
         open={failuresDrawerOpen}

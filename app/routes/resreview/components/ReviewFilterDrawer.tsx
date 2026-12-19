@@ -3,7 +3,6 @@ import { XIcon } from "@phosphor-icons/react";
 import FloatingDrawer from "~/components/drawer/FloatingDrawer";
 import { Button } from "~/components/ScaleAwareThemes";
 import type { ReviewState } from "~/logic/publish/review-status";
-import type { ReviewSource } from "../source";
 
 const STATE_OPTIONS: Array<{ value: ReviewState | "all"; label: string }> = [
   { value: "all", label: "全部状态" },
@@ -41,41 +40,23 @@ interface ReviewFilterDrawerProps {
   open: boolean;
   onClose: () => void;
   stateFilter: ReviewState | "all";
-  sourceFilter: ReviewSource | "all";
   /** 快速筛选开启时状态选择由快速筛选接管，抽屉里的状态选项禁用。 */
   pendingOnly: boolean;
-  canReviewResource: boolean;
-  canReviewPlugin: boolean;
   onStateFilterChange: (value: ReviewState | "all") => void;
-  onSourceFilterChange: (value: ReviewSource | "all") => void;
 }
 
-/** 审核列表筛选抽屉：状态与来源都即时生效，关闭后保留。 */
+/** 审核列表筛选抽屉：按审核状态筛选，即时生效。 */
 export default function ReviewFilterDrawer({
   open,
   onClose,
   stateFilter,
-  sourceFilter,
   pendingOnly,
-  canReviewResource,
-  canReviewPlugin,
   onStateFilterChange,
-  onSourceFilterChange,
 }: ReviewFilterDrawerProps) {
   const { t } = useCcI18n();
-  const sourceOptions: Array<{ value: ReviewSource | "all"; label: string }> = [
-    { value: "all", label: t("全部来源") },
-    ...(canReviewResource
-      ? [{ value: "resource" as const, label: t("资源 PR") }]
-      : []),
-    ...(canReviewPlugin
-      ? [{ value: "plugin" as const, label: t("插件 PR") }]
-      : []),
-  ];
 
   const reset = () => {
     onStateFilterChange("all");
-    onSourceFilterChange("all");
   };
 
   return (
@@ -83,7 +64,7 @@ export default function ReviewFilterDrawer({
       open={open}
       onClose={onClose}
       title={t("筛选")}
-      description={t("按审核状态与 PR 来源筛选审核列表")}
+      description={t("按审核状态筛选审核列表")}
       sideOnDesktop
       handleLabel={t("收起筛选")}
     >
@@ -92,7 +73,7 @@ export default function ReviewFilterDrawer({
           <h1 className="text-[17px] font-[700] leading-none text-[color:var(--text-color)]">
             {t("筛选")}</h1>
           <p className="mt-1 truncate text-[12px] text-white/50">
-            {t("按审核状态与 PR 来源筛选")}</p>
+            {t("按审核状态筛选")}</p>
         </div>
         <button
           type="button"
@@ -119,21 +100,6 @@ export default function ReviewFilterDrawer({
                 active={stateFilter === option.value}
                 disabled={pendingOnly}
                 onClick={() => onStateFilterChange(option.value)}
-              >
-                {t(option.label)}
-              </FilterOption>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-5">
-          <h2 className="text-sm font-medium text-white/70">{t("来源")}</h2>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {sourceOptions.map((option) => (
-              <FilterOption
-                key={option.value}
-                active={sourceFilter === option.value}
-                onClick={() => onSourceFilterChange(option.value)}
               >
                 {t(option.label)}
               </FilterOption>

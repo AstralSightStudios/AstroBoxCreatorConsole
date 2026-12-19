@@ -101,6 +101,8 @@ const router = createBrowserRouter([
       { path: "profile", element: <Profile /> },
       { path: "settings", element: <Settings /> },
       { path: "resreview", element: <ResourceReviewPage /> },
+      { path: "resreview/list", element: <ResourceReviewPage /> },
+      { path: "resreview/plugins", element: <ResourceReviewPage /> },
       { path: "resreview/detail", element: <ResourceReviewPage /> },
       { path: "review-presets", element: <ReviewPresetsPage /> },
       { path: "explorepage", element: <ExplorePageManager /> },
