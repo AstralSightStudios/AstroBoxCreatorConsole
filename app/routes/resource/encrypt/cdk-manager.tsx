@@ -322,10 +322,10 @@ return (
 
           {generatedBatch && generatedCodes.length > 0 && (
             <div className="rounded-xl border border-green-500/20 bg-green-500/5 p-3.5">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-sm font-medium text-white">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 text-sm font-medium text-white tabular-nums">
                   {t("本次生成")} {generatedCodes.length} {t("个 CDK")}</span>
-                <div className="flex gap-2">
+                <div className="ml-auto flex shrink-0 flex-wrap gap-2">
                   <Button
                     size="1"
                     variant="soft"

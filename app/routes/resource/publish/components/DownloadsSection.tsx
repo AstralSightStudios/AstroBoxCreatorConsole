@@ -1765,11 +1765,11 @@ function UpdateLogEditorDialog({
           <p className="mt-2 text-xs text-red-300">
             {t("存在重复的版本号，请修改后再保存。")}</p>
         )}
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <Button size="1" variant="soft" color="gray" onClick={addEntry}>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <Button size="1" variant="soft" color="gray" className="shrink-0" onClick={addEntry}>
             <PlusIcon size={14} weight="bold" />
             {t("添加一条")}</Button>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             <Button variant="soft" color="gray" onClick={onClose}>
               {t("取消")}</Button>
             <Button onClick={save}>

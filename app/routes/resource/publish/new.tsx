@@ -4306,8 +4306,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                   title={t("壁纸编辑器")}
                   description={t("为表盘配置可编辑壁纸（可选），配置会随资源一起发布。")}
                 >
-                  <div className="flex items-center justify-between gap-3 px-2 pt-1">
-                    <div className="flex flex-col gap-0.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-1">
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <p className="text-sm font-medium text-white">{t("表盘壁纸配置")}</p>
                       <p className="text-xs text-white/50">
                         {wallpaperTemplateCount > 0
@@ -4319,6 +4319,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                       size="2"
                       variant="soft"
                       radius="large"
+                      className="shrink-0"
                       onClick={() => void handleOpenWallpaperEditor()}
                     >
                       <PencilSimpleLineIcon size={16} weight="fill" />

@@ -558,9 +558,9 @@ export default function Home() {
             )}
             {!astroboxToken && (
                 <div className="mb-2 flex items-center justify-between gap-3 rounded-xl bg-nav-item px-4 py-3">
-                    <p className="text-size-small text-white/70">
+                    <p className="min-w-0 text-size-small text-white/70">
                         {t("请先登录 AstroBox 账号后再查看下载数据。")}</p>
-                    <Button variant="soft" onClick={() => navigate("/login")}>
+                    <Button variant="soft" className="shrink-0" onClick={() => navigate("/login")}>
                         {t("登录")}</Button>
                 </div>
             )}

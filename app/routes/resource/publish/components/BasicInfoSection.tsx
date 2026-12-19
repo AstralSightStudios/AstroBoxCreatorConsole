@@ -520,16 +520,16 @@ export function BasicInfoSection({
             <p className="text-xs text-white/60">
               {t("资源含血腥、恐怖等可能令人不适的内容时请打开。AstroBox 会默认模糊它的封面，并在用户进入详情页前提示原因，确认后才继续。")}</p>
           </div>
-          <Switch checked={nsfwEnabled} onCheckedChange={onNsfwChange} />
+          <Switch className="shrink-0" checked={nsfwEnabled} onCheckedChange={onNsfwChange} />
         </div>
         {nsfwEnabled && (
           <div className="mt-3 flex flex-col gap-1.5 border-t border-white/10 pt-3">
             <label className="mb-2 flex items-center justify-between gap-3">
-              <span className="grid gap-1">
+              <span className="grid min-w-0 gap-1">
                 <span className="text-sm font-medium">{t("不模糊封面")}</span>
                 <span className="text-xs text-white/60">{t("仅在封面适合所有人时开启。进入详情页仍需确认，旧版客户端仍会模糊封面。")}</span>
               </span>
-              <Switch checked={clearNsfwCover} onCheckedChange={onClearNsfwCoverChange} />
+              <Switch className="shrink-0" checked={clearNsfwCover} onCheckedChange={onClearNsfwCoverChange} />
             </label>
             <p className="text-xs text-white/60">
               {t("原因（必填，会原样展示给用户）")}<span className="ml-2 text-white/40">

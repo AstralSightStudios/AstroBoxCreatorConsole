@@ -980,14 +980,14 @@ export function MediaSection({
             <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-black/70 text-sm font-medium text-blue-200" aria-live="polite">
               {t("松开以添加预览图")}</div>
           )}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <p className="text-sm font-semibold text-white">{t("预览图")}</p>
-              <Badge color="gray" variant="soft">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="shrink-0 whitespace-nowrap text-sm font-semibold text-white">{t("预览图")}</p>
+              <Badge color="gray" variant="soft" className="shrink-0 whitespace-nowrap">
                 {t("至少")} {previewsMin} {t("张")}</Badge>
               {previews.length > 0 && (
                 <span
-                  className={`text-xs ${
+                  className={`text-xs tabular-nums ${
                     independentPreviews.count < previewsMin
                       ? "text-amber-300/80"
                       : "text-white/45"
@@ -1002,10 +1002,10 @@ export function MediaSection({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                className="rounded-lg border border-white/10 px-2 py-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-25"
+                className="shrink-0 rounded-lg border border-white/10 px-2 py-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-25"
                 onClick={() => scrollPreview(-1)}
                 aria-label={t("上一组预览图")}
               >
@@ -1013,7 +1013,7 @@ export function MediaSection({
               </button>
               <button
                 type="button"
-                className="rounded-lg border border-white/10 px-2 py-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-25"
+                className="shrink-0 rounded-lg border border-white/10 px-2 py-1.5 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-25"
                 onClick={() => scrollPreview(1)}
                 aria-label={t("下一组预览图")}
               >
@@ -1022,6 +1022,7 @@ export function MediaSection({
               <Button
                 type="button"
                 variant="soft"
+                className="shrink-0 whitespace-nowrap"
                 disabled={previewUploading}
                 onClick={() => void pickMediaFiles("previews")}
               >

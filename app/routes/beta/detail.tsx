@@ -480,13 +480,14 @@ function SettingsPanel({
             <SectionCard title={t("个人主页展示")} className={BETA_CARD_CLASS}>
                 <div className="flex flex-col gap-3 px-1.5 pb-1.5">
                     <div className="flex items-center justify-between gap-4">
-                        <div className="flex flex-col gap-0.5">
+                        <div className="flex min-w-0 flex-col gap-0.5">
                             <Text size="2" weight="medium">
                                 {t("在我的创作者主页展示此测试项目")}</Text>
                             <Text size="1" color="gray">
                                 {t("开启后，访问你 AstroBox 主页的用户可以看到该测试卡片")}</Text>
                         </div>
                         <Switch
+                            className="shrink-0"
                             checked={Boolean(program.showOnProfile)}
                             disabled={savingProfileVisibility}
                             onCheckedChange={(checked) =>
@@ -496,7 +497,7 @@ function SettingsPanel({
                     </div>
                     {program.showOnProfile && (
                         <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-3">
-                            <div className="flex flex-col gap-0.5">
+                            <div className="flex min-w-0 flex-col gap-0.5">
                                 <Text size="2" weight="medium">
                                     {t("允许主页访客一键加入测试")}</Text>
                                 <Text size="1" color="gray">
@@ -506,6 +507,7 @@ function SettingsPanel({
                                 </Text>
                             </div>
                             <Switch
+                                className="shrink-0"
                                 checked={program.allowPublicJoin !== false}
                                 disabled={savingProfileVisibility}
                                 onCheckedChange={(checked) =>

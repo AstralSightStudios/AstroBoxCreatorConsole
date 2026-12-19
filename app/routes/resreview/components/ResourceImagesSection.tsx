@@ -544,8 +544,8 @@ export function ResourceImagesSection({
           )}
           {resource.previewUrls.length > 0 ? (
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="text-xs text-white/55">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 text-xs text-white/55 tabular-nums">
                   {t("预览图（")}{resource.previewUrls.length} {t("张")}{(() => {
                     const animatedCount = resource.previewUrls.filter(
                       (url) => contentMetaMap[url]?.animated,
@@ -555,7 +555,7 @@ export function ResourceImagesSection({
                   ）
                 </div>
                 {resource.previewUrls.length > 1 && (
-                  <div className="inline-flex items-center gap-1">
+                  <div className="ml-auto inline-flex shrink-0 items-center gap-1">
                     <button type="button" aria-label={t("上一张预览图")} onClick={() => scrollPreviewTo(Math.max(0, previewActiveIndex - 1))} disabled={previewActiveIndex === 0} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/10 text-white/60 hover:bg-white/10 disabled:opacity-30 transition">
                       <svg width="14" height="14" viewBox="0 0 256 256" fill="currentColor"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z" /></svg>
                     </button>

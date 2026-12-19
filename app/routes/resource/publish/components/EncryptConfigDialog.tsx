@@ -775,23 +775,24 @@ export function EncryptConfigDialog({
                           key={row.rowId}
                           className="rounded-xl border border-white/10 bg-white/[0.04] p-3"
                         >
-                          <div className="mb-3 flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs text-white/45">
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-2">
+                              <span className="shrink-0 whitespace-nowrap text-xs text-white/45">
                                 {t("商品映射")} {index + 1}
                               </span>
                               <Badge
                                 color={row.productType === 2 ? "violet" : "blue"}
                                 variant="soft"
+                                className="shrink-0 whitespace-nowrap"
                               >
                                 {getMappingTypeLabel(row)}
                               </Badge>
                               {row.rowId === primaryRowId && rows.length > 1 && (
-                                <Badge color="green" variant="soft" className="text-xs">
+                                <Badge color="green" variant="soft" className="shrink-0 whitespace-nowrap text-xs">
                                   {t("客户端购买入口")}</Badge>
                               )}
                             </div>
-                            <div className="flex items-center gap-1">
+                            <div className="ml-auto flex shrink-0 items-center gap-1">
                               <Button
                                 size="1"
                                 variant="ghost"
@@ -1164,8 +1165,8 @@ export function EncryptConfigDialog({
           )}
         </div>
 
-        <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
-          <div>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4">
+          <div className="min-w-0">
             {allDeviceIds && allDeviceIds.length > 1 && (
               <Button
                 size="2"
@@ -1186,7 +1187,7 @@ export function EncryptConfigDialog({
             )}
           </div>
           <Dialog.Close>
-            <Button variant="soft" color="gray">
+            <Button variant="soft" color="gray" className="ml-auto shrink-0">
               {t("关闭")}</Button>
           </Dialog.Close>
         </div>
