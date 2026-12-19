@@ -14,6 +14,7 @@ import {
   type IncidentInput,
   type Activity,
 } from "~/api/astrobox/reviewer";
+import { UserDisplayName } from "~/components/UserDisplayName";
 
 const stateNames: Record<string, string> = {
   approve: "通过",
@@ -91,7 +92,7 @@ function Trace({ actor, item, refresh }: { actor: Reviewer; item: ReportItem; re
       {history.map((h, i) => (
         <div className="border-l border-white/15 py-1 pl-3" key={i}>
           <div>
-            {h.name} · {h.incident && incidentNames[h.incident]}
+            <UserDisplayName username={h.name} /> · {h.incident && incidentNames[h.incident]}
             {stateNames[h.action] ?? h.action} <span className="text-xs text-white/55">{time(h.at)}</span>
           </div>
           {h.text && (
@@ -190,7 +191,7 @@ export function ReviewOperations({ actor, members }: { actor: Reviewer; members:
     rows.reduce((sum, row) => sum + row[k], 0);
   if (actor.level !== "leader") return null;
   return (
-    <div className="mt-3 max-h-[60vh] min-w-0 space-y-3 overflow-y-auto pr-1 text-sm">
+    <div className="mt-3 min-w-0 space-y-3 pr-1 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <input
           aria-label="开始日期"
@@ -225,7 +226,7 @@ export function ReviewOperations({ actor, members }: { actor: Reviewer; members:
             <Select.Item value="all">全部成员</Select.Item>
             {members.map((m) => (
               <Select.Item key={m.id} value={m.id}>
-                {m.name}
+                <UserDisplayName username={m.name} />
               </Select.Item>
             ))}
           </Select.Content>
@@ -274,7 +275,7 @@ export function ReviewOperations({ actor, members }: { actor: Reviewer; members:
           {rows.map((s) => (
             <details key={s.id} className="rounded-xl border border-white/10 p-3">
               <summary className="cursor-pointer break-words">
-                <strong>{s.name}</strong> · {s.prs} 个投稿 · 通过率 {rate(s)} · 平均{" "}
+                <strong><UserDisplayName username={s.name} /></strong> · {s.prs} 个投稿 · 通过率 {rate(s)} · 平均{" "}
                 {s.averageHours === null ? "—" : s.averageHours.toFixed(1) + " 小时"}
               </summary>
               <div className="mt-2 space-y-1 text-xs leading-relaxed text-white/65">
@@ -307,7 +308,7 @@ export function ReviewOperations({ actor, members }: { actor: Reviewer; members:
               </p>
               {r.periods.map((m) => (
                 <div key={m.id} className="mt-2">
-                  <strong>{m.name}</strong> · {m.hours.toFixed(2)} 小时
+                  <strong><UserDisplayName username={m.name} /></strong> · {m.hours.toFixed(2)} 小时
                   {m.periods.map((p) => (
                     <p key={p.from} className="text-xs text-white/60">
                       {time(p.from)} — {time(p.to)}
@@ -355,7 +356,7 @@ export function ReviewOperations({ actor, members }: { actor: Reviewer; members:
                 <Badge color={d.state === "success" ? "green" : "gray"}>{stateNames[d.state]}</Badge>
                 <span className="text-xs text-white/60">{expanded === d.decision ? "收起" : "追溯"}</span>
                 <div className="flex w-full flex-wrap gap-2 text-xs text-white/60">
-                  {d.name} · {stateNames[d.action]} · {time(d.at)} {d.kind && stateNames[d.kind]}
+                  <UserDisplayName username={d.name} /> · {stateNames[d.action]} · {time(d.at)} {d.kind && stateNames[d.kind]}
                   {d.issues.map((i) => (
                     <Badge key={i.kind} color={i.closed ? "gray" : "amber"}>
                       {incidentNames[i.kind]} · {i.closed ? "已处理" : "待处理"}

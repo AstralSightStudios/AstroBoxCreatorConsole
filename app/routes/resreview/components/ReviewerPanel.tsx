@@ -1,79 +1,19 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Badge, Select, Tabs } from "@radix-ui/themes";
+import { Badge, Select } from "@radix-ui/themes";
 import { Button, Dialog, TextArea } from "~/components/ScaleAwareThemes";
 import { toast } from "sonner";
 import {
   levels,
   ReviewerApi,
   type Reviewer,
-  type Level,
-  type ReviewEvent,
 } from "~/api/astrobox/reviewer";
-import { ReviewOperations } from "./ReviewOperations";
 import { ReviewAssistBar, type ReviewAssistContext } from "./assist/ReviewAssistBar";
 import { getPendingItems, missingChangesReason } from "../reviewerState";
 import { useReviewDecision } from "../useReviewDecision";
 import { useReviewerCase } from "../useReviewerCase";
-
-const labels: Record<string, string> = {
-  verifyAuthor: "已忽略第一作者身份问题",
-  revokeAuthor: "已撤销忽略",
-  resolveEscalation: "完成复核",
-  report: "登记事故",
-  resolve: "处理完成",
-  void: "撤销登记",
-  escalate: "请求复核",
-  deferToAuthor: "退回等待作者",
-  staleWarn: "5天未跟进预警",
-  staleClose: "超7天自动关闭",
-  poll: "发起公投",
-  endPoll: "结束公投",
-  vote: "投票",
-  assign: "指定审核员",
-  lock: "暂停审核",
-  unlock: "解除锁定",
-  approve: "通过",
-  reject: "拒绝",
-  changes: "要求修改",
-  abstain: "保留意见",
-  cancel: "撤销",
-  veto: "否决并锁定",
-  expedite: "立即执行",
-  cancelled: "已撤销",
-  overruled: "被否决",
-  outdated: "版本已更新",
-  expired: "已过期",
-  sent: "提交仓库校验",
-  executing: "仓库执行中",
-  success: "仓库已执行",
-  failure: "执行失败",
-  partial: "部分成功，请核对仓库",
-};
-function History({ items }: { items: (ReviewEvent & { pr?: number })[] }) {
-  return (
-    <div className="max-h-64 overflow-y-auto divide-y divide-white/10">
-      {items.length === 0 && <p className="text-sm text-white/60">暂无记录</p>}
-      {items.map((item, i) => (
-        <div key={i} className="py-2 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            {item.pr && <span>#{item.pr}</span>}
-            <strong>{item.name}</strong>
-            <span>{labels[item.action] ?? item.action}</span>
-            <span className="text-xs text-white/50">
-              {levels[item.level]} · {item.sha.slice(0, 8)} · {new Date(item.at).toLocaleString()}
-            </span>
-          </div>
-          <div className="whitespace-pre-wrap break-all">
-            {["vote", "success", "partial"].includes(item.action)
-              ? (labels[item.text] ?? item.text)
-              : item.text}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
+import { History, labels } from "./ReviewHistory";
+import { UserDisplayName } from "~/components/UserDisplayName";
 
 function useMembers(actor: Reviewer, enabled: boolean, fresh = false) {
   return useQuery({
@@ -85,208 +25,6 @@ function useMembers(actor: Reviewer, enabled: boolean, fresh = false) {
     gcTime: 60_000,
   });
 }
-export function ReviewTeam({ actor }: { actor: Reviewer }) {
-  const [open, setOpen] = useState(false);
-  const [username, setUsername] = useState("");
-  const [level, setLevel] = useState<Level>("trial");
-  const [confirm, setConfirm] = useState(false);
-  const members = useMembers(actor, open && actor.level === "leader", true);
-  const audit = useQuery({
-    queryKey: ["reviewer-audit", actor.id],
-    queryFn: ReviewerApi.audit,
-    enabled: open && actor.level === "leader",
-    retry: false,
-    gcTime: 0,
-  });
-  const save = useMutation({
-    mutationFn: () => ReviewerApi.set(username.trim(), level),
-    onSuccess: (result) => {
-      setConfirm(false);
-      setUsername("");
-      setLevel("trial");
-      void members.refetch();
-      toast.success(
-        result.invited
-          ? "邀请已生成，请对方前往 PR 审核页确认"
-          : result.withdrawn
-            ? "邀请已撤回"
-            : "审核资格已更新",
-      );
-    },
-    onError: (e) => toast.error(e.message),
-  });
-  const target = members.data?.find((m) => m.name === username.trim());
-  const inviting = level !== "removed" && (!target || target.level === "removed");
-  if (actor.level !== "leader") return null;
-  return (
-    <Dialog.Root
-      open={open}
-      onOpenChange={(v) => {
-        setOpen(v);
-        setConfirm(false);
-      }}
-    >
-      <Dialog.Trigger>
-        <Button variant="soft" color="gray">
-          审核组管理
-        </Button>
-      </Dialog.Trigger>
-      <Dialog.Content maxWidth="850px">
-        <Dialog.Title>审核组管理</Dialog.Title>
-        <Dialog.Description size="2" color="gray">
-          新成员须在 PR 审核页接受邀请。已有成员的等级变更立即生效，只有 Core Dev 可以管理 Leader。
-        </Dialog.Description>
-        <Tabs.Root defaultValue="members" className="mt-3">
-          <Tabs.List>
-            <Tabs.Trigger value="members">成员</Tabs.Trigger>
-            <Tabs.Trigger value="ops">统计与追溯</Tabs.Trigger>
-            <Tabs.Trigger value="audit">最近操作</Tabs.Trigger>
-          </Tabs.List>
-          <Tabs.Content value="members">
-            <div className="my-4 flex flex-wrap items-center gap-2">
-              <input
-                className="min-w-0 flex-1 rounded-lg bg-white/10 px-3 py-2 text-sm"
-                placeholder="准确的 AstroBox 用户名"
-                value={username}
-                onChange={(e) => {
-                  setUsername(e.target.value);
-                  setConfirm(false);
-                }}
-              />
-              <Select.Root
-                value={level}
-                onValueChange={(v) => {
-                  setLevel(v as Level);
-                  setConfirm(false);
-                }}
-              >
-                <Select.Trigger />
-                <Select.Content>
-                  {Object.entries(levels)
-                    .filter(([k]) => k !== "leader" || actor.core)
-                    .map(([k, v]) => (
-                      <Select.Item key={k} value={k}>
-                        {v}
-                      </Select.Item>
-                    ))}
-                </Select.Content>
-              </Select.Root>
-              <Button
-                disabled={
-                  !username.trim() ||
-                  save.isPending ||
-                  members.isLoading ||
-                  !!members.error ||
-                  (inviting && !!target?.invitation)
-                }
-                onClick={() => (confirm ? save.mutate() : setConfirm(true))}
-              >
-                {confirm ? "确认" : inviting ? "发出邀请" : target?.invitation ? "撤回邀请" : "变更资格"}
-              </Button>
-            </div>
-            {confirm && (
-              <p className="mb-3 break-all text-sm text-amber-200">
-                {inviting
-                  ? `邀请 ${username.trim()} 成为${levels[level]}，邀请 7 天后过期`
-                  : target?.invitation
-                    ? `撤回 ${username.trim()} 的邀请`
-                    : `将 ${username.trim()} 的资格设为「${levels[level]}」`}
-              </p>
-            )}
-            {members.error?.message}
-            <div className="max-h-[48vh] divide-y divide-white/10 overflow-y-auto">
-              {members.data?.map((m) => (
-                <div key={m.id} className="py-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong>{m.name}</strong>
-                    <Badge>
-                      {m.core
-                        ? "Core Dev"
-                        : m.invitation
-                          ? "待接受 · " + levels[m.invitation.level]
-                          : levels[m.level]}
-                    </Badge>
-                    {m.invitation && (
-                      <span className="text-xs text-white/60">
-                        {new Date(m.invitation.expires).toLocaleString()} 到期
-                      </span>
-                    )}
-                    {actor.level === "leader" && m.leaderBadge && (
-                      <Badge color="green">{m.leaderBadge}</Badge>
-                    )}
-                    {!m.core &&
-                      actor.id !== m.id &&
-                      ((m.invitation?.level ?? m.level) !== "leader" || actor.core) && (
-                        <Button
-                          size="1"
-                          variant="ghost"
-                          className="ml-auto!"
-                          onClick={() => {
-                            setUsername(m.name);
-                            setLevel(m.invitation ? "removed" : m.level === "removed" ? "trial" : m.level);
-                            setConfirm(false);
-                          }}
-                        >
-                          {m.invitation ? "撤回邀请" : m.level === "removed" ? "重新邀请" : "调整"}
-                        </Button>
-                      )}
-                  </div>
-                  <p className="mt-1 text-xs text-white/60">
-                    仓库执行 {m.stats.success ?? 0} · 被否决 {m.stats.overruled ?? 0} · 投票操作{" "}
-                    {m.stats.vote ?? 0} · 请求复核 {m.stats.escalate ?? 0}
-                  </p>
-                  {(!!m.history?.length || !!m.invitations?.length) && (
-                    <details className="mt-1 text-xs text-white/60">
-                      <summary>邀请与任职记录</summary>
-                      {m.invitations?.map((h, i) => (
-                        <div key={"i" + i}>
-                          {new Date(h.at).toLocaleString()} ·{" "}
-                          {
-                            (
-                              {
-                                invite: "发出邀请",
-                                accept: "接受邀请",
-                                decline: "拒绝邀请",
-                                withdraw: "撤回邀请",
-                              } as Record<string, string>
-                            )[h.action]
-                          }{" "}
-                          · {levels[h.level]} · {members.data.find((x) => x.id === h.by)?.name ?? "历史成员"}
-                        </div>
-                      ))}
-                      {m.history?.map((h, i) => (
-                        <div key={i}>
-                          {new Date(h.at).toLocaleString()} · {levels[h.level]} ·{" "}
-                          {members.data.find((x) => x.id === h.by)?.name ??
-                            (h.by === "system:production-bootstrap" ? "生产初始化" : "历史成员")}
-                        </div>
-                      ))}
-                    </details>
-                  )}
-                </div>
-              ))}
-            </div>
-          </Tabs.Content>
-          <Tabs.Content value="ops">
-            <ReviewOperations actor={actor} members={members.data ?? []} />
-          </Tabs.Content>
-          <Tabs.Content value="audit">
-            {audit.error?.message}
-            <History items={audit.data ?? []} />
-          </Tabs.Content>
-        </Tabs.Root>
-        <div className="mt-4 flex justify-end">
-          <Dialog.Close>
-            <Button variant="soft" color="gray">
-              完成
-            </Button>
-          </Dialog.Close>
-        </div>
-      </Dialog.Content>
-    </Dialog.Root>
-  );
-}
-
 export function ReviewerPanel({
   actor,
   context,
@@ -429,7 +167,11 @@ export function ReviewerPanel({
         {c.locked && <Badge color="amber">已锁定</Badge>}
         {c.claim && (
           <Badge color={c.claim.mine ? "green" : "amber"}>
-            {c.claim.mine ? "我已锁单" : `${c.claim.name} 审核中`}
+            {c.claim.mine ? "我已锁单" : (
+              <>
+                <UserDisplayName username={c.claim.name} /> 审核中
+              </>
+            )}
           </Badge>
         )}
         {c.deferred && <Badge color="gray">已退回等待作者</Badge>}
@@ -469,7 +211,7 @@ export function ReviewerPanel({
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 <span>
                   {pendingItems.length > 1 ? `#${idx + 1} · ` : ""}
-                  {item.name} · {labels[item.action]} ·{" "}
+                  <UserDisplayName username={item.name} /> · {labels[item.action]} ·{" "}
                   {item.state === "waiting"
                     ? "预计 " + new Date(item.due).toLocaleTimeString() + " 提交仓库"
                     : labels[item.state]}
@@ -604,7 +346,7 @@ export function ReviewerPanel({
                   ?.filter((m) => m.level !== "removed" && m.level !== "trial")
                   .map((m) => (
                     <Select.Item key={m.id} value={m.id}>
-                      {m.name}
+                      <UserDisplayName username={m.name} />
                     </Select.Item>
                   ))}
               </Select.Content>

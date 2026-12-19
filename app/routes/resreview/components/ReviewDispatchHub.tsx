@@ -23,7 +23,7 @@ import {
   type DispatchHub,
   type Reviewer,
 } from "~/api/astrobox/reviewer";
-import { ReviewTeam } from "./ReviewerPanel";
+import { Link } from "react-router";
 import { useCcI18n } from "~/i18n/core";
 import { formatTime } from "../utils";
 import { NG_PLUGIN_REPO_CONFIG } from "~/config/pluginRepo";
@@ -170,7 +170,11 @@ export function ReviewDispatchHub({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {actor?.level === "leader" && <ReviewTeam actor={actor} />}
+          {actor?.level === "leader" && (
+            <Button variant="soft" color="gray" asChild>
+              <Link to="/review-team">{t("审核组管理")}</Link>
+            </Button>
+          )}
           {canReviewResource && (
             <Button variant="soft" color="gray" onClick={onOpenAuditDialog}>
               <MagnifyingGlass size={15} />

@@ -31,6 +31,7 @@ import AdminReportsPage from "~/routes/admin/reports";
 import AdminHotUpdatePage from "~/routes/admin/hotupdate";
 import AdminAccountDeletionPage from "~/routes/admin/account-deletion";
 import AdminFeedPage from "~/routes/admin/feed";
+import ReviewTeamPage from "~/routes/review-team";
 import ResourceReviewPage from "~/routes/resreview/page";
 import ReviewPresetsPage from "~/routes/review-presets";
 import ExplorePageManager from "~/routes/explorepage";
@@ -114,6 +115,7 @@ const router = createBrowserRouter([
       { path: "admin/hotupdate", element: <AdminHotUpdatePage /> },
       { path: "admin/feed", element: <AdminFeedPage /> },
       { path: "admin/community", element: <AdminCommunityPage /> },
+      { path: "review-team", element: <ReviewTeamPage /> },
       { path: "new-resource", element: <NewResourcePublishPage /> },
       { path: "publish/edit", element: <ResourceEditPage /> },
       { path: "publish/wallpaper", element: <WallpaperEditorPage /> },

@@ -982,7 +982,7 @@ function RoleManager({
     <div className="rounded-xl bg-black/20 p-3">
       <h3 className="mb-3 text-sm font-semibold text-white">{t("角色管理")}</h3>
       <p className="mb-2 text-xs text-white/45">
-        {t("角色控制用户在管理后台的访问权限。admin 可访问全部功能，moderator 可处理举报/订单/信箱等，pr-reviewer 仅提供审核辅助。外部审核资格请在 PR 审核页的审核组管理中设置。")}</p>
+        {t("角色控制用户在管理后台的访问权限。admin 可访问全部功能，moderator 可处理举报/订单/信箱等，pr-reviewer 仅提供审核辅助。外部审核资格请在「审核组管理」中设置。")}</p>
 
       <div className="mb-4">
         <span className="mb-2 block text-xs text-white/40">{t("当前角色")}</span>

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { readReviewerCase, reviewerCaseKey } from "./useReviewerCase";
 import { useReviewAccess, useReviewIndex } from "./useReviewIndex";
 import { ReviewerApi, levels } from "~/api/astrobox/reviewer";
-import { ReviewInvitation, ReviewTeam } from "./components/ReviewerPanel";
+import { ReviewInvitation } from "./components/ReviewerPanel";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -18,7 +18,7 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams, Link } from "react-router";
 import { useSetHeaderActions } from "~/layout/header-actions";
 import { useNavVisibility } from "~/layout/nav-visibility-context";
 import { useAccountState, getAstroboxToken } from "~/logic/account/store";
@@ -2177,7 +2177,11 @@ function ReviewPage() {
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-3">
                   {!isPluginList && actor && <span className="text-sm text-white/60">{levels[actor.level]}</span>}
-                  {!isPluginList && actor?.level === "leader" && <ReviewTeam actor={actor}/>}
+                  {!isPluginList && actor?.level === "leader" && (
+                    <Button variant="soft" color="gray" asChild>
+                      <Link to="/review-team">{t("审核组管理")}</Link>
+                    </Button>
+                  )}
                   {selectMode && canBulkManageCurrentList ? (
                     <>
                       <span className="shrink-0 text-sm text-white/70">

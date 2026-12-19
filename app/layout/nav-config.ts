@@ -24,6 +24,7 @@ import {
   RocketLaunchIcon,
   ShieldCheckIcon,
   UploadIcon,
+  UserListIcon,
   UsersThreeIcon,
 } from "@phosphor-icons/react";
 
@@ -173,6 +174,12 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         icon: GitPullRequestIcon,
         label: "PR审核",
         path: "/resreview",
+      },
+      {
+        id: "review-team",
+        icon: UserListIcon,
+        label: "审核组管理",
+        path: "/review-team",
       },
       {
         id: "review-presets",
