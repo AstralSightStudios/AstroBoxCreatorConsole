@@ -51,6 +51,10 @@ import {
 } from "./useReviewAssist";
 
 const MODEL_STORAGE_KEY = "ABCC_REVIEW_AI_MODEL";
+const LEGACY_MODEL_REDIRECT: Record<string, string> = {
+  "google/gemini-4-hydrogen": "google/gemini-helium",
+  "google/gemini-4-carbon": "google/gemini-4-neon",
+};
 const POLL_INTERVAL_MS = 2500;
 // 服务端 6 分钟没结果会把任务判为中断，这里多等一点再放弃
 const POLL_TIMEOUT_MS = 7 * 60_000;
@@ -63,7 +67,8 @@ const VERDICT_STYLE: Record<ReviewAiVerdict, string> = {
 
 function readStoredModel(): string {
   try {
-    return localStorage.getItem(MODEL_STORAGE_KEY) ?? "";
+    const stored = localStorage.getItem(MODEL_STORAGE_KEY) ?? "";
+    return LEGACY_MODEL_REDIRECT[stored] ?? stored;
   } catch {
     return "";
   }

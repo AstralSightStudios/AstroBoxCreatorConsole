@@ -171,7 +171,7 @@ describe("AI review request", () => {
 
   test("a new submission without a manifest still produces a valid request", () => {
     const request = buildReviewAiRequest({
-      model: "google/gemini-4-carbon",
+      model: "google/gemini-4-neon",
       pull: { number: 7, title: "t" },
       resource: resource({ manifest: undefined, request: undefined, packages: [] }),
       images: [],
