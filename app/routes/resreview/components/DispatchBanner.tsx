@@ -181,7 +181,7 @@ export function DispatchBanner({
   const expired = isMyClaim && expiresAtMs !== null && remainingMs <= 0;
   const busy = nextMutation.isPending || releaseMutation.isPending;
 
-  if (completedAction) {
+  if (completedAction || caseQuery.data?.pending?.mine) {
     const doneText =
       completedAction === "poll"
         ? t("已转入公投并释放派单锁")

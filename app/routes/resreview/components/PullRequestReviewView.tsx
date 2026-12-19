@@ -248,7 +248,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
 
       {props.reviewer && props.detailReady && assistContext && openPull?.state === "open" && (
         <ReviewerPanel
-          key={props.reviewer.id + openPull.head.sha}
+          key={`${props.reviewer.id}:${openPull.number}:${openPull.head.sha}`}
           actor={props.reviewer}
           context={assistContext}
           refreshingDetail={loadingDetail}

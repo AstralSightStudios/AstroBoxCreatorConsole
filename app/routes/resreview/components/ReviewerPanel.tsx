@@ -12,6 +12,7 @@ import {
 } from "~/api/astrobox/reviewer";
 import { ReviewOperations } from "./ReviewOperations";
 import { ReviewAssistBar, type ReviewAssistContext } from "./assist/ReviewAssistBar";
+import { useReviewDecision } from "../useReviewDecision";
 import { useReviewerCase } from "../useReviewerCase";
 
 const labels: Record<string, string> = {
@@ -302,8 +303,8 @@ export function ReviewerPanel({
   const queryClient = useQueryClient();
   const leader = actor.level === "leader",
     regular = leader || actor.level === "regular";
-  const [text, setText] = useState("");
-  const [confirm, setConfirm] = useState("");
+  const { text, setText, send, withdraw, pending } = useReviewDecision(actor, number, head.sha);
+  const [confirm, setConfirm] = useState(false);
   const members = useMembers(actor, leader);
   const query = useReviewerCase(actor, number, head.sha);
   const forceRelease = useMutation({
@@ -327,7 +328,7 @@ export function ReviewerPanel({
       identityVersion?: string;
     }) => ReviewerApi.act(number, head.sha, action, value, identityVersion),
     onSuccess: (_, op) => {
-      if (op.value === text) setText("");
+      setText((draft) => draft === op.value ? "" : draft);
       toast.success(
         op.action === "verifyAuthor"
           ? "已忽略第一作者身份问题"
@@ -339,13 +340,13 @@ export function ReviewerPanel({
       );
       void queryClient.invalidateQueries({ queryKey: ["reviewer-hub"] });
       void queryClient.invalidateQueries({ queryKey: ["reviewer-overview"] });
-      if (["approve", "changes", "reject", "poll", "escalate", "deferToAuthor"].includes(op.action)) {
+      if (["poll", "escalate", "deferToAuthor"].includes(op.action)) {
         onCaseActionDone?.(op.action);
       }
     },
     onError: (e) => toast.error(e.message),
     onSettled: () => {
-      setConfirm("");
+      setConfirm(false);
       void query.refetch();
     },
   });
@@ -361,7 +362,7 @@ export function ReviewerPanel({
         )}
       </div>
     );
-  const busy = act.isPending || forceRelease.isPending || query.isFetching || !!refreshingDetail;
+  const busy = pending || act.isPending || forceRelease.isPending || query.isFetching || !!refreshingDetail;
   const run = (action: string, value = text) => act.mutate({ action, value });
   const p = c.pending;
   const choices = ["approve", "changes", "reject", "abstain"];
@@ -427,8 +428,8 @@ export function ReviewerPanel({
           {p.state !== "executing" && (
             <>
               {(p.mine || leader) && (
-                <Button size="1" disabled={busy} onClick={() => run("cancel", "")}>
-                  撤销
+                <Button size="1" disabled={pending || act.isPending || !p.id} onClick={() => withdraw(p.id)}>
+                  撤回
                 </Button>
               )}
               {leader && (
@@ -437,7 +438,7 @@ export function ReviewerPanel({
                 </Button>
               )}
               {leader && p.state === "waiting" && p.action === "approve" && (
-                <Button size="1" disabled={busy} onClick={() => setConfirm("expedite")}>
+                <Button size="1" disabled={busy} onClick={() => setConfirm(true)}>
                   立即执行
                 </Button>
               )}
@@ -559,14 +560,14 @@ export function ReviewerPanel({
       </div>
       {(c.allowed.length > 0 || (c.identity && !c.identity.verifiedBy && regular && !p)) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
-          <span className="mr-auto text-xs text-white/60">公开至 GitHub</span>
+          <span className="mr-auto text-xs text-white/60">将公开审核理由及用户名 · 提交后可撤回</span>
           {c.allowed.map((k) => (
             <Button
               key={k}
               variant={k === "approve" ? "solid" : "soft"}
               color={k === "reject" ? "red" : k === "approve" ? "green" : "gray"}
               disabled={busy || (k !== "approve" && !text.trim())}
-              onClick={() => setConfirm(k)}
+              onClick={() => send(k, labels[k])}
             >
               {labels[k]}
             </Button>
@@ -583,30 +584,23 @@ export function ReviewerPanel({
           )}
         </div>
       )}
-      <Dialog.Root
-        open={!!confirm}
-        onOpenChange={(open) => {
-          if (!open) setConfirm("");
-        }}
-      >
+      <Dialog.Root open={confirm} onOpenChange={setConfirm}>
         <Dialog.Content maxWidth="460px">
-          <Dialog.Title>
-            确认{labels[confirm]} #{number}
-          </Dialog.Title>
+          <Dialog.Title>立即执行通过决定 #{number}</Dialog.Title>
           <Dialog.Description>
-            将由仓库核验提交 {head.sha.slice(0, 10)} 并公开审核结果和审核员用户名。
+            将跳过剩余等待时间，仓库开始执行后无法撤回。
           </Dialog.Description>
-          {confirm !== "expedite" && (
-            <p className="my-3 whitespace-pre-wrap break-all">{text || "未填写附加理由"}</p>
-          )}
           <div className="mt-4 flex justify-end gap-2">
             <Dialog.Close>
               <Button variant="soft" color="gray">
                 返回
               </Button>
             </Dialog.Close>
-            <Button disabled={busy} onClick={() => run(confirm, confirm === "expedite" ? "" : text)}>
-              确认{labels[confirm]}
+            <Button disabled={busy || p?.action !== "approve" || p.state !== "waiting"} onClick={() => {
+              setConfirm(false);
+              run("expedite", "");
+            }}>
+              确认立即执行
             </Button>
           </div>
         </Dialog.Content>

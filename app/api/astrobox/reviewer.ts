@@ -123,6 +123,7 @@ export interface ReviewCase {
   history: ReviewEvent[];
   allowed: Decision[];
   pending?: {
+    id: string;
     action: Decision;
     state: "waiting" | "sent" | "executing";
     due: number;
@@ -255,5 +256,9 @@ export const ReviewerApi = {
   audit: () => sendApiRequest<(ReviewEvent & { pr: number })[]>("/reviewer/audit", "GET"),
   read: (pr: number, sha: string) => sendApiRequest<ReviewCase>(`/reviewer/pulls/${pr}?sha=${sha}`, "GET"),
   act: (pr: number, sha: string, action: string, text: string, identityVersion?: string) =>
-    sendApiRequest(`/reviewer/pulls/${pr}`, "POST", undefined, { sha, action, text, identityVersion }),
+    sendApiRequest<{ ok: true; receipt?: { id: string; due: number; serverNow: number } }>(
+      `/reviewer/pulls/${pr}`, "POST", undefined, { sha, action, text, identityVersion },
+    ),
+  withdraw: (pr: number, sha: string, id: string) =>
+    sendApiRequest<{ ok: true; draft?: string }>(`/reviewer/pulls/${pr}/withdraw`, "POST", undefined, { sha, id }),
 };
