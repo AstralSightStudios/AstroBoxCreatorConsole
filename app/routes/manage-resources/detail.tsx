@@ -344,12 +344,14 @@ export default function ManageResourceDetailPage() {
                   openExternal(rawGithubUrlToBlobUrl(coverUrl) ?? coverUrl)
                 }
               >
-                <ProxiedImage
-                  url={coverUrl}
-                  alt={entry.name}
-                  className="max-h-[40vh] w-full object-contain"
-                />
-                <PaidCoverTag paidType={entry.paid_type} />
+                <span className="relative mx-auto block w-fit max-w-full overflow-hidden rounded-lg">
+                  <ProxiedImage
+                    url={coverUrl}
+                    alt={entry.name}
+                    className="block max-h-[40vh] max-w-full"
+                  />
+                  <PaidCoverTag paidType={entry.paid_type} size="client" />
+                </span>
               </button>
             </section>
           )}
