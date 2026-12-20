@@ -316,6 +316,79 @@ export function testDodoSellerConfig() {
     );
 }
 
+export interface SellerSeriesBundleSyncedPrice {
+    amountMinor: number;
+    verifiedProductId: string;
+    syncedAt: string;
+}
+
+export interface SellerSeriesBundleConfig {
+    hostResourceId: string;
+    configured: boolean;
+    afdian: {
+        enabled: boolean;
+        buyUrl: string;
+        priceMinor: number | null;
+        priceCurrency: CurrencyCode;
+    };
+    dodo: {
+        enabled: boolean;
+        externalProductId: string;
+        enabledCurrencies: CurrencyCode[];
+        dodoCurrencyProductIds: Partial<Record<CurrencyCode, string>>;
+        priceMinor: number | null;
+        priceCurrency: CurrencyCode;
+        syncedPrices?: Partial<Record<CurrencyCode, SellerSeriesBundleSyncedPrice>>;
+    };
+}
+
+export interface UpsertSellerSeriesBundleConfigBody {
+    hostResourceId: string;
+    afdian?: {
+        enabled: boolean;
+        buyUrl?: string;
+        priceMinor?: number | null;
+        priceCurrency?: CurrencyCode;
+    };
+    dodo?: {
+        enabled: boolean;
+        externalProductId?: string;
+        enabledCurrencies?: CurrencyCode[];
+        dodoCurrencyProductIds?: Partial<Record<CurrencyCode, string>>;
+        priceMinor?: number | null;
+        priceCurrency?: CurrencyCode;
+    };
+}
+
+export function getSellerSeriesBundleConfig(hostResourceId: string) {
+    return sendApiRequest<SellerSeriesBundleConfig>(
+        "/order/seller/series-bundle/get",
+        "POST",
+        undefined,
+        { hostResourceId },
+    );
+}
+
+export function upsertSellerSeriesBundleConfig(
+    body: UpsertSellerSeriesBundleConfigBody,
+) {
+    return sendApiRequest<SellerSeriesBundleConfig>(
+        "/order/seller/series-bundle/upsert",
+        "POST",
+        undefined,
+        body,
+    );
+}
+
+export function deleteSellerSeriesBundleConfig(hostResourceId: string) {
+    return sendApiRequest<{ deleted: boolean }>(
+        "/order/seller/series-bundle/delete",
+        "POST",
+        undefined,
+        { hostResourceId },
+    );
+}
+
 export function listSellerResourceConfigs(
     body: { resourceId?: string } = {},
     token?: string,

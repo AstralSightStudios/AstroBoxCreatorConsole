@@ -275,6 +275,37 @@ export function inspectManifestStructure(manifest: unknown): ManifestSchemaIssue
     issues.push(error("ext", "缺少顶层字段，AstroBox 会整份解析失败"));
   } else if (isRecord(manifest.ext)) {
     issues.push(...inspectResourceI18n(manifest.ext.i18n).issues.map((detail) => error("ext.i18n", detail)));
+    if (has(manifest.ext, "series") && manifest.ext.series !== null) {
+      const rawSeries = manifest.ext.series;
+      if (!isRecord(rawSeries)) {
+        issues.push(error("ext.series", `必须是对象，当前为 ${typeName(rawSeries)}`));
+      } else {
+        for (const field of ["title", "description", "bundleTitle", "bundleDescription"] as const) {
+          const issue = optionalString(rawSeries, field, "ext.series");
+          if (issue) issues.push(issue);
+        }
+        if (!Array.isArray(rawSeries.items)) {
+          issues.push(error("ext.series.items", "必须是数组（型号成员列表）"));
+        } else {
+          rawSeries.items.forEach((entry, idx) => {
+            const base = `ext.series.items[${idx}]`;
+            if (!isRecord(entry)) {
+              issues.push(error(base, `必须是对象，当前为 ${typeName(entry)}`));
+              return;
+            }
+            const ridIssue = requiredString(entry, "resourceId", base);
+            if (ridIssue) issues.push(ridIssue);
+            else if (!(entry.resourceId as string).trim()) {
+              issues.push(error(`${base}.resourceId`, "resourceId 不能为空"));
+            }
+            for (const f of ["label", "subtitle", "image"] as const) {
+              const issue = optionalString(entry, f, base);
+              if (issue) issues.push(issue);
+            }
+          });
+        }
+      }
+    }
   }
 
   return issues;

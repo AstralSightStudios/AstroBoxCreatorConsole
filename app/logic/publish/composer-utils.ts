@@ -81,6 +81,7 @@ export function extractCustomExt(ext: ManifestExtObject | undefined): ManifestEx
   delete next.trialDownloads;
   delete next.bundledResources;
   delete next.wallpaperGenerator;
+  delete next.series;
   return next;
 }
 

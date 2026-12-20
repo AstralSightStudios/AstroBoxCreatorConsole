@@ -89,6 +89,41 @@ export interface ManifestExtObject extends Record<string, unknown> {
     };
     /** 模块（canopus）资源要求的最低 Canopus 管理器版本："x.y.z" 或表盘 versionCode，见 canopus-manager.ts。 */
     canopusManager?: { minVersion?: string | number };
+    /** 同系列多样式/模式作品配置（跨表盘、快应用、模块等任意类型绑定）。 */
+    series?: ManifestSeriesConfig;
+}
+
+export interface ManifestSeriesItem {
+    resourceId: string;
+    label?: string;
+    subtitle?: string;
+    /** 可选 1:1 型号展示图（相对路径，位于当前资源仓库 media/series/ 下）。 */
+    image?: string;
+}
+
+export interface ManifestSeriesConfig {
+    title?: string;
+    description?: string;
+    bundleTitle?: string;
+    bundleDescription?: string;
+    items: ManifestSeriesItem[];
+}
+
+export interface SeriesItemUploadInput {
+    id?: string;
+    resourceId: string;
+    label?: string;
+    subtitle?: string;
+    image?: UploadAssetInput | null;
+}
+
+export interface SeriesBuildInput {
+    enabled: boolean;
+    title?: string;
+    description?: string;
+    bundleTitle?: string;
+    bundleDescription?: string;
+    items: SeriesItemUploadInput[];
 }
 
 function normalizeBundledList(
@@ -172,6 +207,7 @@ export interface ManifestBuildInput {
     resourceI18n?: ResourceI18n<LocalizedMedia>;
     enableAstroBoxCreatorFeatures: boolean;
     wallpaper?: ManifestWallpaperInput;
+    series?: SeriesBuildInput;
 }
 
 export interface AssetDescriptor {
@@ -206,6 +242,7 @@ export interface ManifestBuildResult {
     wallpaperConfigJson?: string;
     wallpaperConfigPath?: string;
     wallpaperAssets: AssetDescriptor[];
+    seriesItemAssets?: AssetDescriptor[];
 }
 
 function buildDownloadInfo(
@@ -528,6 +565,57 @@ export function buildManifest(input: ManifestBuildInput): ManifestBuildResult {
         }
     }
 
+    const seriesItemAssets: AssetDescriptor[] = [];
+    if (input.series !== undefined) {
+        delete ext.series;
+        if (input.series.enabled) {
+            const seenSeriesIds = new Set<string>();
+            const seriesItems: ManifestSeriesItem[] = [];
+            input.series.items.forEach((rawItem, idx) => {
+                const rid = rawItem.resourceId.trim();
+                if (!rid || seenSeriesIds.has(rid)) return;
+                seenSeriesIds.add(rid);
+                let imagePath = "";
+                if (rawItem.image) {
+                    const safeBase = rawItem.image.name.replace(/[^a-zA-Z0-9._-]/g, "_") || `model_${idx + 1}.webp`;
+                    const asset = reuseDuplicateAsset(
+                        {
+                            path:
+                                rawItem.image.pathOverride ||
+                                `${mediaDir}/series/${idx + 1}_${safeBase}`,
+                            file: rawItem.image.file,
+                            skipUpload: rawItem.image.skipUpload,
+                        },
+                        seenAssets,
+                    );
+                    seriesItemAssets.push(asset);
+                    imagePath = asset.path;
+                }
+                const label = rawItem.label?.trim() || "";
+                const subtitle = rawItem.subtitle?.trim() || "";
+                seriesItems.push({
+                    resourceId: rid,
+                    ...(label ? { label } : {}),
+                    ...(subtitle ? { subtitle } : {}),
+                    ...(imagePath ? { image: imagePath } : {}),
+                });
+            });
+            if (seriesItems.length > 0) {
+                const title = input.series.title?.trim() || "";
+                const description = input.series.description?.trim() || "";
+                const bundleTitle = input.series.bundleTitle?.trim() || "";
+                const bundleDescription = input.series.bundleDescription?.trim() || "";
+                ext.series = {
+                    ...(title ? { title } : {}),
+                    ...(description ? { description } : {}),
+                    ...(bundleTitle ? { bundleTitle } : {}),
+                    ...(bundleDescription ? { bundleDescription } : {}),
+                    items: seriesItems,
+                };
+            }
+        }
+    }
+
     let wallpaperConfigJson: string | undefined;
     let wallpaperConfigPath: string | undefined;
     const wallpaperAssets: AssetDescriptor[] = [];
@@ -588,5 +676,6 @@ export function buildManifest(input: ManifestBuildInput): ManifestBuildResult {
         wallpaperConfigJson,
         wallpaperConfigPath,
         wallpaperAssets,
+        seriesItemAssets,
     };
 }

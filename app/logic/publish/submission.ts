@@ -584,6 +584,7 @@ export async function uploadManifestAndAssets({
   allAssets.push(
     ...(await prepareFileAssets(manifest.previewAssets, takenPaths)),
     ...(await prepareFileAssets(manifest.localizedAssets ?? [], takenPaths)),
+    ...(await prepareFileAssets(manifest.seriesItemAssets ?? [], takenPaths)),
   );
 
   if (manifest.iconAsset) {
@@ -739,6 +740,10 @@ export async function upsertManifestAndAssets({
 
   allAssets.push(
     ...(await prepareFileAssets(manifest.localizedAssets ?? [], new Set(allAssets.map(({ path }) => path)))),
+    ...(await prepareFileAssets(
+      (manifest.seriesItemAssets ?? []).filter((asset) => !asset.skipUpload),
+      new Set(allAssets.map(({ path }) => path)),
+    )),
   );
 
   if (manifest.iconAsset && !manifest.iconAsset.skipUpload) {

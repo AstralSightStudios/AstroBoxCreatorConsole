@@ -149,6 +149,12 @@ import {
 import { LinksSection } from "./components/LinksSection";
 import { DownloadsSection } from "./components/DownloadsSection";
 import { ExtSection } from "./components/ExtSection";
+import {
+  createEmptySeriesState,
+  SeriesSection,
+  type SeriesEditorItem,
+  type SeriesEditorState,
+} from "./components/SeriesSection";
 import { CanopusManagerSection } from "./components/CanopusManagerSection";
 import { ForceUpdateSection } from "./components/ForceUpdateSection";
 import { PluginInstallSection } from "./components/PluginInstallSection";
@@ -841,6 +847,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const [paidType, setPaidType] = useState("");
   const [enableAstroBoxCreatorFeatures, setEnableAstroBoxCreatorFeatures] =
     useState(false);
+  const [seriesState, setSeriesState] = useState<SeriesEditorState>(
+    createEmptySeriesState,
+  );
   /**
    * 该资源是否已配置付费平台映射。数据来自下载行里付费映射弹窗加载到的
    * 服务端配置，弹窗没打开过时为 undefined，校验时不据此拦截。
@@ -1738,6 +1747,65 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             name: item.name,
           })),
         );
+        const rawSeries = ext.series;
+        if (
+          rawSeries &&
+          typeof rawSeries === "object" &&
+          Array.isArray(rawSeries.items) &&
+          rawSeries.items.length > 0
+        ) {
+          const hydratedItems: SeriesEditorItem[] = [];
+          rawSeries.items.forEach((entry, idx) => {
+            const rid = String(entry?.resourceId ?? "").trim();
+            if (!rid) return;
+            const imgPath =
+              typeof entry?.image === "string" ? entry.image.trim() : "";
+            const imgPlaceholder: UploadItem | null = imgPath
+              ? createPlaceholder(imgPath, `series-${idx + 1}`)
+              : null;
+            hydratedItems.push({
+              id: `series-hydrated-${idx + 1}`,
+              resourceId: rid,
+              label: typeof entry?.label === "string" ? entry.label : "",
+              subtitle:
+                typeof entry?.subtitle === "string" ? entry.subtitle : "",
+              image: imgPlaceholder,
+            });
+          });
+          setSeriesState({
+            enabled: hydratedItems.length > 0,
+            title: typeof rawSeries.title === "string" ? rawSeries.title : "",
+            description:
+              typeof rawSeries.description === "string"
+                ? rawSeries.description
+                : "",
+            bundleTitle:
+              typeof rawSeries.bundleTitle === "string"
+                ? rawSeries.bundleTitle
+                : "",
+            bundleDescription:
+              typeof rawSeries.bundleDescription === "string"
+                ? rawSeries.bundleDescription
+                : "",
+            items: hydratedItems,
+          });
+          hydratedItems.forEach((seriesItem) => {
+            if (!seriesItem.image) return;
+            const placeholder = seriesItem.image;
+            hydrateMedia(placeholder, (loaded) => {
+              setSeriesState((prev) => ({
+                ...prev,
+                items: prev.items.map((it) =>
+                  it.id === seriesItem.id && it.image?.id === placeholder.id
+                    ? { ...it, image: loaded }
+                    : it,
+                ),
+              }));
+            });
+          });
+        } else {
+          setSeriesState(createEmptySeriesState());
+        }
         setExtRaw(JSON.stringify(extractCustomExt(ext), null, 2));
         setResourceI18n(undefined);
         setRepoInfo({ ...repo });
@@ -1840,6 +1908,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         trialDownloads,
         enableAstroBoxCreatorFeatures,
         bundledResources,
+        series: seriesState,
         ext: parsedExt,
         resourceI18n,
         wallpaper: wallpaperPayload.configJson.trim()
@@ -1865,6 +1934,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       previews,
       resourceI18n,
       resourceType,
+      seriesState,
       trialDownloads,
       wallpaperConfigUrl,
       wallpaperPayload,
@@ -4281,6 +4351,13 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 onPaidMappingStateChange={handlePaidMappingStateChange}
                 onFillAll={fillAllTrialDownloads}
               />}
+              <SeriesSection
+                currentResourceId={itemId}
+                currentResourceName={itemName}
+                currentResourceType={resourceType}
+                series={seriesState}
+                onChange={setSeriesState}
+              />
               <ExtSection
                 extRaw={extRaw}
                 extError={extError}
