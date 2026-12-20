@@ -54,6 +54,7 @@ import {
   useDisplayAccount,
 } from "~/logic/account/store";
 import { hasCreatorPlusOrAbove } from "~/logic/account/permissions";
+import { recordSuccessfulResourceUpload } from "~/config/android-launcher-icon";
 import { listSellerResourceFileKeys } from "~/api/astrobox/order";
 import {
   createCatalogPullRequest,
@@ -2685,6 +2686,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         setRepoInfo(repo);
         setLastManifest(manifestResult);
         setRepoStatus("success");
+        recordSuccessfulResourceUpload();
         setRepoMessage("");
         setRepoOccupiedResource(null);
         toast.success("仓库创建成功，文件已上传。");
@@ -2720,6 +2722,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       setRepoInfo(repo);
       setLastManifest(manifestResult);
       setRepoStatus("success");
+      recordSuccessfulResourceUpload();
       setRepoMessage("");
       setRepoOccupiedResource(null);
       toast.success("仓库文件更新成功。");

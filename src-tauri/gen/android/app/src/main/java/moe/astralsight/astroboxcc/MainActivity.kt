@@ -22,6 +22,7 @@ class MainActivity : TauriActivity() {
     // Tauri 2.11+ no longer wires the plugin lifecycle automatically here;
     // without this call the Android plugins are never initialized ("die").
     getPluginManager().onActivityCreate(this)
+    getPluginManager().load(LauncherIconPlugin::class.java)
     WindowCompat.setDecorFitsSystemWindows(window, false)
     window.isStatusBarContrastEnforced = false
     window.isNavigationBarContrastEnforced = false

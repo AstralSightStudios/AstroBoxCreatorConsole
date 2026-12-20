@@ -10,6 +10,18 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.astrobox_creator_console"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <activity-alias
+            android:name=".MerchantLauncher"
+            android:targetActivity=".MainActivity"
+            android:icon="@drawable/ic_merchant"
+            android:label="商家端"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"

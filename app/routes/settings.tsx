@@ -100,6 +100,12 @@ import {
   type NavSectionConfig,
 } from "~/layout/nav-config";
 import { useAccountState } from "~/logic/account/store";
+import {
+  hasUploadedResource,
+  setMerchantLauncherIcon,
+  useMerchantLauncherIcon,
+} from "~/config/android-launcher-icon";
+import { isAstroboxAdminRole } from "~/logic/account/manage-resource-access";
 import { SectionCard } from "./resource/publish/components/shared";
 
 const EULA_URL = "https://astrobox.online/eula.html";
@@ -846,6 +852,12 @@ export default function Settings({
   const hiddenSections = new Set(hideSections);
   const location = useLocation();
   const accountState = useAccountState();
+  const merchantIcon = useMerchantLauncherIcon();
+  const [launcherIconBusy, setLauncherIconBusy] = useState(false);
+  const canChangeLauncherIcon =
+    Boolean(accountState.astrobox) ||
+    hasUploadedResource() ||
+    isAstroboxAdminRole(accountState.astrobox?.roles);
   const currentEnv = useRepoEnvId();
   const currentReviewMode = useReviewMode();
   const [pending, setPending] = useState<RepoEnvId | null>(null);
@@ -1159,6 +1171,33 @@ export default function Settings({
             roles={navRoles}
           />
         </SectionCard>
+        )}
+
+        {detectPlatformFromUserAgent() === "android" && canChangeLauncherIcon && (
+          <SectionCard
+            title="应用图标"
+            description="将安卓桌面图标切换为商家端样式"
+          >
+            <ToggleRow
+              title="商家端图标"
+              subtitle={merchantIcon ? "当前使用商家端图标" : "当前使用默认应用图标"}
+              checked={merchantIcon}
+              onChange={async (enabled) => {
+                if (launcherIconBusy) return;
+                setLauncherIconBusy(true);
+                try {
+                  await setMerchantLauncherIcon(enabled);
+                  toast.success("应用图标已切换");
+                } catch (error) {
+                  toast.error(
+                    `图标切换失败：${error instanceof Error ? error.message : String(error)}`,
+                  );
+                } finally {
+                  setLauncherIconBusy(false);
+                }
+              }}
+            />
+          </SectionCard>
         )}
 
         {/* 资源仓库环境 */}
