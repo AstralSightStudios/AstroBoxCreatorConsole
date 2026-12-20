@@ -1,12 +1,11 @@
 import { useCcI18n, ccT } from "~/i18n/core";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { GithubLogoIcon } from "@phosphor-icons/react";
 import { Button, Dialog } from "~/components/ScaleAwareThemes";
 import { ScrollArea } from "~/components/scroll-area";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useUiScaleViewport } from "~/components/UiScaleContext";
 import {
-  detectBetaPlatform,
   ignoreBetaBuild,
   isTauriRuntime,
   selectBetaArtifact,
@@ -15,6 +14,7 @@ import {
   type BetaPlatform,
   type BetaUpdatePrompt,
 } from "~/logic/update/update-checker";
+import { useUpdateTarget } from "~/logic/update/use-update-target";
 import { renderCommentMarkdownHtml } from "~/routes/resreview/utils/comment";
 
 interface BetaUpdateAvailableDialogProps {
@@ -51,12 +51,12 @@ export default function BetaUpdateAvailableDialog({
 }: BetaUpdateAvailableDialogProps) {
   const { t } = useCcI18n();
   const { isNarrow } = useUiScaleViewport();
-  const [platform] = useState<BetaPlatform | null>(() => detectBetaPlatform());
+  const { platform, arch, isLoading } = useUpdateTarget(open);
 
   const info = prompt?.info ?? null;
   const artifact = useMemo(
-    () => (info ? selectBetaArtifact(info, platform) : null),
-    [info, platform],
+    () => (info ? selectBetaArtifact(info, platform, arch) : null),
+    [info, platform, arch],
   );
 
   const notesHtml = useMemo(() => {
@@ -126,7 +126,7 @@ export default function BetaUpdateAvailableDialog({
           </div>
         </ScrollArea>
 
-        {artifact ? (
+        {isLoading ? null : artifact ? (
           <p className="mb-3 text-[12px] leading-relaxed text-white/45">
             {t("当前平台（")}{PLATFORM_LABELS[artifact.platform]}{t("）匹配产物：")}{artifact.name}（{formatSize(artifact.size)}）。
           </p>

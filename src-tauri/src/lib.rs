@@ -125,6 +125,11 @@ fn runtime_platform() -> String {
     std::env::consts::OS.to_string()
 }
 
+#[tauri::command]
+fn runtime_arch() -> &'static str {
+    std::env::consts::ARCH
+}
+
 /// 暴露构建期注入的元信息（build.rs 生成 buildinfo.rs），供前端在
 /// 提交 request.json 时附带当前客户端版本与构建来源。
 #[tauri::command]
@@ -684,7 +689,8 @@ pub fn run() {
             logs_archive::export_logs_archive,
             logs_share::prepare_logs_archive,
             logs_share::share_logs_archive,
-            runtime_platform
+            runtime_platform,
+            runtime_arch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

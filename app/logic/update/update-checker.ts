@@ -75,7 +75,7 @@ export interface BetaArtifactInfo {
     buildLabel: string;
     /** 构建版本号；无法解析时为空字符串。 */
     version: string;
-    /** 同一 attempt 下按平台去重后的可下载产物。 */
+    /** 同一 attempt 下按平台去重，macOS 保留各架构的安装包。 */
     artifacts: BetaArtifact[];
 }
 
@@ -298,7 +298,7 @@ interface ParsedBetaAsset {
 
 /**
  * 读取滚动 RC release（`/releases/tags/rc`）并整理出可下载的构建信息。
- * 取附件里最新的 run/attempt，同一平台只保留最新的一个。
+ * 取附件里最新的 run/attempt，保留不同架构的 macOS 包。
  */
 async function requestLatestBetaBuild(): Promise<BetaArtifactInfo | null> {
     try {
@@ -331,15 +331,15 @@ async function requestLatestBetaBuild(): Promise<BetaArtifactInfo | null> {
             (item) => item.parsed.attempt === latestAttempt,
         );
 
-        const byPlatform = new Map<BetaPlatform, BetaArtifact>();
-        for (const item of latest) {
-            if (!byPlatform.has(item.parsed.platform)) {
-                byPlatform.set(item.parsed.platform, item.artifact);
-            }
+        const byTarget = new Map<string, BetaArtifact>();
+        for (const { artifact } of latest) {
+            const key = artifact.platform === "macos"
+                ? `macos-${macPackageArch(artifact.name)}`
+                : artifact.platform;
+            if (!byTarget.has(key)) byTarget.set(key, artifact);
         }
-        if (byPlatform.size === 0) return null;
 
-        const artifacts = [...byPlatform.values()].sort((left, right) =>
+        const artifacts = [...byTarget.values()].sort((left, right) =>
             left.platform.localeCompare(right.platform),
         );
         const releaseId = Number(raw.id);
@@ -496,13 +496,32 @@ export async function checkForBetaUpdate(options?: {
     }
 }
 
-/** 根据当前平台选择要下载的产物；无法确定平台时仅接受唯一产物。 */
+export type MacArch = "x86_64" | "aarch64";
+
+function macPackageArch(name: string): MacArch | "universal" | null {
+    if (/(?:^|[-_. ])(?:x86_64|x64|amd64|intel)(?:[-_. ]|$)/i.test(name)) return "x86_64";
+    if (/(?:^|[-_. ])(?:aarch64|arm64)(?:[-_. ]|$)/i.test(name)) return "aarch64";
+    if (/(?:^|[-_. ])universal2?(?:[-_. ]|$)/i.test(name)) return "universal";
+    return null;
+}
+
+// 架构未知时只能自动选择明确标为通用的包，避免误下唯一的异构 DMG。
+function selectMacPackage<T extends { name: string }>(packages: T[], arch: MacArch | null): T | null {
+    const exact = arch && packages.find((item) => macPackageArch(item.name) === arch);
+    return exact ?? packages.find((item) => macPackageArch(item.name) === "universal") ?? null;
+}
+
 export function selectBetaArtifact(
     info: BetaArtifactInfo,
     platform: BetaPlatform | null = detectBetaPlatform(),
+    arch: MacArch | null = null,
 ): BetaArtifact | null {
+    if (platform === "macos") {
+        return selectMacPackage(info.artifacts.filter((item) => item.platform === "macos"), arch);
+    }
     if (!platform) {
-        return info.artifacts.length === 1 ? info.artifacts[0] : null;
+        return info.artifacts.length === 1 && info.artifacts[0].platform !== "macos"
+            ? info.artifacts[0] : null;
     }
     return (
         info.artifacts.find((artifact) => artifact.platform === platform) ?? null
@@ -526,19 +545,27 @@ export function inferUpdateAssetPlatform(name: string): BetaPlatform | null {
     return null;
 }
 
-/** 根据当前平台选择 release 附件；无匹配且仅有一个附件时用它，否则 null。 */
+/** macOS 必须匹配架构，其他平台保留原有的单附件回退。 */
 export function selectUpdateAsset(
     assets: UpdateAsset[],
     platform: BetaPlatform | null = detectBetaPlatform(),
+    arch: MacArch | null = null,
 ): UpdateAsset | null {
     if (!assets || assets.length === 0) return null;
+    if (platform === "macos") {
+        return selectMacPackage(
+            assets.filter((item) => inferUpdateAssetPlatform(item.name) === "macos"),
+            arch,
+        );
+    }
     if (platform) {
         const matched = assets.find(
             (asset) => inferUpdateAssetPlatform(asset.name) === platform,
         );
         if (matched) return matched;
     }
-    return assets.length === 1 ? assets[0] : null;
+    return assets.length === 1 && inferUpdateAssetPlatform(assets[0].name) !== "macos"
+        ? assets[0] : null;
 }
 
 /**
@@ -547,8 +574,9 @@ export function selectUpdateAsset(
 export function resolveUpdateDownloadUrl(
     info: Pick<UpdateInfo, "assets" | "htmlUrl">,
     platform: BetaPlatform | null = detectBetaPlatform(),
+    arch: MacArch | null = null,
 ): string {
-    return selectUpdateAsset(info.assets ?? [], platform)?.downloadUrl || info.htmlUrl;
+    return selectUpdateAsset(info.assets ?? [], platform, arch)?.downloadUrl || info.htmlUrl;
 }
 
 /** 从 WebView 的 UA 推断当前平台。 */
