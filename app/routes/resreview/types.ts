@@ -40,6 +40,8 @@ export interface PrResourcePreview {
   request?: {
     mode: "create" | "edit" | "delete";
     originalId?: string | null;
+    /** 系列/合集依赖的子资源 ID 列表；子资源全部过审入库后系列才会自动上架。 */
+    depends_on_resources?: string[];
     /** staging 提交 request.json 附带的提交客户端信息（历史提交可能缺失）。 */
     client?: SubmissionClientInfo | null;
   };

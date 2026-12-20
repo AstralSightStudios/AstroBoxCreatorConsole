@@ -17,11 +17,14 @@ import { EyeSlash } from "@phosphor-icons/react";
 import { hasClearNsfwCover, inspectNsfw, visibleTags } from "~/logic/publish/nsfw";
 import { formatVisibilityLabel, inspectVisibility } from "~/logic/publish/visibility";
 import { pickRatioAuthorName, usePaidRatioStatus } from "../utils/paid-ratio";
+import type { Reviewer } from "~/api/astrobox/reviewer";
 import type { PrResourcePreview } from "../types";
+import type { SeriesCrossIndex } from "../series-review";
 import { ResourceDownloadsSection } from "./ResourceDownloadsSection";
 import { ResourceImagesSection } from "./ResourceImagesSection";
 import { ResourceI18nReview } from "./ResourceI18nReview";
 import { BundledResourcesSection } from "./BundledResourcesSection";
+import { SeriesReviewSection } from "./SeriesReviewSection";
 
 // --- Helpers ---
 
@@ -80,6 +83,13 @@ export function ResourceDetailTab({
   imageHighlight,
   onImageHighlightHandled,
   imagesEnabled = true,
+  seriesPrNumber,
+  seriesCrossIndex,
+  seriesCrossIndexLoading,
+  reviewer,
+  allowDirect,
+  auditMode,
+  onChildPrClosed,
 }: {
   resources: PrResourcePreview[];
   /** 回查资源 ID：多资源 PR 默认切到目标行，并在标签上标记回查目标。 */
@@ -92,6 +102,13 @@ export function ResourceDetailTab({
    * 图片等 loading 结束再开始下载，避免和收尾请求抢带宽。
    */
   imagesEnabled?: boolean;
+  seriesPrNumber?: number;
+  seriesCrossIndex?: SeriesCrossIndex;
+  seriesCrossIndexLoading?: boolean;
+  reviewer?: Reviewer;
+  allowDirect?: boolean;
+  auditMode?: boolean;
+  onChildPrClosed?: (prNumber: number) => void;
 }) {
   const { t } = useCcI18n();
   const focusIndex = useMemo(() => {
@@ -130,6 +147,13 @@ export function ResourceDetailTab({
           imageHighlight={imageHighlight}
           onImageHighlightHandled={onImageHighlightHandled}
           imagesEnabled={imagesEnabled}
+          seriesPrNumber={seriesPrNumber}
+          seriesCrossIndex={seriesCrossIndex}
+          seriesCrossIndexLoading={seriesCrossIndexLoading}
+          reviewer={reviewer}
+          allowDirect={allowDirect}
+          auditMode={auditMode}
+          onChildPrClosed={onChildPrClosed}
         />
       </div>
     );
@@ -165,6 +189,13 @@ export function ResourceDetailTab({
         imageHighlight={imageHighlight}
         onImageHighlightHandled={onImageHighlightHandled}
         imagesEnabled={imagesEnabled}
+        seriesPrNumber={seriesPrNumber}
+        seriesCrossIndex={seriesCrossIndex}
+        seriesCrossIndexLoading={seriesCrossIndexLoading}
+        reviewer={reviewer}
+        allowDirect={allowDirect}
+        auditMode={auditMode}
+        onChildPrClosed={onChildPrClosed}
       />
     </div>
   );
@@ -177,11 +208,25 @@ function ResourceDetailView({
   imageHighlight,
   onImageHighlightHandled,
   imagesEnabled,
+  seriesPrNumber,
+  seriesCrossIndex,
+  seriesCrossIndexLoading,
+  reviewer,
+  allowDirect,
+  auditMode,
+  onChildPrClosed,
 }: {
   resource: PrResourcePreview;
   imageHighlight?: string | null;
   onImageHighlightHandled?: () => void;
   imagesEnabled: boolean;
+  seriesPrNumber?: number;
+  seriesCrossIndex?: SeriesCrossIndex;
+  seriesCrossIndexLoading?: boolean;
+  reviewer?: Reviewer;
+  allowDirect?: boolean;
+  auditMode?: boolean;
+  onChildPrClosed?: (prNumber: number) => void;
 }) {
   const { t } = useCcI18n();
   const navigate = useNavigate();
@@ -256,6 +301,18 @@ function ResourceDetailView({
         </div>
       )}
 
+      {/* 系列成员展示与联动快审区块（独立系列或包含 ext.series 时显示） */}
+      <SeriesReviewSection
+        resource={resource}
+        seriesPrNumber={seriesPrNumber}
+        seriesCrossIndex={seriesCrossIndex}
+        seriesCrossIndexLoading={seriesCrossIndexLoading}
+        reviewer={reviewer}
+        allowDirect={allowDirect}
+        auditMode={auditMode}
+        onChildPrClosed={onChildPrClosed}
+      />
+
       {/* Resource Info Grid (2 columns) */}
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <InfoCell label={t("资源仓库")}>
@@ -282,7 +339,14 @@ function ResourceDetailView({
 
       {/* Resource Info + Devices (2 columns on xl) */}
       {/* grid 子项默认 min-width:auto，长 ID / 徽章会撑破列宽，必须显式 min-w-0 */}
-      <div className="grid min-w-0 gap-3 xl:grid-cols-2">
+      <div
+        className={`grid min-w-0 gap-3 ${
+          (manifestItem?.restype || entry.restype) === "series" &&
+          resource.packages.length === 0
+            ? ""
+            : "xl:grid-cols-2"
+        }`}
+      >
         {/* Resource Info Section */}
         <div className="min-w-0 rounded-lg border border-white/10 bg-black/20 p-3">
           <div className="mb-2 text-xs font-semibold text-white/55">{t("资源信息")}</div>
@@ -501,7 +565,10 @@ function ResourceDetailView({
           </div>
         </div>
 
-        <ResourceDownloadsSection resource={resource} />
+        {((manifestItem?.restype || entry.restype) !== "series" ||
+          resource.packages.length > 0) && (
+          <ResourceDownloadsSection resource={resource} />
+        )}
       </div>
 
       <ResourceI18nReview resource={resource} imagesEnabled={imagesEnabled} />

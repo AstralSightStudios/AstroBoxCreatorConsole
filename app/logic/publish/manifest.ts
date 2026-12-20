@@ -543,7 +543,7 @@ export function buildManifest(input: ManifestBuildInput): ManifestBuildResult {
         });
     }
     delete ext.bundledResources;
-    if (bundledEntries.length > 0) {
+    if (input.resourceType !== "series" && bundledEntries.length > 0) {
         ext.bundledResources = {};
         // AstroBox-NG 的 ManifestBundledResourceV2 只有 type/id/provider：
         // 插件名与资源 ID 一律写入 id，写 name 会被 NG 直接丢弃。
@@ -566,8 +566,8 @@ export function buildManifest(input: ManifestBuildInput): ManifestBuildResult {
     }
 
     const seriesItemAssets: AssetDescriptor[] = [];
-    if (input.series !== undefined) {
-        delete ext.series;
+    delete ext.series;
+    if (input.resourceType === "series" && input.series !== undefined) {
         if (input.series.enabled) {
             const seenSeriesIds = new Set<string>();
             const seriesItems: ManifestSeriesItem[] = [];

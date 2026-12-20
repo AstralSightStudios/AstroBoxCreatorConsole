@@ -16,6 +16,7 @@ import type {
   GithubPullFile,
 } from "~/api/github/pr-review";
 import { useAccountState } from "~/logic/account/store";
+import { getGithubReadToken } from "~/logic/account/github-tokens";
 import type { CcNoticeDeliveryStatus } from "~/logic/inbox/send";
 import { deriveReviewStatus } from "~/logic/publish/review-status";
 import { FileEntry } from "./FileEntry";
@@ -28,6 +29,9 @@ import { CommentComposer, type ReplyTarget, type EditingTarget, type NoticeDraft
 import { RepoFileChanges } from "./RepoFileChanges";
 import { CatalogRowChanges } from "./CatalogRowChanges";
 import { LoadingIndicator } from "./LoadingIndicator";
+import { ResourceParentSeriesBanner } from "./ResourceParentSeriesBanner";
+import { useSeriesReviewIndex } from "../series-review";
+import type { ReviewPullRequest } from "../source";
 import type { PrResourcePreview, RepoFileChangeInfo } from "../types";
 
 export interface PullRequestReviewViewProps {
@@ -38,6 +42,8 @@ export interface PullRequestReviewViewProps {
   auditBaselineError?: string;
   focusResourceId?: string | null;
   openPull: GithubPullRequest | null;
+  pulls?: ReviewPullRequest[];
+  onChildPrClosed?: (prNumber: number) => void;
   openStatus: ReturnType<typeof deriveReviewStatus>;
   openComments: GithubIssueComment[];
   openCommits: GithubPullCommit[];
@@ -132,6 +138,20 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
   } = props;
 
   const accountState = useAccountState();
+  const githubReadToken = useMemo(
+    () => getGithubReadToken() || "",
+    [accountState],
+  );
+  const resourcePullList = useMemo(
+    () => (props.pulls ?? []).filter((p) => p.source === "resource"),
+    [props.pulls],
+  );
+  const seriesCrossQuery = useSeriesReviewIndex({
+    enabled: !auditMode && Boolean(openPull),
+    pulls: resourcePullList,
+    token: githubReadToken,
+    currentAuthorLogin: openPull?.user?.login,
+  });
   const [tabValue, setTabValue] = useState("resources");
   // 自动检查在打开 PR 时就开始跑：合并前必须完成检查，不能等用户点到该标签页。
   // 其余标签页仍在首次访问时才加载，之后保留结果避免切换时重置或重复加载。
@@ -227,6 +247,14 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
         />
       </div>
 
+      {!auditMode && (
+        <ResourceParentSeriesBanner
+          currentPrNumber={openPull?.number}
+          resources={resourcePreviews}
+          seriesCrossIndex={seriesCrossQuery.data}
+        />
+      )}
+
       {!auditMode && openStatus.implicitFollowUp && (
         <div className="flex items-start gap-2.5 rounded-[12px] border border-sky-400/25 bg-sky-500/10 px-4 py-2.5 text-sm text-sky-100">
           <Info size={16} weight="duotone" className="mt-0.5 shrink-0 text-sky-300" />
@@ -296,6 +324,13 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                   imageHighlight={imageHighlight}
                   onImageHighlightHandled={clearImageHighlight}
                   imagesEnabled={!loadingDetail}
+                  seriesPrNumber={openPull?.number}
+                  seriesCrossIndex={seriesCrossQuery.data}
+                  seriesCrossIndexLoading={seriesCrossQuery.isLoading}
+                  reviewer={props.reviewer}
+                  allowDirect={props.allowDirect}
+                  auditMode={auditMode}
+                  onChildPrClosed={props.onChildPrClosed}
                 />
               )}
             </Tabs.Content>

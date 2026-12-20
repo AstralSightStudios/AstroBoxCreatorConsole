@@ -2023,6 +2023,9 @@ function ReviewPage() {
                       setCompletedDispatchAction(action);
                     }
                   }}
+                  onChildPrClosed={(childPrNumber) => {
+                    resources.removeClosed(childPrNumber);
+                  }}
                   isDesktop={isDesktop}
                   auditMode={auditMode}
                   auditBaselineError={auditBaselineError}

@@ -288,6 +288,15 @@ export function inspectManifestStructure(manifest: unknown): ManifestSchemaIssue
   } else if (isRecord(manifest.ext)) {
     issues.push(...inspectResourceI18n(manifest.ext.i18n).issues.map((detail) => error("ext.i18n", detail)));
     if (has(manifest.ext, "series") && manifest.ext.series !== null) {
+      const restype = isRecord(manifest.item) ? manifest.item.restype : "";
+      if (restype && restype !== "series") {
+        issues.push(
+          error(
+            "ext.series",
+            "仅系列类型（series）支持配置 ext.series，普通资源请使用捆绑资源（bundledResources）",
+          ),
+        );
+      }
       const rawSeries = manifest.ext.series;
       if (!isRecord(rawSeries)) {
         issues.push(error("ext.series", `必须是对象，当前为 ${typeName(rawSeries)}`));

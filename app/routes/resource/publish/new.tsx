@@ -1925,8 +1925,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         downloads: isSeriesResource ? [] : downloads,
         trialDownloads: isSeriesResource ? [] : trialDownloads,
         enableAstroBoxCreatorFeatures,
-        bundledResources,
-        series: isSeriesResource ? { ...seriesState, enabled: true } : seriesState,
+        bundledResources: isSeriesResource ? [] : bundledResources,
+        series: isSeriesResource ? { ...seriesState, enabled: true } : undefined,
         ext: parsedExt,
         resourceI18n,
         wallpaper:
@@ -4541,22 +4541,22 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 onPaidMappingStateChange={handlePaidMappingStateChange}
                 onFillAll={fillAllTrialDownloads}
               />}
-              <SeriesSection
-                currentResourceId={itemId}
-                currentResourceName={itemName}
-                currentResourceType={resourceType}
-                series={seriesState}
-                standalone={isSeriesResource}
-                onCreateChildResource={
-                  isSeriesResource && !isEditMode
-                    ? () => void handleCreateChildForSeries()
-                    : undefined
-                }
-                onAggregatedDevicesChange={
-                  isSeriesResource ? setSeriesAggregatedDevices : undefined
-                }
-                onChange={setSeriesState}
-              />
+              {isSeriesResource && (
+                <SeriesSection
+                  currentResourceId={itemId}
+                  currentResourceName={itemName}
+                  currentResourceType={resourceType}
+                  series={seriesState}
+                  standalone
+                  onCreateChildResource={
+                    !isEditMode
+                      ? () => void handleCreateChildForSeries()
+                      : undefined
+                  }
+                  onAggregatedDevicesChange={setSeriesAggregatedDevices}
+                  onChange={setSeriesState}
+                />
+              )}
               <ExtSection
                 extRaw={extRaw}
                 extError={extError}
@@ -4564,6 +4564,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                   enableAstroBoxCreatorFeatures
                 }
                 bundledResources={bundledResources}
+                hideBundledResources={isSeriesResource}
                 selfResourceId={itemId}
                 onAddBundledResources={handleAddBundledResources}
                 onRemoveBundledResource={handleRemoveBundledResource}

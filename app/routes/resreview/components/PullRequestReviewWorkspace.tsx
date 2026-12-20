@@ -23,6 +23,7 @@ interface PullRequestReviewWorkspaceProps {
   onRefreshDetail?: () => void;
   topBanner?: React.ReactNode;
   onCaseActionDone?: (action: string) => void;
+  onChildPrClosed?: (prNumber: number) => void;
   isDesktop: boolean;
   auditMode?: boolean;
   auditBaselineError?: string;
@@ -138,6 +139,8 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
               auditBaselineError={props.auditBaselineError}
               focusResourceId={props.focusResourceId}
               openPull={props.openPull}
+              pulls={props.pulls}
+              onChildPrClosed={props.onChildPrClosed}
               openStatus={props.openStatus}
               openComments={props.openComments}
               openCommits={props.openCommits}

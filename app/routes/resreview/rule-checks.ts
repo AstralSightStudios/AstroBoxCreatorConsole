@@ -1,4 +1,5 @@
 import { buildRuleCheckCacheKey } from "./rule-check-cache";
+import { isAbsoluteAssetUrl } from "./utils";
 import { inspectResourceI18n, localizedImagePaths } from "~/logic/publish/resource-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { PUBLISH_CONFIG } from "~/config/publish";
@@ -2119,6 +2120,70 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
         ? "未能读取完整文件树"
         : missing.length ? `缺失文件：${missing.join("、")}` : `${translatedPaths.length} 个多语言图片文件均存在`,
     });
+  }
+
+  // --- check: 系列成员结构与 1:1 型号图存在性 ---
+  const rawSeriesExt: unknown = manifest?.ext?.series;
+  if (restype !== "series" && rawSeriesExt != null) {
+    checks.push({
+      title: "非系列资源不可配置 ext.series",
+      status: "fail",
+      detail:
+        "仅系列类型（series）允许配置 ext.series，普通资源请使用捆绑资源（bundledResources）避免与捆绑安装冲突",
+    });
+  } else if (restype === "series") {
+    const seriesRecord =
+      rawSeriesExt &&
+      typeof rawSeriesExt === "object" &&
+      !Array.isArray(rawSeriesExt)
+        ? (rawSeriesExt as Record<string, unknown>)
+        : null;
+    const seriesItems = Array.isArray(seriesRecord?.items)
+      ? (seriesRecord.items as Array<Record<string, unknown>>)
+      : [];
+    const seenIds = new Set<string>();
+    const validIds: string[] = [];
+    const imagePaths: string[] = [];
+    const selfIdLower = (manifestId || csvId || "").trim().toLowerCase();
+    let hasSelfRef = false;
+    for (const rawItem of seriesItems) {
+      if (!rawItem || typeof rawItem !== "object") continue;
+      const rid = String(rawItem.resourceId ?? "").trim();
+      if (!rid) continue;
+      const key = rid.toLowerCase();
+      if (selfIdLower && key === selfIdLower) hasSelfRef = true;
+      if (!seenIds.has(key)) {
+        seenIds.add(key);
+        validIds.push(rid);
+      }
+      const img = typeof rawItem.image === "string" ? rawItem.image.trim() : "";
+      if (img && !isAbsoluteAssetUrl(img)) {
+        imagePaths.push(img.replace(/^\/+/, ""));
+      }
+    }
+    const selfRefError = restype === "series" && hasSelfRef;
+    checks.push({
+      title: "系列绑定型号列表有效",
+      status: validIds.length < 2 || selfRefError ? "fail" : "pass",
+      detail: selfRefError
+        ? "独立系列资源不能将自身作为子型号绑定"
+        : validIds.length < 2
+          ? `系列至少需要绑定 2 个有效子型号（当前 ${validIds.length} 个）`
+          : `已绑定 ${validIds.length} 个有效子型号`,
+    });
+    if (imagePaths.length > 0) {
+      const missingSeriesImages = imagePaths.filter((p) => !sizeMap.has(p));
+      const cannotVerify = !repoExists || (missingSeriesImages.length > 0 && repoTruncated);
+      checks.push({
+        title: "系列 1:1 型号图文件存在性",
+        status: cannotVerify ? "manual" : missingSeriesImages.length > 0 ? "fail" : "pass",
+        detail: cannotVerify
+          ? "未能读取完整文件树"
+          : missingSeriesImages.length > 0
+            ? `缺失型号图：${missingSeriesImages.join("、")}`
+            : `${imagePaths.length} 张 1:1 型号图均存在`,
+      });
+    }
   }
 
   // --- check: versionCode 随包体更新（warn，非强制） ---

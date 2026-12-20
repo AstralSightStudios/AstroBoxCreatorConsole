@@ -48,6 +48,8 @@ interface ExtSectionProps {
   extError: string;
   enableAstroBoxCreatorFeatures: boolean;
   bundledResources: BundledResourceInput[];
+  /** 系列类型不直接安装，隐藏捆绑资源配置避免概念冲突。 */
+  hideBundledResources?: boolean;
   selfResourceId?: string;
   onAddBundledResources: (resources: BundledResourceInput[]) => void;
   onRemoveBundledResource: (id: string) => void;
@@ -139,6 +141,7 @@ export function ExtSection({
   extError,
   enableAstroBoxCreatorFeatures,
   bundledResources,
+  hideBundledResources = false,
   selfResourceId,
   onAddBundledResources,
   onRemoveBundledResource,
@@ -424,6 +427,7 @@ export function ExtSection({
           </div>
         </div>
 
+        {!hideBundledResources && (
         <div className="min-w-0 rounded-lg border border-white/10 bg-black/20 px-3 py-3">
           <div className="flex items-start justify-between gap-3 pb-1">
             <div className="flex min-w-0 flex-col gap-1">
@@ -513,6 +517,7 @@ export function ExtSection({
             </div>
           )}
         </div>
+        )}
 
         {extError && <p className="px-1 text-xs text-red-400">{extError}</p>}
       </div>
