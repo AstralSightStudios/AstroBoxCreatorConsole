@@ -1,6 +1,8 @@
 import { basename as tauriBasename } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
+import { toast } from "sonner";
+import { log } from "~/logic/logging";
 import { isTauriRuntime } from "~/logic/update/update-checker";
 import { isSvgContent } from "./pre-publish-checks";
 
@@ -180,6 +182,49 @@ export function acceptToExtensions(accept?: string): string[] {
   return Array.from(new Set(result));
 }
 
+/**
+ * Android 上 tauri-plugin-dialog 会把 filters 里的扩展名经 MimeTypeMap 转成 MIME，
+ * 系统不认识的扩展名（canopus/rpk/crpack/face/mwz）会被直接丢弃，导致自定义包体
+ * 在系统选择器里选不了。因此移动端 WebView 下放开原生过滤器，改由 JS 侧兜底校验。
+ */
+function isAndroidTauriRuntime(): boolean {
+  return (
+    isTauriRuntime() &&
+    typeof navigator !== "undefined" &&
+    /Android/i.test(navigator.userAgent)
+  );
+}
+
+/**
+ * Android 放行全部文件后的兜底校验：只接受 accept 中列出的扩展名。
+ * 无后缀文件（content:// 只给出数字 ID 且魔数无法识别时）直接放行，避免误杀
+ * 自定义包体，包内容仍由后续的业务校验负责。
+ */
+function filterByAccept(files: File[], accept?: string): File[] {
+  const allowed = acceptToExtensions(accept);
+  if (allowed.length === 0) return files;
+  const allowedSet = new Set(allowed);
+  const accepted: File[] = [];
+  const rejected: string[] = [];
+  for (const file of files) {
+    const dot = file.name.lastIndexOf(".");
+    if (dot < 0 || dot === file.name.length - 1) {
+      accepted.push(file);
+      continue;
+    }
+    const ext = file.name.slice(dot + 1).toLowerCase();
+    if (allowedSet.has(ext)) accepted.push(file);
+    else rejected.push(file.name);
+  }
+  if (rejected.length > 0) {
+    log.warn("file-picker", "Android 选择器返回的文件类型不在允许范围，已忽略", {
+      data: { rejected, allowed },
+    });
+    toast.error(`不支持的文件类型：${rejected.join("、")}`);
+  }
+  return accepted;
+}
+
 export interface PickFilesOptions {
   multiple?: boolean;
   /** 逗号分隔的扩展名/MIME，如 "png,jpg" 或 "image/*"。 */
@@ -194,7 +239,9 @@ export interface PickFilesOptions {
  */
 export async function pickFiles(options: PickFilesOptions = {}): Promise<File[]> {
   if (isTauriRuntime()) {
-    const extensions = acceptToExtensions(options.accept);
+    const android = isAndroidTauriRuntime();
+    // Android 的 dialog 插件按 MIME 过滤会丢弃未知扩展名，这里放开交给 JS 兜底
+    const extensions = android ? [] : acceptToExtensions(options.accept);
     const result = await open({
       multiple: options.multiple ?? false,
       title: options.title,
@@ -206,9 +253,25 @@ export async function pickFiles(options: PickFilesOptions = {}): Promise<File[]>
     const paths = Array.isArray(result) ? result : [result];
     const files: File[] = [];
     for (const path of paths) {
-      files.push(await pathToFile(path));
+      try {
+        files.push(await pathToFile(path));
+      } catch (error) {
+        log.error("file-picker", "读取选中文件失败", {
+          data: { path: basenameFromPath(path), error: String(error) },
+        });
+        toast.error("无法读取所选文件，请重新选择");
+      }
     }
-    return files;
+    log.info("file-picker", "原生对话框选文件完成", {
+      data: {
+        android,
+        multiple: options.multiple ?? false,
+        accept: options.accept ?? null,
+        count: files.length,
+        names: files.map((file) => file.name),
+      },
+    });
+    return android ? filterByAccept(files, options.accept) : files;
   }
 
   return new Promise<File[]>((resolve) => {
