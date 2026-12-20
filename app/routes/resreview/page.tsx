@@ -2023,8 +2023,13 @@ function ReviewPage() {
                       setCompletedDispatchAction(action);
                     }
                   }}
-                  onChildPrClosed={(childPrNumber) => {
+                  onChildPrClosed={(childPrNumber, meta) => {
                     resources.removeClosed(childPrNumber);
+                    void notifyCc({
+                      subtype: "review-approved",
+                      prNumber: childPrNumber,
+                      createMode: meta?.createMode,
+                    });
                   }}
                   isDesktop={isDesktop}
                   auditMode={auditMode}

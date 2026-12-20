@@ -2736,7 +2736,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       }
 
       // 加密了却没在同一资源 ID 下配 SKU，服务端会当成免费资源发放密钥，先让创作者确认。
-      if (!options.skipUnpaidEncryptionCheck) {
+      if (!isSeriesResource && !options.skipUnpaidEncryptionCheck) {
         setRepoMessage(t("正在检查加密包体的付费配置..."));
         const unpaid = await checkUnpaidEncryption(
           itemId,
@@ -2764,7 +2764,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       //
       // SKU 配置要求 CreatorPlus，非会员不可能配置成功；跳过查询，避免接口
       // 返回 403 后触发一次无意义的 token 续期。
-      if (!options.skipPaidTypeCheck && isVip) {
+      if (!isSeriesResource && !options.skipPaidTypeCheck && isVip) {
         setRepoMessage(t("正在检查付费 SKU 与付费类型..."));
         const paidCheck = await checkPaidTypeConsistency(
           itemId,
@@ -4554,7 +4554,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                       : undefined
                   }
                   onAggregatedDevicesChange={setSeriesAggregatedDevices}
-                  onChange={setSeriesState}
+                  onChange={(updater) => {
+                    setSeriesState(updater);
+                    invalidateUploadedAssets(t("系列型号配置已变更"));
+                  }}
                 />
               )}
               <ExtSection

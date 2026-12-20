@@ -108,7 +108,7 @@ export function ResourceDetailTab({
   reviewer?: Reviewer;
   allowDirect?: boolean;
   auditMode?: boolean;
-  onChildPrClosed?: (prNumber: number) => void;
+  onChildPrClosed?: (prNumber: number, meta?: { createMode?: boolean }) => void;
 }) {
   const { t } = useCcI18n();
   const focusIndex = useMemo(() => {
@@ -226,7 +226,7 @@ function ResourceDetailView({
   reviewer?: Reviewer;
   allowDirect?: boolean;
   auditMode?: boolean;
-  onChildPrClosed?: (prNumber: number) => void;
+  onChildPrClosed?: (prNumber: number, meta?: { createMode?: boolean }) => void;
 }) {
   const { t } = useCcI18n();
   const navigate = useNavigate();

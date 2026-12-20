@@ -308,7 +308,7 @@ export interface SeriesReviewSectionProps {
   reviewer?: Reviewer;
   allowDirect?: boolean;
   auditMode?: boolean;
-  onChildPrClosed?: (prNumber: number) => void;
+  onChildPrClosed?: (prNumber: number, meta?: { createMode?: boolean }) => void;
 }
 
 export function SeriesReviewSection({
@@ -343,6 +343,10 @@ export function SeriesReviewSection({
   const [approvedPrMap, setApprovedPrMap] = useState<
     Record<number, "queued" | "merged">
   >({});
+  /** 本次会话中刚直接合入的子资源 ID（小写），在仓库 Action 写完 index_v2.csv 前避免误判为「未找到」。 */
+  const [mergedResourceIds, setMergedResourceIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   // 批量批准确认弹窗状态
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
@@ -396,13 +400,16 @@ export function SeriesReviewSection({
             )
           : "public";
 
-      const status: "self" | "in_review" | "published" | "missing" = isSelf
-        ? "self"
-        : openMeta
-          ? "in_review"
-          : published
-            ? "published"
-            : "missing";
+      const status: "self" | "in_review" | "published" | "merged_syncing" | "missing" =
+        isSelf
+          ? "self"
+          : openMeta
+            ? "in_review"
+            : published
+              ? "published"
+              : mergedResourceIds.has(key)
+                ? "merged_syncing"
+                : "missing";
 
       return {
         item,
@@ -437,7 +444,7 @@ export function SeriesReviewSection({
           .filter(Boolean).length,
       };
     });
-  }, [items, resource, seriesCrossIndex]);
+  }, [items, mergedResourceIds, resource, seriesCrossIndex]);
 
   const pendingChildMetas = useMemo(() => {
     const seen = new Set<number>();
@@ -515,10 +522,13 @@ export function SeriesReviewSection({
       });
       setApprovedPrMap((prev) => ({ ...prev, [prNum]: res.kind }));
       if (res.kind === "merged") {
+        setMergedResourceIds((prev) =>
+          new Set(prev).add(meta.entry.id.trim().toLowerCase()),
+        );
         toast.success(
           t("seriesReview.childMergedToast", [prNum, meta.entry.name || meta.entry.id]),
         );
-        onChildPrClosed?.(prNum);
+        onChildPrClosed?.(prNum, { createMode: meta.request.mode === "create" });
       } else {
         toast.success(
           t("seriesReview.childQueuedToast", [prNum, meta.entry.name || meta.entry.id]),
@@ -590,7 +600,10 @@ export function SeriesReviewSection({
         });
         setApprovedPrMap((prev) => ({ ...prev, [prNum]: res.kind }));
         if (res.kind === "merged") {
-          onChildPrClosed?.(prNum);
+          setMergedResourceIds((prev) =>
+            new Set(prev).add(meta.entry.id.trim().toLowerCase()),
+          );
+          onChildPrClosed?.(prNum, { createMode: meta.request.mode === "create" });
         }
         succeeded += 1;
       } catch (err) {
@@ -813,6 +826,12 @@ export function SeriesReviewSection({
                       <Badge color="green" variant="soft" size="1">
                         <CheckCircleIcon size={11} weight="fill" />
                         {t("seriesReview.statusPublished")}
+                      </Badge>
+                    )}
+                    {m.status === "merged_syncing" && (
+                      <Badge color="green" variant="soft" size="1">
+                        <CheckCircleIcon size={11} weight="fill" />
+                        {t("seriesReview.childMergedBadge")}
                       </Badge>
                     )}
                     {m.status === "in_review" && childPrNum !== undefined && (

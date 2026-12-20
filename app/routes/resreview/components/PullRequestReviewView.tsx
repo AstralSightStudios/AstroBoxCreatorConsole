@@ -43,7 +43,7 @@ export interface PullRequestReviewViewProps {
   focusResourceId?: string | null;
   openPull: GithubPullRequest | null;
   pulls?: ReviewPullRequest[];
-  onChildPrClosed?: (prNumber: number) => void;
+  onChildPrClosed?: (prNumber: number, meta?: { createMode?: boolean }) => void;
   openStatus: ReturnType<typeof deriveReviewStatus>;
   openComments: GithubIssueComment[];
   openCommits: GithubPullCommit[];

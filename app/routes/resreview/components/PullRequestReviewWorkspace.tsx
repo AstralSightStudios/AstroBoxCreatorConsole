@@ -23,7 +23,7 @@ interface PullRequestReviewWorkspaceProps {
   onRefreshDetail?: () => void;
   topBanner?: React.ReactNode;
   onCaseActionDone?: (action: string) => void;
-  onChildPrClosed?: (prNumber: number) => void;
+  onChildPrClosed?: (prNumber: number, meta?: { createMode?: boolean }) => void;
   isDesktop: boolean;
   auditMode?: boolean;
   auditBaselineError?: string;
