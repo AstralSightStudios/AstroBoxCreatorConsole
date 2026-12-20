@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge, Select } from "@radix-ui/themes";
 import { Button, Dialog, TextArea } from "~/components/ScaleAwareThemes";
 import { toast } from "sonner";
+import { useUiScaleViewport } from "~/components/UiScaleContext";
 import {
   levels,
   ReviewerApi,
@@ -25,6 +26,69 @@ function useMembers(actor: Reviewer, enabled: boolean, fresh = false) {
     gcTime: 60_000,
   });
 }
+
+const MIN_DRAFT_HEIGHT = 72;
+
+function ReviewDraftArea({ value, onChange, placeholder }: {
+  value: string;
+  onChange: (text: string) => void;
+  placeholder: string;
+}) {
+  const { factor, logicalHeight } = useUiScaleViewport();
+  const [height, setHeight] = useState(MIN_DRAFT_HEIGHT);
+  const drag = useRef<{ id: number; y: number; height: number } | null>(null);
+  const maxHeight = Math.max(160, Math.floor(logicalHeight * 0.6));
+  const visibleHeight = Math.min(height, maxHeight);
+  const resize = (next: number) =>
+    setHeight(Math.max(MIN_DRAFT_HEIGHT, Math.min(maxHeight, Math.round(next))));
+
+  return (
+    <>
+      <TextArea
+        rows={3}
+        maxLength={1500}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        resize="none"
+        style={{ height: visibleHeight }}
+      />
+      <div
+        role="separator"
+        tabIndex={0}
+        aria-label="调整审核回复框高度"
+        aria-valuemin={MIN_DRAFT_HEIGHT}
+        aria-valuemax={maxHeight}
+        aria-valuenow={visibleHeight}
+        title="上下拖动调整回复框高度"
+        className="flex h-7 cursor-ns-resize touch-none select-none items-center justify-center text-white/40 hover:bg-white/5 hover:text-white/70 focus-visible:outline-offset-[-2px]"
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = { id: event.pointerId, y: event.clientY, height: visibleHeight };
+        }}
+        onPointerMove={(event) => {
+          const start = drag.current;
+          if (start?.id !== event.pointerId) return;
+          resize(start.height + (event.clientY - start.y) / factor);
+        }}
+        onLostPointerCapture={() => { drag.current = null; }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") resize(visibleHeight + 20);
+          else if (event.key === "ArrowUp") resize(visibleHeight - 20);
+          else if (event.key === "Home") resize(MIN_DRAFT_HEIGHT);
+          else if (event.key === "End") resize(maxHeight);
+          else return;
+          event.preventDefault();
+        }}
+      >
+        <span className="h-1 w-10 rounded-full bg-current" />
+      </div>
+    </>
+  );
+}
+
 export function ReviewerPanel({
   actor,
   context,
@@ -122,11 +186,9 @@ export function ReviewerPanel({
           作者已更新投稿，已保留上一版本的草稿，请核对后再提交。
         </p>
       )}
-      <TextArea
-        rows={3}
-        maxLength={1500}
+      <ReviewDraftArea
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={setText}
         placeholder={c?.pending && leader ? "填写否决理由" : "填写公开审核理由或公投议题，提交前请核对操作范围"}
       />
     </div>
