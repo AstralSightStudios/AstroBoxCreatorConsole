@@ -189,6 +189,7 @@ const RELAXED_PREVIEW_MIN_TYPES: readonly string[] = [
   "watchface",
   "canopus",
   "res_pack",
+  "series",
 ];
 
 /** 按资源类型取预览图数量下限；未知或未选择类型时用默认下限。 */

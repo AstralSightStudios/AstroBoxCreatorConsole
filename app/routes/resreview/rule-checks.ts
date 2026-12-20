@@ -2032,18 +2032,24 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
   );
   checks.push({
     title: "manifest downloads 设备标识有效",
-    status: !hasDownloadEntries
-      ? "warn"
-      : unknownTokens.length === 0
+    status:
+      restype === "series" && !hasDownloadEntries
         ? "pass"
-        : "fail",
-    detail: !hasDownloadEntries
-      ? "未检测到 downloads 字典"
-      : unknownTokens.length === 0
-        ? allDeviceTokens.length === 0
-          ? "仅使用 default 兜底键，AstroBox 会为所有设备选择该包"
-          : "设备标识均可识别（支持机型号 / 规范化 id）"
-        : `未知设备标识：${unknownTokens.join(", ")}`,
+        : !hasDownloadEntries
+          ? "warn"
+          : unknownTokens.length === 0
+            ? "pass"
+            : "fail",
+    detail:
+      restype === "series" && !hasDownloadEntries
+        ? "系列资源不直接包含包体，支持设备在入库时由成员资源自动汇总"
+        : !hasDownloadEntries
+          ? "未检测到 downloads 字典"
+          : unknownTokens.length === 0
+            ? allDeviceTokens.length === 0
+              ? "仅使用 default 兜底键，AstroBox 会为所有设备选择该包"
+              : "设备标识均可识别（支持机型号 / 规范化 id）"
+            : `未知设备标识：${unknownTokens.join(", ")}`,
   });
 
   // --- check: 小米专属资源类型的设备厂商 ---
@@ -2084,16 +2090,22 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
   const missingFiles = referencedFiles.filter((f) => f && !sizeMap.has(f.replace(/^\/+/, "")));
   checks.push({
     title: "manifest downloads 文件存在性",
-    status: !hasDownloadEntries
-      ? "warn"
-      : missingFiles.length === 0
+    status:
+      restype === "series" && !hasDownloadEntries
         ? "pass"
-        : "fail",
-    detail: !hasDownloadEntries
-      ? "未检测到 downloads 字典"
-      : missingFiles.length === 0
-        ? "下载文件均存在"
-        : `缺失文件：${missingFiles.join(", ")}`,
+        : !hasDownloadEntries
+          ? "warn"
+          : missingFiles.length === 0
+            ? "pass"
+            : "fail",
+    detail:
+      restype === "series" && !hasDownloadEntries
+        ? "系列资源无需下载文件"
+        : !hasDownloadEntries
+          ? "未检测到 downloads 字典"
+          : missingFiles.length === 0
+            ? "下载文件均存在"
+            : `缺失文件：${missingFiles.join(", ")}`,
   });
 
   const translatedPaths = localizedImagePaths(inspectResourceI18n(manifest?.ext?.i18n).translations);
@@ -2765,8 +2777,11 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
   if (uniquePackages.length === 0) {
     checks.push({
       title: "包体类型与资源类别匹配",
-      status: "warn",
-      detail: "未检测到包体（manifest 无 downloads）",
+      status: restype === "series" ? "pass" : "warn",
+      detail:
+        restype === "series"
+          ? "系列资源无需上传包体，各型号包体在子资源中独立审核"
+          : "未检测到包体（manifest 无 downloads）",
     });
     // 「包体内嵌 ID 与资源 ID 一致」在此分支不输出：没有包体时该结论无意义，
     // 具体明细统一交给下方「包体内容校验」区块。

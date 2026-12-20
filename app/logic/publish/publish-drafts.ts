@@ -56,6 +56,23 @@ export type DraftDownloadInput = Omit<DownloadInput, "file"> & {
   file: DraftDownloadFile | null;
 };
 
+export interface DraftSeriesItem {
+  id: string;
+  resourceId: string;
+  label: string;
+  subtitle: string;
+  image: DraftMediaItem | null;
+}
+
+export interface DraftSeriesState {
+  enabled: boolean;
+  title: string;
+  description: string;
+  bundleTitle: string;
+  bundleDescription: string;
+  items: DraftSeriesItem[];
+}
+
 export interface PublishDraftFormData {
   /** 当前草稿对应的资源会话日志文件名；恢复草稿时续写同一文件。 */
   sessionFile?: string;
@@ -73,6 +90,7 @@ export interface PublishDraftFormData {
   downloads: DraftDownloadInput[];
   trialDownloads: DraftDownloadInput[];
   bundledResources?: BundledResourceInput[];
+  series?: DraftSeriesState;
   enableAstroBoxCreatorFeatures: boolean;
   extRaw: string;
   resourceI18n?: ResourceI18n<string | DraftMediaItem>;
@@ -226,6 +244,59 @@ export async function clearAutoSavedDraft(): Promise<void> {
   try {
     await withStore(AUTOSAVE_STORE, "readwrite", (store) =>
       store.delete(AUTOSAVE_KEY),
+    );
+  } catch {
+    // ignore
+  }
+}
+
+const PENDING_SERIES_DRAFT_KEY = "pending_series_draft";
+
+/** 在系列页点击「新建子型号并送审」前暂存当前系列草稿（含已选图片与媒体）。 */
+export async function savePendingSeriesDraft(
+  formData: PublishDraftFormData,
+): Promise<void> {
+  try {
+    await withStore(AUTOSAVE_STORE, "readwrite", (store) =>
+      store.put({
+        key: PENDING_SERIES_DRAFT_KEY,
+        formData,
+        savedAt: Date.now(),
+      }),
+    );
+  } catch (error) {
+    console.warn("[draft] save pending series draft failed", error);
+  }
+}
+
+export async function loadPendingSeriesDraft(): Promise<{
+  formData: PublishDraftFormData;
+  savedAt: number;
+} | null> {
+  try {
+    const record = await withStore<{
+      key: string;
+      formData: PublishDraftFormData;
+      savedAt: number;
+    } | null>(AUTOSAVE_STORE, "readonly", (store) =>
+      store.get(PENDING_SERIES_DRAFT_KEY) as IDBRequest<{
+        key: string;
+        formData: PublishDraftFormData;
+        savedAt: number;
+      } | null>,
+    );
+    return record
+      ? { formData: record.formData, savedAt: record.savedAt }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearPendingSeriesDraft(): Promise<void> {
+  try {
+    await withStore(AUTOSAVE_STORE, "readwrite", (store) =>
+      store.delete(PENDING_SERIES_DRAFT_KEY),
     );
   } catch {
     // ignore

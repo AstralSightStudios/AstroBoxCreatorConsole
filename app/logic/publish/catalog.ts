@@ -39,6 +39,8 @@ export interface CatalogUpdateRequest {
     restype: string;
     paidType?: string;
     intent: CatalogWriteIntent;
+    /** 系列合集依赖的子资源 ID 列表；全部过审入库后系列才会自动上架。 */
+    dependsOnResources?: string[];
 }
 
 export const CATALOG_CSV_COLUMNS = [

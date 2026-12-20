@@ -1,4 +1,4 @@
-export type ResourceType = "quick_app" | "watchface" | "canopus" | "res_pack" | "other";
+export type ResourceType = "quick_app" | "watchface" | "canopus" | "res_pack" | "series" | "other";
 
 export function isResourceType(value: unknown): value is ResourceType {
   return (
@@ -6,6 +6,7 @@ export function isResourceType(value: unknown): value is ResourceType {
     value === "watchface" ||
     value === "canopus" ||
     value === "res_pack" ||
+    value === "series" ||
     value === "other"
   );
 }
@@ -47,6 +48,7 @@ export function formatResourceType(restype?: string): string {
   if (restype === "watchface") return "表盘";
   if (restype === "canopus") return "模块";
   if (restype === "res_pack") return "资源包";
+  if (restype === "series") return "系列";
   if (restype === "other") return "其它";
   if (restype === "resource") return "资源";
   return restype || "未知";
@@ -63,6 +65,8 @@ export function getRepoTopicsForResourceType(restype?: string): string[] {
       return [...baseTopics, "canopus"];
     case "res_pack":
       return [...baseTopics, "res-pack"];
+    case "series":
+      return [...baseTopics, "series"];
     default:
       return baseTopics;
   }

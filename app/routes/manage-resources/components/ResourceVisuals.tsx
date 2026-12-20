@@ -29,6 +29,7 @@ const RESOURCE_TYPE_COLORS: Record<IndexResourceType, BadgeColor> = {
   canopus: "cyan",
   firmware: "orange",
   res_pack: "gray",
+  series: "green",
   other: "gray",
 };
 

@@ -16,7 +16,7 @@ import {
   WarningOctagonIcon,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PUBLISH_CONFIG, buildRepoName } from "~/config/publish";
@@ -175,6 +175,7 @@ import {
   type ResourceEditContext,
   buildResourcePrTitle,
   canEditResourceIdentity,
+  clearInProgressResourcesCache,
   getEditContextIdentity,
   listedResourceIdOf,
   buildInProgressEditContextFromPr,
@@ -283,6 +284,9 @@ import {
   autoSaveDraft,
   loadAutoSavedDraft,
   clearAutoSavedDraft,
+  savePendingSeriesDraft,
+  loadPendingSeriesDraft,
+  clearPendingSeriesDraft,
   type PublishDraft,
   type PublishDraftFormData,
   type DraftMediaItem,
@@ -388,6 +392,7 @@ const PACKAGE_ACCEPT: Record<ResourceType, string> = {
   watchface: "zip,rpk,mwz,bin,face",
   canopus: "canopus,zip,rpk,mwz,bin,face",
   res_pack: "crpack,zip,rpk,mwz,bin,face",
+  series: "",
   other: "",
 };
 
@@ -397,15 +402,18 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const { t } = useCcI18n();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const accountState = useAccountState();
   const displayAccount = useDisplayAccount();
   const communityRepoAccess = useCommunityRepoManageAccess();
   const isVip = hasCreatorPlusOrAbove(displayAccount.plan);
   const isEditMode = mode === "edit";
+  const isInitialSeriesRoute = !isEditMode && searchParams.get("type") === "series";
+  const isForSeriesChild = !isEditMode && searchParams.get("forSeries") === "1";
   const repoEnvId = useRepoEnvId();
   const [itemId, setItemId] = useState("");
   const [resourceType, setResourceType] = useState<ResourceType>(
-    "quick_app",
+    isInitialSeriesRoute ? "series" : "quick_app",
   );
   const idsByTypeRef = useRef<Partial<Record<ResourceType, string>>>({});
   // 已上架资源切到别的类型时收起来的 previousVersionCode（按行 uid），切回原类型时放回
@@ -847,9 +855,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const [paidType, setPaidType] = useState("");
   const [enableAstroBoxCreatorFeatures, setEnableAstroBoxCreatorFeatures] =
     useState(false);
-  const [seriesState, setSeriesState] = useState<SeriesEditorState>(
-    createEmptySeriesState,
+  const [seriesState, setSeriesState] = useState<SeriesEditorState>(() =>
+    isInitialSeriesRoute
+      ? { ...createEmptySeriesState(), enabled: true }
+      : createEmptySeriesState(),
   );
+  const [seriesAggregatedDevices, setSeriesAggregatedDevices] = useState<
+    Array<{ id: string; vendor?: string }>
+  >([]);
   /**
    * 该资源是否已配置付费平台映射。数据来自下载行里付费映射弹窗加载到的
    * 服务端配置，弹窗没打开过时为 undefined，校验时不据此拦截。
@@ -1336,6 +1349,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         cached !== undefined ? cached : (keptListedId ?? suggested),
       );
       setResourceType(next);
+      if (next === "series") {
+        setSeriesState((prev) => (prev.enabled ? prev : { ...prev, enabled: true }));
+      }
       // 已上架资源离开目录里的类型：旧类型包体的 versionCode 不能当新包体的基线
       // （表盘的版本号和新模块的毫无关系），先收起来，切回原类型时再放回去。
       let baseDownloads = downloads;
@@ -1890,6 +1906,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     wallpaperPayload.configJson,
   ]);
 
+  const isSeriesResource = resourceType === "series";
+
   const manifestResult: ManifestBuildResult = useMemo(
     () =>
       buildManifest({
@@ -1904,20 +1922,21 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         coverPreviewId: null,
         authors,
         links,
-        downloads,
-        trialDownloads,
+        downloads: isSeriesResource ? [] : downloads,
+        trialDownloads: isSeriesResource ? [] : trialDownloads,
         enableAstroBoxCreatorFeatures,
         bundledResources,
-        series: seriesState,
+        series: isSeriesResource ? { ...seriesState, enabled: true } : seriesState,
         ext: parsedExt,
         resourceI18n,
-        wallpaper: wallpaperPayload.configJson.trim()
-          ? {
-              configJson: wallpaperPayload.configJson,
-              configUrl: wallpaperConfigUrl,
-              assets: wallpaperPayload.assets,
-            }
-          : undefined,
+        wallpaper:
+          !isSeriesResource && wallpaperPayload.configJson.trim()
+            ? {
+                configJson: wallpaperPayload.configJson,
+                configUrl: wallpaperConfigUrl,
+                assets: wallpaperPayload.assets,
+              }
+            : undefined,
       }),
     [
       authors,
@@ -1927,6 +1946,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       downloads,
       enableAstroBoxCreatorFeatures,
       icon,
+      isSeriesResource,
       itemId,
       itemName,
       links,
@@ -1955,20 +1975,25 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         cover,
         usePreviewAsCover: false,
         coverPreviewId: null,
-        downloads: downloads.map((row) => ({
-          ...row,
-          vendor: deviceVendorById.get(row.platformId.trim().toLowerCase()),
-        })),
-        trialDownloads: trialDownloads.map((row) => ({
-          ...row,
-          vendor: deviceVendorById.get(row.platformId.trim().toLowerCase()),
-        })),
+        downloads: isSeriesResource
+          ? []
+          : downloads.map((row) => ({
+              ...row,
+              vendor: deviceVendorById.get(row.platformId.trim().toLowerCase()),
+            })),
+        trialDownloads: isSeriesResource
+          ? []
+          : trialDownloads.map((row) => ({
+              ...row,
+              vendor: deviceVendorById.get(row.platformId.trim().toLowerCase()),
+            })),
         links,
         enableAstroBoxCreatorFeatures,
         ext: parsedExt,
         resourceI18n: manifestResult.resourceI18n,
         hasPaidPlatformMapping,
         allowFewerPreviews: communityRepoAccess.allowed,
+        seriesItemCount: seriesState.items.length,
       }),
     [
       itemId,
@@ -1989,6 +2014,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       manifestResult.resourceI18n,
       hasPaidPlatformMapping,
       communityRepoAccess.allowed,
+      isSeriesResource,
+      seriesState.items.length,
     ],
   );
 
@@ -3040,10 +3067,22 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
 
       // 试用包体也代表资源支持的设备，必须一起写进目录 CSV 的 devices；
       // 只取正式下载会把只在试用包里出现的设备漏掉。
-      const selectedDevices = collectCatalogDevices(
-        [downloads, trialDownloads],
-        deviceVendorById,
-      );
+      // 系列资源没有直接下载项，使用已绑定子型号汇总出的设备列表（合入时仓库脚本也会按最新子型号再次汇总）。
+      const selectedDevices = isSeriesResource
+        ? seriesAggregatedDevices
+        : collectCatalogDevices(
+            [downloads, trialDownloads],
+            deviceVendorById,
+          );
+      const seriesDependsOnResources = isSeriesResource
+        ? Array.from(
+            new Set(
+              seriesState.items
+                .map((it) => it.resourceId.trim())
+                .filter((id) => id && id !== itemId.trim()),
+            ),
+          )
+        : undefined;
 
       const manifestForCatalog = lastManifest ?? manifestResult;
       const useStaging = true;
@@ -3157,6 +3196,13 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           if (!submission) {
             throw new Error(t("缺少新流程提交信息，无法更新现有 PR。"));
           }
+          const nextRequest =
+            seriesDependsOnResources && seriesDependsOnResources.length > 0
+              ? {
+                  ...submission.request,
+                  depends_on_resources: seriesDependsOnResources,
+                }
+              : submission.request;
           await flowSpan("pr/update-entry", t("更新分支上的提交明细"), () =>
             updateSubmissionEntryOnBranch({
               token,
@@ -3164,7 +3210,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               repo: prHead.repo,
               branch: prHead.ref,
               entry: catalogEntry,
-              request: submission.request,
+              request: nextRequest,
               submissionPath: submission.path,
             }),
           );
@@ -3318,6 +3364,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             itemName,
             restype: resourceType,
             paidType: effectivePaidType,
+            dependsOnResources: seriesDependsOnResources,
             intent: editContext
               ? { mode: "edit", originalId: editContext.catalog.entry.id }
               : { mode: "create" },
@@ -3358,6 +3405,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             itemName,
             restype: resourceType,
             paidType: effectivePaidType,
+            dependsOnResources: seriesDependsOnResources,
             intent: editContext
               ? { mode: "edit", originalId: editContext.catalog.entry.id }
               : { mode: "create" },
@@ -3391,6 +3439,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         "pr_created",
         `PR #${createdPr?.number ?? "?"}${createdPr?.html_url ? ` ${createdPr.html_url}` : ""}`,
       );
+      if (isForSeriesChild) {
+        clearInProgressResourcesCache();
+        navigate(
+          `/new-resource?type=series&resumeSeries=1&addedChildId=${encodeURIComponent(itemId.trim())}`,
+          { replace: true },
+        );
+        return;
+      }
       navigate("/publish", { replace: true });
     } catch (error) {
       setPrStatus("error");
@@ -3521,6 +3577,15 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     const draftWallpaperAssets = wallpaperPayload.configJson.trim()
       ? wallpaperPayload.assets
       : (draftWallpaperInitial?.assets ?? []);
+    const serializedSeriesItems = await Promise.all(
+      seriesState.items.map(async (it) => ({
+        id: it.id,
+        resourceId: it.resourceId,
+        label: it.label,
+        subtitle: it.subtitle,
+        image: await serializeMediaItem(it.image),
+      })),
+    );
     return {
       sessionFile: getActiveResourceSession()?.fileName,
       itemId,
@@ -3537,6 +3602,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       downloads: serializedDownloads,
       trialDownloads: serializedTrialDownloads,
       bundledResources,
+      series: {
+        enabled: seriesState.enabled,
+        title: seriesState.title,
+        description: seriesState.description,
+        bundleTitle: seriesState.bundleTitle,
+        bundleDescription: seriesState.bundleDescription,
+        items: serializedSeriesItems,
+      },
       enableAstroBoxCreatorFeatures,
       extRaw,
       resourceI18n: serializedI18n,
@@ -3546,7 +3619,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       ),
       wallpaperBaseUrl: draftWallpaperInitial?.baseUrl ?? "",
     };
-  }, [itemId, itemName, description, resourceType, tagsInput, paidType, authors, links, downloads, trialDownloads, bundledResources, enableAstroBoxCreatorFeatures, extRaw, previews, icon, cover, resourceI18n, wallpaperInitial, wallpaperPayload]);
+  }, [itemId, itemName, description, resourceType, tagsInput, paidType, authors, links, downloads, trialDownloads, bundledResources, seriesState, enableAstroBoxCreatorFeatures, extRaw, previews, icon, cover, resourceI18n, wallpaperInitial, wallpaperPayload]);
 
   /**
    * 包体导入：校验结构，并把包内 ID 改写成资源 ID。
@@ -3723,6 +3796,22 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         .filter((item) => item.id),
     );
     setEnableAstroBoxCreatorFeatures(data.enableAstroBoxCreatorFeatures);
+    if (data.series) {
+      setSeriesState({
+        enabled: data.series.enabled || data.resourceType === "series",
+        title: data.series.title ?? "",
+        description: data.series.description ?? "",
+        bundleTitle: data.series.bundleTitle ?? "",
+        bundleDescription: data.series.bundleDescription ?? "",
+        items: (data.series.items ?? []).map((it) => ({
+          id: it.id || `series-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          resourceId: it.resourceId ?? "",
+          label: it.label ?? "",
+          subtitle: it.subtitle ?? "",
+          image: restoreMediaItem(it.image),
+        })),
+      });
+    }
     setExtRaw(data.extRaw);
     setResourceI18n(restoreResourceI18n(data.resourceI18n));
     const restoredWallpaperPayload = {
@@ -3755,9 +3844,78 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     };
   }, [buildFormData, isEditMode, previewUploading]);
 
+  // 子型号联合送审：进入 ?forSeries=1 时默认设为「完全隐藏」，方便只通过系列入口展示与安装
+  const initializedForSeriesRef = useRef(false);
+  useEffect(() => {
+    if (!isForSeriesChild || initializedForSeriesRef.current) return;
+    initializedForSeriesRef.current = true;
+    restoredFromSessionRef.current = true;
+    setTagsInput((prev) =>
+      setVisibilityTags(parseTagText(prev), "hidden").join(";"),
+    );
+    setExtRaw((prev) => writeVisibilityExt(prev, "hidden"));
+  }, [isForSeriesChild]);
+
+  // 子型号送审完成后返回系列页：恢复暂存的系列草稿并自动绑定新送审的子型号
+  const resumedSeriesRef = useRef(false);
+  useEffect(() => {
+    if (isEditMode || resumedSeriesRef.current) return;
+    if (searchParams.get("resumeSeries") !== "1") return;
+    resumedSeriesRef.current = true;
+    restoredFromSessionRef.current = true;
+    const addedChildId = (searchParams.get("addedChildId") ?? "").trim();
+    void loadPendingSeriesDraft().then(async (saved) => {
+      if (saved) {
+        restoreFormData(saved.formData);
+        await clearPendingSeriesDraft();
+      }
+      setResourceType("series");
+      setSeriesState((prev) => {
+        const nextItems = [...prev.items];
+        if (
+          addedChildId &&
+          !nextItems.some((it) => it.resourceId.trim() === addedChildId)
+        ) {
+          nextItems.push({
+            id: `series-child-${Date.now()}`,
+            resourceId: addedChildId,
+            label: "",
+            subtitle: "",
+            image: null,
+          });
+        }
+        return {
+          ...prev,
+          enabled: true,
+          items: nextItems,
+        };
+      });
+      if (addedChildId) {
+        toast.success(t("series.coSubmit.childBoundToast", [addedChildId]));
+      }
+      setSearchParams({ type: "series" }, { replace: true });
+    });
+  }, [isEditMode, restoreFormData, searchParams, setSearchParams, t]);
+
+  const handleCreateChildForSeries = useCallback(async () => {
+    try {
+      const snapshot = await buildFormData();
+      await savePendingSeriesDraft({
+        ...snapshot,
+        resourceType: "series",
+      });
+      navigate("/new-resource?forSeries=1");
+    } catch (error) {
+      toast.error(
+        (error as Error)?.message || t("series.coSubmit.saveDraftFailed"),
+      );
+    }
+  }, [buildFormData, navigate, t]);
+
   // Check for auto-saved draft on mount
   useEffect(() => {
     if (isEditMode) return;
+    if (isForSeriesChild || searchParams.get("resumeSeries") === "1") return;
     if (restoredFromSessionRef.current) return;
     void loadAutoSavedDraft().then((saved) => {
       if (saved && saved.formData.itemName) {
@@ -3765,7 +3923,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         setAutoSavePromptOpen(true);
       }
     });
-  }, [isEditMode]);
+  }, [isEditMode, isForSeriesChild, searchParams]);
 
   const handleSaveDraft = async () => {
     const name = draftName.trim() || itemName || t("未命名草稿");
@@ -4031,12 +4189,18 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               <PencilSimpleLineIcon size={24} className="mb-2 text-blue-500" />
             )}
             <p className="text-lg font-semibold">
-              {isEditing ? t("编辑资源") : t("发布新资源")}
+              {isEditing
+                ? t("编辑资源")
+                : isSeriesResource
+                  ? t("发布新系列")
+                  : t("发布新资源")}
             </p>
             <p className="text-sm text-white/70">
               {isEditing
                 ? t("更新已提交的资源内容")
-                : t("向AstroBox资源社区提交新资源")}
+                : isSeriesResource
+                  ? t("绑定多个型号作品作为系列发布，支持单独或整套购买安装")
+                  : t("向AstroBox资源社区提交新资源")}
             </p>
           </div>
           {stepsCard}
@@ -4134,6 +4298,28 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                     )}
                   </div>
                 )}
+            </Callout.Root>
+          )}
+          {isForSeriesChild && (
+            <Callout.Root color="blue" variant="surface">
+              <Callout.Icon>
+                <GitBranchIcon size={18} weight="fill" />
+              </Callout.Icon>
+              <Callout.Text className="flex flex-wrap items-center justify-between gap-2 text-xs leading-relaxed">
+                <span>{t("series.coSubmit.bannerText")}</span>
+                <Button
+                  size="1"
+                  variant="soft"
+                  color="gray"
+                  onClick={() =>
+                    navigate("/new-resource?type=series&resumeSeries=1", {
+                      replace: true,
+                    })
+                  }
+                >
+                  {t("series.coSubmit.backToSeries")}
+                </Button>
+              </Callout.Text>
             </Callout.Root>
           )}
           {!editContext && editError && isEditMode && (
@@ -4276,57 +4462,61 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 }}
               />
               <LinksSection links={links} setLinks={setLinks} />
-              <PluginInstallSection
-                required={resourceType === "other"}
-                extRaw={extRaw}
-                onChange={(value) => {
-                  setExtRaw(value);
-                  logFieldChange("extRaw", t("插件接管安装"), value, 1000);
-                }}
-              />
-              <DownloadsSection
-                allowV2={(resourceType === "quick_app" || resourceType === "watchface") && !parsedExt?.pluginInstall}
-                preferV2={location.state?.preferV2 === true}
-                downloads={downloads}
-                packageOptional={canOmitDownloadPackage(parsedExt)}
-                sortedDeviceOptions={sortedDeviceOptions}
-                isDeviceLoading={isDeviceLoading}
-                deviceError={deviceError}
-                isVip={isVip}
-                resourceId={itemId}
-                externalAuthRepoProof={
-                  editContext &&
-                  editContext.catalog.entry.id.trim() === itemId.trim() &&
-                  editContext.catalog.entry.repo_owner?.trim() &&
-                  editContext.catalog.entry.repo_name?.trim() &&
-                  editContext.catalog.entry.repo_commit_hash?.trim()
-                    ? {
-                        repoOwner: editContext.catalog.entry.repo_owner.trim(),
-                        repoName: editContext.catalog.entry.repo_name.trim(),
-                        commitSha: editContext.catalog.entry.repo_commit_hash.trim(),
-                      }
-                    : undefined
-                }
-                requireVersionIncrement={requireVersionIncrement}
-                loadExistingPackage={loadExistingPackage}
-                allDeviceOptions={allSortedDeviceOptions}
-                disabledDeviceTitle={disabledDeviceTitle}
-                fileAccept={PACKAGE_ACCEPT[resourceType]}
-                validateFile={
-                  resourceType === "quick_app" ||
-                  resourceType === "watchface" ||
-                  resourceType === "res_pack"
-                    ? validateSelectedPackage
-                    : undefined
-                }
-                onAddRow={addDownloadRow}
-                onRemoveRow={removeDownloadRow}
-                onUpdateRow={updateDownloadRow}
-                onBatchSetDevices={batchSetDownloadDevices}
-                onFillAll={fillAllDownloads}
-                onPaidMappingStateChange={handlePaidMappingStateChange}
-              />
-              {(resourceType !== "other" || trialDownloads.length > 0) && <DownloadsSection
+              {!isSeriesResource && (
+                <PluginInstallSection
+                  required={resourceType === "other"}
+                  extRaw={extRaw}
+                  onChange={(value) => {
+                    setExtRaw(value);
+                    logFieldChange("extRaw", t("插件接管安装"), value, 1000);
+                  }}
+                />
+              )}
+              {!isSeriesResource && (
+                <DownloadsSection
+                  allowV2={(resourceType === "quick_app" || resourceType === "watchface") && !parsedExt?.pluginInstall}
+                  preferV2={location.state?.preferV2 === true}
+                  downloads={downloads}
+                  packageOptional={canOmitDownloadPackage(parsedExt)}
+                  sortedDeviceOptions={sortedDeviceOptions}
+                  isDeviceLoading={isDeviceLoading}
+                  deviceError={deviceError}
+                  isVip={isVip}
+                  resourceId={itemId}
+                  externalAuthRepoProof={
+                    editContext &&
+                    editContext.catalog.entry.id.trim() === itemId.trim() &&
+                    editContext.catalog.entry.repo_owner?.trim() &&
+                    editContext.catalog.entry.repo_name?.trim() &&
+                    editContext.catalog.entry.repo_commit_hash?.trim()
+                      ? {
+                          repoOwner: editContext.catalog.entry.repo_owner.trim(),
+                          repoName: editContext.catalog.entry.repo_name.trim(),
+                          commitSha: editContext.catalog.entry.repo_commit_hash.trim(),
+                        }
+                      : undefined
+                  }
+                  requireVersionIncrement={requireVersionIncrement}
+                  loadExistingPackage={loadExistingPackage}
+                  allDeviceOptions={allSortedDeviceOptions}
+                  disabledDeviceTitle={disabledDeviceTitle}
+                  fileAccept={PACKAGE_ACCEPT[resourceType]}
+                  validateFile={
+                    resourceType === "quick_app" ||
+                    resourceType === "watchface" ||
+                    resourceType === "res_pack"
+                      ? validateSelectedPackage
+                      : undefined
+                  }
+                  onAddRow={addDownloadRow}
+                  onRemoveRow={removeDownloadRow}
+                  onUpdateRow={updateDownloadRow}
+                  onBatchSetDevices={batchSetDownloadDevices}
+                  onFillAll={fillAllDownloads}
+                  onPaidMappingStateChange={handlePaidMappingStateChange}
+                />
+              )}
+              {!isSeriesResource && (resourceType !== "other" || trialDownloads.length > 0) && <DownloadsSection
                 title={t("试用版下载配置")}
                 fieldKey="trialDownloads"
                 description={t("可选。结构与下载配置一致，但不允许加密上传。如不提供试用包，可保持为空。")}
@@ -4356,6 +4546,15 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 currentResourceName={itemName}
                 currentResourceType={resourceType}
                 series={seriesState}
+                standalone={isSeriesResource}
+                onCreateChildResource={
+                  isSeriesResource && !isEditMode
+                    ? () => void handleCreateChildForSeries()
+                    : undefined
+                }
+                onAggregatedDevicesChange={
+                  isSeriesResource ? setSeriesAggregatedDevices : undefined
+                }
                 onChange={setSeriesState}
               />
               <ExtSection
@@ -4387,14 +4586,16 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                   }}
                 />
               )}
-              <ForceUpdateSection
-                extRaw={extRaw}
-                downloads={downloads}
-                onChange={(value) => {
-                  setExtRaw(value);
-                  logFieldChange("extRaw", t("强制更新"), value, 1000);
-                }}
-              />
+              {!isSeriesResource && (
+                <ForceUpdateSection
+                  extRaw={extRaw}
+                  downloads={downloads}
+                  onChange={(value) => {
+                    setExtRaw(value);
+                    logFieldChange("extRaw", t("强制更新"), value, 1000);
+                  }}
+                />
+              )}
               {resourceType === "watchface" && (
                 <SectionCard
                   title={t("壁纸编辑器")}
@@ -4516,7 +4717,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
 }
 
 export function NewResourcePublishPage() {
-  return <ResourceComposerPage mode="new" />;
+  const [searchParams] = useSearchParams();
+  const modeKey =
+    searchParams.get("forSeries") === "1"
+      ? "for-series-child"
+      : searchParams.get("type") === "series"
+        ? "new-series"
+        : "new-resource";
+  return <ResourceComposerPage key={modeKey} mode="new" />;
 }
 
 export function ResourceEditPage() {

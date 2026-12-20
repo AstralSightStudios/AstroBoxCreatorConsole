@@ -26,6 +26,7 @@ export interface SubmissionRequest {
     base_entry_digest: string | null;
     base_catalog_commit: string | null;
     client: SubmissionClientInfo | null;
+    depends_on_resources?: string[];
 }
 
 export interface SubmissionFileInfo {
@@ -193,6 +194,16 @@ export function parseSubmissionRequestJson(raw: string): SubmissionRequest {
             "edit/delete 请求必须提供 original_id、base_entry_digest、base_catalog_commit。",
         );
     }
+    const rawDeps = value.depends_on_resources;
+    const dependsOnResources = Array.isArray(rawDeps)
+        ? Array.from(
+              new Set(
+                  rawDeps
+                      .map((item) => (typeof item === "string" ? item.trim() : ""))
+                      .filter(Boolean),
+              ),
+          )
+        : undefined;
     return {
         schema_version: 1,
         mode: value.mode,
@@ -200,6 +211,9 @@ export function parseSubmissionRequestJson(raw: string): SubmissionRequest {
         base_entry_digest: digest,
         base_catalog_commit: commit,
         client: parseSubmissionClientInfo(value.client),
+        ...(dependsOnResources && dependsOnResources.length > 0
+            ? { depends_on_resources: dependsOnResources }
+            : {}),
     };
 }
 
@@ -267,7 +281,11 @@ export async function canonicalCatalogEntryDigest(
 
 export async function buildCreateSubmissionRequest(
     baseCatalogCommit?: string | null,
+    dependsOnResources?: string[],
 ): Promise<SubmissionRequest> {
+    const cleanDeps = Array.from(
+        new Set((dependsOnResources ?? []).map((id) => id.trim()).filter(Boolean)),
+    );
     return {
         schema_version: 1,
         mode: "create",
@@ -275,6 +293,7 @@ export async function buildCreateSubmissionRequest(
         base_entry_digest: null,
         base_catalog_commit: baseCatalogCommit ?? null,
         client: await buildClientInfo(),
+        ...(cleanDeps.length > 0 ? { depends_on_resources: cleanDeps } : {}),
     };
 }
 
@@ -282,7 +301,11 @@ export async function buildEditSubmissionRequest(params: {
     originalId: string;
     baseEntryDigest: string;
     baseCatalogCommit: string;
+    dependsOnResources?: string[];
 }): Promise<SubmissionRequest> {
+    const cleanDeps = Array.from(
+        new Set((params.dependsOnResources ?? []).map((id) => id.trim()).filter(Boolean)),
+    );
     return {
         schema_version: 1,
         mode: "edit",
@@ -290,6 +313,7 @@ export async function buildEditSubmissionRequest(params: {
         base_entry_digest: params.baseEntryDigest,
         base_catalog_commit: params.baseCatalogCommit,
         client: await buildClientInfo(),
+        ...(cleanDeps.length > 0 ? { depends_on_resources: cleanDeps } : {}),
     };
 }
 

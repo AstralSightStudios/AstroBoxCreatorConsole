@@ -23,6 +23,7 @@ import {
   ReceiptIcon,
   RocketLaunchIcon,
   ShieldCheckIcon,
+  StackIcon,
   UploadIcon,
   UserListIcon,
   UsersThreeIcon,
@@ -130,6 +131,12 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         icon: ArchiveIcon,
         label: "已发布资源",
         path: "/manage",
+      },
+      {
+        id: "resource-new-series",
+        icon: StackIcon,
+        label: "发布新系列",
+        path: "/new-resource?type=series",
       },
       {
         id: "resource-review-list",

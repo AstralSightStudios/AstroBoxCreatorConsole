@@ -65,6 +65,14 @@ function describeItemId(resourceType: ResourceType): FieldHelpItem {
         ccT("表盘的唯一标识，12 位纯数字且以 9798 开头，可点「生成ID」自动生成。该 ID 会写入表盘文件；未合入前可修改，修改后重新上传包体会自动改写。合入目录后默认锁定，确需更换请点输入框下方的「修改资源 ID」。"),
     };
   }
+  if (resourceType === "series") {
+    return {
+      label: ccT("资源 ID（系列）"),
+      description: ccT(
+        "请填写全局唯一且稳定的系列 ID（如 com.yourname.my-series）。系列本身不上传安装包，用户点击「选择型号」后可在弹窗内选购或安装你绑定的多个子型号资源。",
+      ),
+    };
+  }
   if (resourceType === "other") {
     return {
       label: ccT("资源 ID（其它）"),
@@ -307,6 +315,14 @@ export function BasicInfoSection({
             `}
           >
             {t("资源包")}</SegmentedControl.Item>
+          <SegmentedControl.Item
+            value="series"
+            className={`
+              px-3 py-2 text-sm cursor-pointer
+              ${resourceType === "series" ? "bg-white/20 font-medium" : ""}
+            `}
+          >
+            {t("系列")}</SegmentedControl.Item>
           <SegmentedControl.Item value="other" className="px-3 py-2 text-sm cursor-pointer">
             {t("其它")}
           </SegmentedControl.Item>
@@ -347,7 +363,9 @@ export function BasicInfoSection({
               <div className="flex w-full items-stretch">
                 <TextField.Root
                   placeholder={
-                    resourceType === "other"
+                    resourceType === "series"
+                      ? t("唯一系列 ID，如 com.example.my-series")
+                      : resourceType === "other"
                       ? t("唯一资源 ID，如 com.example.my-resource")
                       : resourceType === "quick_app"
                       ? t("快应用包名，如 com.example.quickapp")

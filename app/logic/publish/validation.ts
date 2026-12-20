@@ -83,6 +83,7 @@ export type PublishFieldKey =
   | "pluginInstall"
   | "i18n"
   | "canopusManager"
+  | "series"
   | "links";
 
 export interface PublishValidationIssue {
@@ -127,6 +128,8 @@ export interface PublishValidationInput {
   hasPaidPlatformMapping?: boolean;
   /** Silently bypass the minimum preview count requirement (for GitHub repo reviewers). */
   allowFewerPreviews?: boolean;
+  /** 系列模式已绑定的成员型号数量。 */
+  seriesItemCount?: number;
 }
 
 // 图片规格常量与判定统一在 media-rules，这里转出以保持既有导入路径可用。
@@ -474,28 +477,38 @@ export function validatePublish(
       }
     }
   }
-  if (input.downloads.length === 0) push("downloads", "请至少添加一个正式下载设备。");
-  issues.push(...validateDownloadRows(input.downloads, "正式下载", "downloads", canOmitDownloadPackage(input.ext)));
-  if (input.resourceType === "other" && input.trialDownloads.length) {
-    push("trialDownloads", "其它类型的试用由插件提供，请移除常规试用下载。");
+  const isSeriesResource = input.resourceType === "series";
+  if (isSeriesResource) {
+    if ((input.seriesItemCount ?? 0) < 2) {
+      push("series", "系列资源至少需要绑定 2 个子型号资源。");
+    }
+    if (input.trialDownloads.length) {
+      push("trialDownloads", "系列资源不直接包含试用包，请在各个子型号资源中分别配置。");
+    }
+  } else {
+    if (input.downloads.length === 0) push("downloads", "请至少添加一个正式下载设备。");
+    issues.push(...validateDownloadRows(input.downloads, "正式下载", "downloads", canOmitDownloadPackage(input.ext)));
+    if (input.resourceType === "other" && input.trialDownloads.length) {
+      push("trialDownloads", "其它类型的试用由插件提供，请移除常规试用下载。");
+    }
+    issues.push(...validateDownloadRows(input.trialDownloads, "试用下载", "trialDownloads"));
+    issues.push(
+      ...validateDownloadDeviceVendors(
+        input.downloads,
+        input.resourceType,
+        "正式下载",
+        "downloads",
+      ),
+    );
+    issues.push(
+      ...validateDownloadDeviceVendors(
+        input.trialDownloads,
+        input.resourceType,
+        "试用下载",
+        "trialDownloads",
+      ),
+    );
   }
-  issues.push(...validateDownloadRows(input.trialDownloads, "试用下载", "trialDownloads"));
-  issues.push(
-    ...validateDownloadDeviceVendors(
-      input.downloads,
-      input.resourceType,
-      "正式下载",
-      "downloads",
-    ),
-  );
-  issues.push(
-    ...validateDownloadDeviceVendors(
-      input.trialDownloads,
-      input.resourceType,
-      "试用下载",
-      "trialDownloads",
-    ),
-  );
   // 加密上传的包体必须同时开启 ext.enableAstroBoxCreatorFeatures：
   // 客户端依据该开关决定是否请求 purchase_info 与加密文件密钥，
   // 开关关闭时密文不会被解密，类型嗅探失败后安装直接报错。
@@ -512,6 +525,7 @@ export function validatePublish(
   // 没有任何加密包体、也没配付费平台映射时，这两个请求必定拿不到东西：
   // 白费一次网络往返，还把启动拖慢。只在「已确认没有映射」时拦截。
   if (
+    !isSeriesResource &&
     input.enableAstroBoxCreatorFeatures &&
     encryptedDevices.length === 0 &&
     input.hasPaidPlatformMapping === false

@@ -201,5 +201,19 @@
   "series.bundle.dodoOverridePlaceholder": "留空使用默认合集 Product ID",
   "series.bundle.dodoSyncedPrices": "已同步 Dodo 实时价格：",
   "series.validation.afdianUrlRequired": "请填写爱发电合集购买链接",
-  "series.validation.dodoProductRequired": "请填写 DodoPayments 合集商品 ID"
+  "series.validation.dodoProductRequired": "请填写 DodoPayments 合集商品 ID",
+  "series.standalone.sectionTitle": "系列包含的型号作品",
+  "series.standalone.sectionDesc": "独立系列条目不直接上传包体；可绑定已上架（含「完全隐藏」/「仅可搜索」）或正在审核中的作品，也可直接新建子型号并一起送审。",
+  "series.standalone.badge": "独立系列",
+  "series.standalone.guide": "用户进入系列详情页后点击「选择型号」，即可在弹窗内自由挑选购买单个/多个型号或整套合集，并直接下载安装（包含设为「完全隐藏」的子型号）。若绑定了审核中的子型号，本系列 PR 合并后会自动等待全部子型号过审上架再自动展示。",
+  "series.editor.createChildAction": "新建子型号并送审",
+  "series.editor.inReviewBadge": "审核中 · PR #{1}",
+  "series.editor.pendingCatalogBadge": "待过审入库",
+  "series.editor.inReviewPickerTitle": "审核中的作品（可提前绑定，全部过审后系列自动上线）",
+  "series.editor.publishedPickerTitle": "已上架的作品（支持绑定「完全隐藏」/「仅可搜索」作品）",
+  "series.editor.pendingReviewGateNotice": "当前绑定了 {1} 个尚未上架的子型号。你可以直接提交本系列送审；系统会在所有绑定的子型号全部通过审核并进入目录后，自动上线本系列并汇总各子型号的适配设备。",
+  "series.coSubmit.bannerText": "正在为系列创建并送审子型号（已默认设为「完全隐藏」，不占用首页推流与搜索，过审后将通过系列入口展示与安装）。提交 PR 完成后会自动返回系列草稿并绑定此型号。",
+  "series.coSubmit.backToSeries": "返回系列草稿",
+  "series.coSubmit.childBoundToast": "子型号「{1}」已送审并自动绑定到当前系列",
+  "series.coSubmit.saveDraftFailed": "暂存当前系列草稿失败，请重试"
 }

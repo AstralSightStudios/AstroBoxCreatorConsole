@@ -24,6 +24,7 @@ const RESOURCE_TYPES = [
   "canopus",
   "firmware",
   "res_pack",
+  "series",
   "other",
 ] as const;
 
@@ -55,6 +56,7 @@ const RESOURCE_TYPE_LABELS: Record<IndexResourceType, string> = {
   canopus: "模块",
   firmware: "固件",
   res_pack: "资源包",
+  series: "系列",
   other: "其它",
 };
 

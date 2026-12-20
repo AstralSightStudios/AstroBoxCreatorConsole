@@ -963,7 +963,10 @@ export async function createSubmissionBranch(payload: CatalogUpdateRequest) {
 
     let request: SubmissionRequest;
     if (intent.mode === "create") {
-        request = await buildCreateSubmissionRequest(upstreamCommit);
+        request = await buildCreateSubmissionRequest(
+            upstreamCommit,
+            payload.dependsOnResources,
+        );
     } else {
         const originalId = intent.originalId.trim();
         const original = latest.entries.find(
@@ -973,6 +976,7 @@ export async function createSubmissionBranch(payload: CatalogUpdateRequest) {
             originalId,
             baseEntryDigest: await canonicalCatalogEntryDigest(original),
             baseCatalogCommit: upstreamCommit,
+            dependsOnResources: payload.dependsOnResources,
         });
     }
 

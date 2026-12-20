@@ -27,6 +27,7 @@ const RESOURCE_TYPES = [
   "canopus",
   "firmware",
   "res_pack",
+  "series",
   "other",
 ] as const;
 
@@ -251,6 +252,17 @@ export function inspectManifestStructure(manifest: unknown): ManifestSchemaIssue
       }
       if (isRecord(manifest.ext) && isRecord(manifest.ext.trialDownloads) && Object.keys(manifest.ext.trialDownloads).length) {
         issues.push(error("ext.trialDownloads", "其它类型的试用由插件提供，不支持常规试用下载"));
+      }
+    }
+    if (manifest.item.restype === "series") {
+      const seriesItems =
+        isRecord(manifest.ext) &&
+        isRecord(manifest.ext.series) &&
+        Array.isArray(manifest.ext.series.items)
+          ? manifest.ext.series.items
+          : [];
+      if (seriesItems.length < 2) {
+        issues.push(error("ext.series.items", "系列类型必须至少绑定 2 个子型号资源"));
       }
     }
   }

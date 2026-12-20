@@ -5,11 +5,14 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   CheckCircleIcon,
+  ClockCountdownIcon,
   CreditCardIcon,
+  EyeSlashIcon,
   ImageSquareIcon,
   InfoIcon,
   LinkSimpleIcon,
   MagnifyingGlassIcon,
+  PlusCircleIcon,
   PlusIcon,
   ShoppingBagIcon,
   StackIcon,
@@ -41,10 +44,13 @@ import {
   type SellerSeriesBundleConfig,
 } from "~/api/astrobox/order";
 import {
+  loadInProgressResourcesForCurrentUser,
   loadOwnedCatalogResourcesForCurrentUser,
+  type PublishingResource,
   type ResourceCatalogContext,
 } from "~/logic/publish/resources";
 import { formatResourceType } from "~/logic/publish/resource-type";
+import { readVisibilityFromTags } from "~/logic/publish/visibility";
 import { indexItemIconUrl } from "~/logic/catalog/index-v2";
 import { ResourceIcon } from "~/routes/manage-resources/components/ResourceVisuals";
 import { pickFiles } from "~/logic/publish/file-picker";
@@ -132,6 +138,12 @@ interface SeriesSectionProps {
   currentResourceName: string;
   currentResourceType: string;
   series: SeriesEditorState;
+  /** 独立「系列」资源类型模式：默认展开、必须绑定 >=2 个子型号、支持直接新建并联合送审子型号。 */
+  standalone?: boolean;
+  onCreateChildResource?: () => void;
+  onAggregatedDevicesChange?: (
+    devices: Array<{ id: string; vendor?: string }>,
+  ) => void;
   onChange: (updater: (prev: SeriesEditorState) => SeriesEditorState) => void;
 }
 
@@ -140,14 +152,21 @@ export function SeriesSection({
   currentResourceName,
   currentResourceType,
   series,
+  standalone = false,
+  onCreateChildResource,
+  onAggregatedDevicesChange,
   onChange,
 }: SeriesSectionProps) {
   const { t } = useCcI18n();
   const navigate = useNavigate();
+  const isExpanded = standalone || series.enabled;
 
   const [ownedResources, setOwnedResources] = useState<ResourceCatalogContext[]>(
     [],
   );
+  const [inProgressResources, setInProgressResources] = useState<
+    PublishingResource[]
+  >([]);
   const [ownedLoading, setOwnedLoading] = useState(false);
   const [pickerSearch, setPickerSearch] = useState("");
   const [manualIdInput, setManualIdInput] = useState("");
@@ -185,15 +204,35 @@ export function SeriesSection({
     useState<CurrencyCode>("USD");
 
   useEffect(() => {
-    if (!series.enabled) return;
+    if (!isExpanded) return;
     let active = true;
     setOwnedLoading(true);
-    void loadOwnedCatalogResourcesForCurrentUser()
-      .then((list) => {
-        if (active) setOwnedResources(list);
-      })
-      .catch(() => {
-        if (active) setOwnedResources([]);
+    void Promise.all([
+      loadOwnedCatalogResourcesForCurrentUser().catch(() => [] as ResourceCatalogContext[]),
+      loadInProgressResourcesForCurrentUser({ page: 1 })
+        .then((page) => page.data)
+        .catch(() => [] as PublishingResource[]),
+    ])
+      .then(([catalogList, inProgressList]) => {
+        if (!active) return;
+        setOwnedResources(
+          catalogList.filter((ctx) => ctx.entry.restype !== "series"),
+        );
+        const dedup = new Map<string, PublishingResource>();
+        for (const item of inProgressList) {
+          if (
+            item.prState !== "open" ||
+            item.kind === "delete" ||
+            item.restype === "series" ||
+            !item.id.trim()
+          ) {
+            continue;
+          }
+          if (!dedup.has(item.id.trim())) {
+            dedup.set(item.id.trim(), item);
+          }
+        }
+        setInProgressResources(Array.from(dedup.values()));
       })
       .finally(() => {
         if (active) setOwnedLoading(false);
@@ -201,11 +240,11 @@ export function SeriesSection({
     return () => {
       active = false;
     };
-  }, [series.enabled]);
+  }, [isExpanded]);
 
   useEffect(() => {
     const hostId = currentResourceId.trim();
-    if (!series.enabled || !hostId) return;
+    if (!isExpanded || !hostId) return;
     let active = true;
     void getSellerSeriesBundleConfig(hostId)
       .then((cfg) => {
@@ -217,15 +256,68 @@ export function SeriesSection({
     return () => {
       active = false;
     };
-  }, [currentResourceId, series.enabled]);
+  }, [currentResourceId, isExpanded]);
 
   const ownedById = useMemo(
     () => new Map(ownedResources.map((ctx) => [ctx.entry.id, ctx])),
     [ownedResources],
   );
+  const inProgressById = useMemo(
+    () => new Map(inProgressResources.map((item) => [item.id.trim(), item])),
+    [inProgressResources],
+  );
   const existingIdSet = useMemo(
     () => new Set(series.items.map((it) => it.resourceId.trim())),
     [series.items],
+  );
+
+  // 汇总所有已绑定子型号（已上架 + 审核中 PR）支持的设备，供系列目录 CSV 初始写入
+  useEffect(() => {
+    if (!onAggregatedDevicesChange) return;
+    const byId = new Map<string, { id: string; vendor?: string }>();
+    for (const item of series.items) {
+      const rid = item.resourceId.trim();
+      const entry = ownedById.get(rid)?.entry ?? inProgressById.get(rid)?.catalog.entry;
+      if (!entry) continue;
+      const vendors = (entry.device_vendors || "")
+        .split(";")
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const fallbackVendor = vendors.length === 1 ? vendors[0] : undefined;
+      for (const dev of (entry.devices || "").split(";")) {
+        const clean = dev.trim();
+        if (!clean) continue;
+        if (!byId.has(clean)) {
+          byId.set(clean, { id: clean, vendor: fallbackVendor });
+        }
+      }
+    }
+    onAggregatedDevicesChange(Array.from(byId.values()));
+  }, [inProgressById, onAggregatedDevicesChange, ownedById, series.items]);
+
+  const availableInProgress = useMemo(() => {
+    const q = pickerSearch.trim().toLowerCase();
+    return inProgressResources.filter((item) => {
+      const rid = item.id.trim();
+      if (existingIdSet.has(rid) || ownedById.has(rid)) return false;
+      if (!q) return true;
+      return (
+        item.name.toLowerCase().includes(q) ||
+        rid.toLowerCase().includes(q) ||
+        formatResourceType(item.restype).toLowerCase().includes(q)
+      );
+    });
+  }, [existingIdSet, inProgressResources, ownedById, pickerSearch]);
+
+  const pendingMemberItems = useMemo(
+    () =>
+      series.items.filter((it) => {
+        const rid = it.resourceId.trim();
+        if (!rid) return false;
+        if (rid === currentResourceId.trim()) return false;
+        return !ownedById.has(rid);
+      }),
+    [currentResourceId, ownedById, series.items],
   );
 
   const availableResources = useMemo(() => {
@@ -489,40 +581,51 @@ export function SeriesSection({
   };
 
   return (
+    <div data-publish-field="series">
     <SectionCard
-      title={t("series.section.title")}
-      description={t("series.section.description")}
+      title={standalone ? t("series.standalone.sectionTitle") : t("series.section.title")}
+      description={
+        standalone
+          ? t("series.standalone.sectionDesc")
+          : t("series.section.description")
+      }
       headerExtra={
-        <Switch
-          checked={series.enabled}
-          onCheckedChange={(checked) =>
-            onChange((prev) => {
-              if (
-                checked &&
-                prev.items.length === 0 &&
-                currentResourceId.trim()
-              ) {
-                return {
-                  ...prev,
-                  enabled: true,
-                  items: [
-                    {
-                      id: `series-self-${Date.now()}`,
-                      resourceId: currentResourceId.trim(),
-                      label: "",
-                      subtitle: "",
-                      image: null,
-                    },
-                  ],
-                };
-              }
-              return { ...prev, enabled: checked };
-            })
-          }
-        />
+        standalone ? (
+          <Badge color="blue" variant="soft">
+            {t("series.standalone.badge")}
+          </Badge>
+        ) : (
+          <Switch
+            checked={series.enabled}
+            onCheckedChange={(checked) =>
+              onChange((prev) => {
+                if (
+                  checked &&
+                  prev.items.length === 0 &&
+                  currentResourceId.trim()
+                ) {
+                  return {
+                    ...prev,
+                    enabled: true,
+                    items: [
+                      {
+                        id: `series-self-${Date.now()}`,
+                        resourceId: currentResourceId.trim(),
+                        label: "",
+                        subtitle: "",
+                        image: null,
+                      },
+                    ],
+                  };
+                }
+                return { ...prev, enabled: checked };
+              })
+            }
+          />
+        )
       }
     >
-      {!series.enabled ? (
+      {!isExpanded ? (
         <div className="flex items-center gap-2.5 text-xs text-white/55">
           <StackIcon size={16} className="shrink-0 text-sky-300/80" />
           <span>{t("series.section.disabledHint")}</span>
@@ -534,7 +637,9 @@ export function SeriesSection({
               <InfoIcon size={16} />
             </Callout.Icon>
             <Callout.Text className="text-xs leading-relaxed">
-              {t("series.section.enabledGuide")}
+              {standalone
+                ? t("series.standalone.guide")
+                : t("series.section.enabledGuide")}
             </Callout.Text>
           </Callout.Root>
 
@@ -613,20 +718,47 @@ export function SeriesSection({
                   {t("series.editor.itemsHint")}
                 </p>
               </div>
-              {currentResourceId.trim() &&
-                !existingIdSet.has(currentResourceId.trim()) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {standalone && onCreateChildResource && (
                   <Button
                     size="1"
                     variant="soft"
-                    onClick={() => addItemByResourceId(currentResourceId.trim())}
+                    color="blue"
+                    onClick={onCreateChildResource}
                   >
-                    <PlusIcon size={13} />
-                    {t("series.editor.addCurrentResource")}
+                    <PlusCircleIcon size={14} />
+                    {t("series.editor.createChildAction")}
                   </Button>
                 )}
+                {!standalone &&
+                  currentResourceId.trim() &&
+                  !existingIdSet.has(currentResourceId.trim()) && (
+                    <Button
+                      size="1"
+                      variant="soft"
+                      onClick={() => addItemByResourceId(currentResourceId.trim())}
+                    >
+                      <PlusIcon size={13} />
+                      {t("series.editor.addCurrentResource")}
+                    </Button>
+                  )}
+              </div>
             </div>
 
-            {series.items.length === 1 && (
+            {pendingMemberItems.length > 0 && (
+              <Callout.Root color="amber" variant="surface" size="1">
+                <Callout.Icon>
+                  <ClockCountdownIcon size={16} />
+                </Callout.Icon>
+                <Callout.Text className="text-xs leading-relaxed">
+                  {t("series.editor.pendingReviewGateNotice", [
+                    pendingMemberItems.length,
+                  ])}
+                </Callout.Text>
+              </Callout.Root>
+            )}
+
+            {series.items.length < 2 && (
               <Callout.Root color="amber" variant="surface" size="1">
                 <Callout.Icon>
                   <WarningCircleIcon size={15} />
@@ -645,15 +777,25 @@ export function SeriesSection({
               <div className="flex flex-col gap-2.5">
                 {series.items.map((item, idx) => {
                   const catalog = ownedById.get(item.resourceId);
+                  const inProgress = inProgressById.get(item.resourceId);
                   const isSelf =
                     currentResourceId.trim() !== "" &&
                     item.resourceId === currentResourceId.trim();
                   const displayName =
                     catalog?.entry.name ||
+                    inProgress?.name ||
                     (isSelf ? currentResourceName || item.resourceId : item.resourceId);
                   const restype =
                     catalog?.entry.restype ||
+                    inProgress?.restype ||
                     (isSelf ? currentResourceType : "");
+                  const vis = catalog
+                    ? readVisibilityFromTags(catalog.entry.tags.split(";"))
+                    : inProgress
+                      ? readVisibilityFromTags(
+                          inProgress.catalog.entry.tags.split(";"),
+                        )
+                      : "public";
                   const isUploading = uploadingItemId === item.id;
 
                   return (
@@ -738,6 +880,27 @@ export function SeriesSection({
                                 {formatResourceType(restype)}
                               </Badge>
                             ) : null}
+                            {vis === "hidden" && (
+                              <Badge color="purple" variant="soft">
+                                <EyeSlashIcon size={11} />
+                                {t("完全隐藏")}
+                              </Badge>
+                            )}
+                            {vis === "searchable" && (
+                              <Badge color="amber" variant="soft">
+                                {t("仅可搜索")}
+                              </Badge>
+                            )}
+                            {!catalog && !isSelf && (
+                              <Badge color="amber" variant="soft">
+                                <ClockCountdownIcon size={11} />
+                                {inProgress
+                                  ? t("series.editor.inReviewBadge", [
+                                      inProgress.prNumber,
+                                    ])
+                                  : t("series.editor.pendingCatalogBadge")}
+                              </Badge>
+                            )}
                             <Badge
                               color={item.image ? "cyan" : "gray"}
                               variant="soft"
@@ -864,40 +1027,118 @@ export function SeriesSection({
                   <Spinner size="1" />
                   {t("正在载入...")}
                 </div>
-              ) : availableResources.length > 0 ? (
-                <div className="max-h-[180px] overflow-y-auto rounded-lg border border-white/8 bg-black/20 p-1.5">
+              ) : availableInProgress.length > 0 || availableResources.length > 0 ? (
+                <div className="max-h-[220px] overflow-y-auto rounded-lg border border-white/8 bg-black/20 p-1.5">
                   <div className="flex flex-col gap-1">
-                    {availableResources.map((ctx) => (
-                      <button
-                        key={ctx.entry.id}
-                        type="button"
-                        onClick={() => addItemByResourceId(ctx.entry.id)}
-                        className="flex items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/8"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <ResourceIcon
-                            rawUrl={indexItemIconUrl(ctx.entry)}
-                            className="size-8 shrink-0 rounded-lg"
-                          />
-                          <div className="min-w-0">
-                            <div className="truncate text-xs font-medium text-white">
-                              {ctx.entry.name}
-                            </div>
-                            <div className="flex items-center gap-1.5 text-[11px] text-white/45">
-                              <span>{formatResourceType(ctx.entry.restype)}</span>
-                              <span>·</span>
-                              <span className="truncate font-mono">
-                                {ctx.entry.id}
-                              </span>
-                            </div>
-                          </div>
+                    {availableInProgress.length > 0 && (
+                      <>
+                        <div className="px-2 pt-1 pb-0.5 text-[11px] font-medium text-amber-300/85">
+                          {t("series.editor.inReviewPickerTitle")}
                         </div>
-                        <Badge color="blue" variant="soft">
-                          <PlusIcon size={12} />
-                          {t("添加")}
-                        </Badge>
-                      </button>
-                    ))}
+                        {availableInProgress.map((item) => {
+                          const vis = readVisibilityFromTags(
+                            item.catalog.entry.tags.split(";"),
+                          );
+                          return (
+                            <button
+                              key={`pr-${item.prNumber}-${item.id}`}
+                              type="button"
+                              onClick={() => addItemByResourceId(item.id)}
+                              className="flex items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/8"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-300">
+                                  <ClockCountdownIcon size={16} />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="truncate text-xs font-medium text-white">
+                                      {item.name}
+                                    </span>
+                                    <Badge color="amber" variant="soft" size="1">
+                                      PR #{item.prNumber}
+                                    </Badge>
+                                    {vis === "hidden" && (
+                                      <Badge color="purple" variant="soft" size="1">
+                                        {t("完全隐藏")}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[11px] text-white/45">
+                                    <span>{formatResourceType(item.restype)}</span>
+                                    <span>·</span>
+                                    <span className="truncate font-mono">
+                                      {item.id}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                              <Badge color="amber" variant="soft">
+                                <PlusIcon size={12} />
+                                {t("添加")}
+                              </Badge>
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
+                    {availableResources.length > 0 && (
+                      <>
+                        {availableInProgress.length > 0 && (
+                          <div className="mt-1 border-t border-white/8 px-2 pt-1.5 pb-0.5 text-[11px] font-medium text-white/55">
+                            {t("series.editor.publishedPickerTitle")}
+                          </div>
+                        )}
+                        {availableResources.map((ctx) => {
+                          const vis = readVisibilityFromTags(
+                            ctx.entry.tags.split(";"),
+                          );
+                          return (
+                            <button
+                              key={ctx.entry.id}
+                              type="button"
+                              onClick={() => addItemByResourceId(ctx.entry.id)}
+                              className="flex items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/8"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <ResourceIcon
+                                  rawUrl={indexItemIconUrl(ctx.entry)}
+                                  className="size-8 shrink-0 rounded-lg"
+                                />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="truncate text-xs font-medium text-white">
+                                      {ctx.entry.name}
+                                    </span>
+                                    {vis === "hidden" && (
+                                      <Badge color="purple" variant="soft" size="1">
+                                        {t("完全隐藏")}
+                                      </Badge>
+                                    )}
+                                    {vis === "searchable" && (
+                                      <Badge color="amber" variant="soft" size="1">
+                                        {t("仅可搜索")}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[11px] text-white/45">
+                                    <span>{formatResourceType(ctx.entry.restype)}</span>
+                                    <span>·</span>
+                                    <span className="truncate font-mono">
+                                      {ctx.entry.id}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                              <Badge color="blue" variant="soft">
+                                <PlusIcon size={12} />
+                                {t("添加")}
+                              </Badge>
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
                   </div>
                 </div>
               ) : null}
@@ -1199,5 +1440,6 @@ export function SeriesSection({
         </Dialog.Content>
       </Dialog.Root>
     </SectionCard>
+    </div>
   );
 }
