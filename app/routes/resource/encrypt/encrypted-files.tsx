@@ -522,7 +522,7 @@ function ResourceGroupSection({
             </span>
           </button>
         </Collapsible.Trigger>
-        {group.resource.entry.restype === "quick_app" && (
+        {["quick_app", "watchface"].includes(group.resource.entry.restype) && (
           <Button asChild size="1" variant="soft">
             <Link to={`/manage?encryption=v2&id=${encodeURIComponent(group.resource.entry.id)}`}>
               {t("更新至 V2")}

@@ -3,12 +3,12 @@ import { ensureBase64 } from "./github-actions";
 import type { DownloadAssetDescriptor } from "./manifest";
 
 export function getProtectedUploadCapabilities() {
-  return sendApiRequest<{ quickApp: boolean }>("/resource/v2/capabilities", "GET");
+  return sendApiRequest<{ quickApp: boolean; watchface?: boolean }>("/resource/v2/capabilities", "GET");
 }
 
-export async function requireProtectedUpload() {
+export async function requireProtectedUpload(kind: string) {
   const capabilities = await getProtectedUploadCapabilities();
-  if (!capabilities.quickApp) throw new Error("当前服务节点尚未开启 V2，原包未上传。");
+  if (!(kind === "quick_app" ? capabilities.quickApp : kind === "watchface" && capabilities.watchface)) throw new Error("当前服务节点尚未开启 V2，原包未上传。");
 }
 
 type Registration = { hash: string; receipt: string; devices: string[] };
@@ -28,7 +28,7 @@ export async function prepareProtectedUploads(
   const fingerprints = new Map<string, boolean>();
   const hasUpload = assets.some(a => a.encryptOnUpload && a.cryptoVersion === 2 && !a.skipUpload);
   if (hasUpload) {
-    await requireProtectedUpload();
+    await requireProtectedUpload(restype);
     for (const asset of [...assets, ...trials]) {
       if (asset.skipUpload || !asset.file.size) continue;
       const v2 = !!asset.encryptOnUpload && asset.cryptoVersion === 2;
@@ -51,7 +51,7 @@ export async function prepareProtectedUploads(
     if (paths.get(asset.path) !== 2) continue;
     if (trials.some(trial => trial.path === asset.path)) throw new Error("V2 包体不能与试用包共用路径。");
     if (!/^downloads\/[^/\\]+$/.test(asset.path)) throw new Error("V2 包体必须位于 downloads 目录。");
-    if (restype !== "quick_app" || manifest.ext?.pluginInstall) {
+    if (!["quick_app", "watchface"].includes(restype) || manifest.ext?.pluginInstall) {
       throw new Error("该安装方式暂不支持 V2。");
     }
     let hash = asset.existingV2Hash;

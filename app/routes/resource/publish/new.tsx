@@ -2635,7 +2635,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       if (manifestResult.downloadAssets.some(row =>
         !row.skipUpload && row.encryptOnUpload && row.cryptoVersion === 2
       )) {
-        await requireProtectedUpload();
+        await requireProtectedUpload(resourceType);
       }
 
       // 加密了却没在同一资源 ID 下配 SKU，服务端会当成免费资源发放密钥，先让创作者确认。
@@ -4215,7 +4215,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 }}
               />
               <DownloadsSection
-                allowV2={resourceType === "quick_app" && !parsedExt?.pluginInstall}
+                allowV2={(resourceType === "quick_app" || resourceType === "watchface") && !parsedExt?.pluginInstall}
                 preferV2={location.state?.preferV2 === true}
                 downloads={downloads}
                 packageOptional={canOmitDownloadPackage(parsedExt)}

@@ -78,7 +78,7 @@ export default function ResourceManage() {
   const stats = listStats.data;
   const sortedItems = useMemo(() => {
     const visible = preferV2 ? items.filter(({ entry }) =>
-      entry.restype === "quick_app" && (!selectedResource || entry.id === selectedResource)
+      ["quick_app", "watchface"].includes(entry.restype) && (!selectedResource || entry.id === selectedResource)
     ) : items;
     if (sort === "default" || !stats) return visible;
     // Equal or unavailable values keep their relative order in the catalog.
@@ -273,8 +273,8 @@ export default function ResourceManage() {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/5 p-3">
               <span className="text-sm">
                 {!loading && !sortedItems.length
-                  ? t("没有可迁移的快应用。")
-                  : t("选择要迁移的快应用，上传新包后默认选择 V2。未替换的包体继续使用原版本。")}
+                  ? t("没有可迁移的快应用或表盘。")
+                  : t("选择要迁移的快应用或表盘，上传新包后默认选择 V2。未替换的包体继续使用原版本。")}
               </span>
               <Button size="1" variant="soft" onClick={() => navigate("/manage", { replace: true })}>
                 {t("显示全部资源")}

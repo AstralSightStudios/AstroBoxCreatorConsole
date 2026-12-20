@@ -97,8 +97,11 @@ export default function ResourceEncrypt() {
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold">{t("资源加密 V2")}</h2>
               <p className="mt-1 text-xs text-white/65">
-                {t("快应用上传新包时可选 V2，要求 AstroBox 2.3 或更高版本。已有购买权益继续有效。")}
+                {t("快应用与表盘可在上传新包时选择 V2，需支持该资源的 AstroBox 2.3 或更高版本。已有购买权益继续有效。")}
               </p>
+              {protection.data?.quickApp && !protection.data.watchface && (
+                <p className="mt-1 text-xs text-amber-300" role="status">{t("当前仅开放快应用 V2 发布。")}</p>
+              )}
               {!protection.isPending && !protection.data?.quickApp && (
                 <p className="mt-1 text-xs text-amber-300" role="status">
                   {protection.isError
