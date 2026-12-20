@@ -399,6 +399,8 @@ jobs:
       - name: Read version metadata
         id: rc_metadata
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
@@ -406,6 +408,9 @@ jobs:
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+          commit_message="$(git log -1 --pretty=%B)"
+          commit_time="$(git log -1 --pretty=%cI)"
+          triggered_at="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" --jq .created_at 2>/dev/null || date -u +'%Y-%m-%dT%H:%M:%SZ')"
           delimiter="RC_BODY_${RANDOM}_${RANDOM}"
           {
             echo "body<<${delimiter}"
@@ -414,6 +419,13 @@ jobs:
             echo "- Version: ${version}"
             echo "- Build: ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
             echo "- Commit: ${GITHUB_SHA}"
+            echo "- 最近提交时间: ${commit_time}"
+            echo "- 触发时间: ${triggered_at}"
+            echo ""
+            echo "最近提交内容："
+            echo '```'
+            echo "${commit_message}"
+            echo '```'
             echo "${delimiter}"
           } >> "$GITHUB_OUTPUT"
 
