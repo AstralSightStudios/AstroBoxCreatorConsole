@@ -10,6 +10,7 @@ import {
   resolveUpdateDownloadUrl,
   type UpdateInfo,
 } from "~/logic/update/update-checker";
+import { useUpdateTarget } from "~/logic/update/use-update-target";
 import { renderCommentMarkdownHtml } from "~/routes/resreview/utils/comment";
 
 interface UpdateAvailableDialogProps {
@@ -24,6 +25,7 @@ export default function UpdateAvailableDialog({
   onOpenChange,
 }: UpdateAvailableDialogProps) {
   const { t } = useCcI18n();
+  const { platform, arch, isLoading } = useUpdateTarget(open);
   const notesHtml = useMemo(
     () => renderCommentMarkdownHtml(info?.body || "").trim(),
     [info?.body],
@@ -31,8 +33,8 @@ export default function UpdateAvailableDialog({
   if (!info) return null;
 
   const handleDownload = () => {
-    // 直接下载匹配当前平台的安装包，而不是跳转到 release 页面。
-    const url = resolveUpdateDownloadUrl(info);
+    // 有兼容的安装包时直接下载，否则打开发布页。
+    const url = resolveUpdateDownloadUrl(info, platform, arch);
     if (isTauriRuntime()) {
       openUrl(url).catch(() => window.open(url, "_blank", "noopener,noreferrer"));
       return;
@@ -71,7 +73,7 @@ export default function UpdateAvailableDialog({
           <Flex gap="2" align="center" wrap="wrap" justify="end">
             <Button variant="soft" color="gray" onClick={() => onOpenChange(false)}>
               {t("取消")}</Button>
-            <Button onClick={handleDownload}>
+            <Button disabled={isLoading} onClick={handleDownload}>
               <DownloadSimpleIcon size={15} />
               {t("下载更新")}</Button>
           </Flex>
