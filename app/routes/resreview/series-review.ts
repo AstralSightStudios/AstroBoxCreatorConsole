@@ -1,6 +1,8 @@
+import { sameSeriesMembers } from "~/logic/publish/series-members";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   approvePullRequest,
+  getPullRequest,
   listPullRequestFiles,
   mergePullRequest,
   type GithubPullFile,
@@ -165,7 +167,10 @@ async function fetchOpenSubmissionMeta(
     const submissionPath = files
       .map((f) => extractSubmissionPathFromFilePath(f.filename))
       .find((p): p is string => Boolean(p));
-    if (!submissionPath) {
+    if (!submissionPath || files.length !== 2 || files.some(file =>
+      ![submissionCsvPath(submissionPath), submissionRequestPath(submissionPath)].includes(file.filename) ||
+      !["added", "modified"].includes(file.status)
+    )) {
       openSubmissionCache.set(key, null);
       return null;
     }
@@ -421,6 +426,7 @@ export function useSeriesReviewIndex(options: {
     queryKey: [
       "resreview-series-cross-index",
       pullSignature,
+      options.currentAuthorLogin?.toLowerCase(),
       options.token ? "authed" : "anon",
     ],
     queryFn: () =>
@@ -456,18 +462,46 @@ export type ChildPrApproveResult =
   | { kind: "queued"; prNumber: number; receiptId: string; due: number }
   | { kind: "merged"; prNumber: number; skippedApprove: boolean };
 
+// 已发布资源的普通更新和同 ID 的其他投稿只能进入独立审核流程。
+export function canApproveSeriesChild(
+  parent: OpenSubmissionMeta | undefined,
+  child: OpenSubmissionMeta,
+  members: string[],
+) {
+  const author = parent?.pull.user?.login?.toLowerCase();
+  return Boolean(parent && author && parent.pull.number !== child.pull.number &&
+    parent.entry.restype === "series" && child.entry.restype !== "series" &&
+    parent.request.mode !== "delete" && child.request.mode === "create" &&
+    child.pull.user?.login?.toLowerCase() === author &&
+    child.pull.head?.sha && parent.pull.head?.sha &&
+    members.includes(child.entry.id) &&
+    sameSeriesMembers(members, parent.request.depends_on_resources ?? []));
+}
+
 /**
  * 在系列联动快审中批准（或直接合入）单个子型号 PR。
  * - 委托审核组（reviewer）：走 ReviewerApi.act(pr, sha, "approve", "")，遵守全部服务端权限与锁单/撤回策略；
  * - 直接管理权限（allowDirect && !reviewer）：走 GitHub Approve + Merge（处理本人 PR 跳过 approve）。
  */
 export async function approveChildPullRequest(options: {
-  pull: GithubPullRequest;
+  parent: OpenSubmissionMeta;
+  child: OpenSubmissionMeta;
+  members: string[];
   reviewer?: Reviewer;
   allowDirect?: boolean;
   currentGithubLogin?: string;
 }): Promise<ChildPrApproveResult> {
-  const { pull, reviewer, allowDirect, currentGithubLogin } = options;
+  const { child, parent, members, reviewer, allowDirect, currentGithubLogin } = options;
+  if (!canApproveSeriesChild(parent, child, members)) throw new Error("请单独审核此 PR");
+  const pull = child.pull;
+  const repo = reviewRepoRef("resource");
+  await Promise.all([parent.pull, pull].map(async expected => {
+    const latest = await getPullRequest(expected.number, repo);
+    if (latest.state !== "open" || latest.head.sha !== expected.head.sha ||
+        latest.user?.login?.toLowerCase() !== expected.user?.login?.toLowerCase()) {
+      throw new Error(`PR #${expected.number} 已变化，请刷新后重新审核`);
+    }
+  }));
   const sha = pull.head?.sha?.trim();
   if (!sha) {
     throw new Error(`PR #${pull.number} 缺少提交哈希，请刷新后重试`);
@@ -490,14 +524,13 @@ export async function approveChildPullRequest(options: {
     throw new Error("当前账号无直接批准权限，请进入子 PR 页面查看");
   }
 
-  const repo = reviewRepoRef("resource");
   const myLogin = currentGithubLogin?.trim().toLowerCase() ?? "";
   const authorLogin = pull.user?.login?.trim().toLowerCase() ?? "";
   let skippedApprove = Boolean(myLogin && authorLogin && myLogin === authorLogin);
 
   if (!skippedApprove) {
     try {
-      await approvePullRequest(pull.number, undefined, repo);
+      await approvePullRequest(pull.number, undefined, repo, sha);
     } catch (err) {
       if (isSelfApproveError(err)) {
         skippedApprove = true;

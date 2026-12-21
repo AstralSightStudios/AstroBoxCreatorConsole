@@ -1,3 +1,4 @@
+import { sameSeriesMembers, seriesMemberError } from "~/logic/publish/series-members";
 import { buildRuleCheckCacheKey } from "./rule-check-cache";
 import { isAbsoluteAssetUrl } from "./utils";
 import { inspectResourceI18n, localizedImagePaths } from "~/logic/publish/resource-i18n";
@@ -2141,35 +2142,23 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
     const seriesItems = Array.isArray(seriesRecord?.items)
       ? (seriesRecord.items as Array<Record<string, unknown>>)
       : [];
-    const seenIds = new Set<string>();
-    const validIds: string[] = [];
     const imagePaths: string[] = [];
     const selfIdLower = (manifestId || csvId || "").trim().toLowerCase();
-    let hasSelfRef = false;
     for (const rawItem of seriesItems) {
       if (!rawItem || typeof rawItem !== "object") continue;
-      const rid = String(rawItem.resourceId ?? "").trim();
-      if (!rid) continue;
-      const key = rid.toLowerCase();
-      if (selfIdLower && key === selfIdLower) hasSelfRef = true;
-      if (!seenIds.has(key)) {
-        seenIds.add(key);
-        validIds.push(rid);
-      }
       const img = typeof rawItem.image === "string" ? rawItem.image.trim() : "";
       if (img && !isAbsoluteAssetUrl(img)) {
         imagePaths.push(img.replace(/^\/+/, ""));
       }
     }
-    const selfRefError = restype === "series" && hasSelfRef;
+    const ids = seriesItems.map(item => typeof item?.resourceId === "string" ? item.resourceId.trim() : "");
+    const error = seriesMemberError(selfIdLower, ids);
+    const mismatch = preview.request && !sameSeriesMembers(ids, preview.request.depends_on_resources ?? []);
     checks.push({
       title: "系列绑定型号列表有效",
-      status: validIds.length < 2 || selfRefError ? "fail" : "pass",
-      detail: selfRefError
-        ? "独立系列资源不能将自身作为子型号绑定"
-        : validIds.length < 2
-          ? `系列至少需要绑定 2 个有效子型号（当前 ${validIds.length} 个）`
-          : `已绑定 ${validIds.length} 个有效子型号`,
+      status: error || mismatch || hasDownloadEntries ? "fail" : "pass",
+      detail: error || (mismatch ? "送审依赖与系列清单不一致" : hasDownloadEntries
+        ? "系列不能直接提供下载或试用包" : `已绑定 ${ids.length} 个有效子型号`),
     });
     if (imagePaths.length > 0) {
       const missingSeriesImages = imagePaths.filter((p) => !sizeMap.has(p));

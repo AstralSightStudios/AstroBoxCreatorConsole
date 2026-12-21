@@ -43,6 +43,7 @@ import { buildResourceRawUrl } from "../utils";
 import type { PrResourcePreview } from "../types";
 import {
   approveChildPullRequest,
+  canApproveSeriesChild,
   loadChildPrDetail,
   parseReviewSeries,
   useInvalidateSeriesCrossIndex,
@@ -353,6 +354,7 @@ export function SeriesReviewSection({
   const [batchSelectedPrs, setBatchSelectedPrs] = useState<Set<number>>(
     () => new Set(),
   );
+  const [batchHeads, setBatchHeads] = useState<Record<number, string>>({});
   const [batchRunning, setBatchRunning] = useState(false);
   const [batchErrors, setBatchErrors] = useState<Record<number, string>>({});
 
@@ -458,10 +460,14 @@ export function SeriesReviewSection({
     return list;
   }, [resolvedMembers]);
 
-  const unapprovedPendingMetas = useMemo(
-    () => pendingChildMetas.filter((m) => !approvedPrMap[m.pull.number]),
-    [approvedPrMap, pendingChildMetas],
-  );
+  const parent = seriesPrNumber ? seriesCrossIndex?.openByPrNumber.get(seriesPrNumber) : undefined;
+  const members = items.map(item => item.resourceId);
+  const eligible = (meta: OpenSubmissionMeta) => Boolean(canQuickApprove && parent &&
+    parent.entry.id === resource.entry.id &&
+    parent.entry.repo_commit_hash === resource.entry.repo_commit_hash &&
+    !seriesCrossIndex?.publishedCatalogById.has(meta.entry.id.toLowerCase()) &&
+    canApproveSeriesChild(parent, meta, members));
+  const unapprovedPendingMetas = pendingChildMetas.filter(m => eligible(m) && !approvedPrMap[m.pull.number]);
 
   const publishedCount = resolvedMembers.filter(
     (m) => m.status === "published",
@@ -511,11 +517,11 @@ export function SeriesReviewSection({
 
   const handleQuickApproveOne = async (meta: OpenSubmissionMeta) => {
     const prNum = meta.pull.number;
-    if (approvingPrs.has(prNum) || approvedPrMap[prNum]) return;
+    if (!parent || !eligible(meta) || approvingPrs.has(prNum) || approvedPrMap[prNum]) return;
     setApprovingPrs((prev) => new Set(prev).add(prNum));
     try {
       const res = await approveChildPullRequest({
-        pull: meta.pull,
+        parent, child: meta, members,
         reviewer,
         allowDirect,
         currentGithubLogin: accountState.github?.username,
@@ -572,9 +578,9 @@ export function SeriesReviewSection({
 
   const openBatchDialog = () => {
     setBatchErrors({});
-    setBatchSelectedPrs(
-      new Set(unapprovedPendingMetas.map((m) => m.pull.number)),
-    );
+    if (!parent) return;
+    setBatchHeads(Object.fromEntries([parent, ...unapprovedPendingMetas].map(m => [m.pull.number, m.pull.head.sha])));
+    setBatchSelectedPrs(new Set());
     setBatchDialogOpen(true);
   };
 
@@ -582,7 +588,12 @@ export function SeriesReviewSection({
     const targets = unapprovedPendingMetas.filter((m) =>
       batchSelectedPrs.has(m.pull.number),
     );
-    if (targets.length === 0) return;
+    if (!parent || targets.length === 0) return;
+    if ([parent, ...targets].some(m => batchHeads[m.pull.number] !== m.pull.head.sha)) {
+      toast.error(t("子型号已更新，请重新审核"));
+      setBatchDialogOpen(false);
+      return;
+    }
     setBatchRunning(true);
     setBatchErrors({});
     let succeeded = 0;
@@ -593,7 +604,7 @@ export function SeriesReviewSection({
       setApprovingPrs((prev) => new Set(prev).add(prNum));
       try {
         const res = await approveChildPullRequest({
-          pull: meta.pull,
+          parent, child: meta, members,
           reviewer,
           allowDirect,
           currentGithubLogin: accountState.github?.username,
@@ -903,7 +914,7 @@ export function SeriesReviewSection({
                         <span>PR #{m.openMeta.pull.number}</span>
                         <ArrowRightIcon size={12} />
                       </Button>
-                      {canQuickApprove && !approvedState && (
+                      {eligible(m.openMeta) && !approvedState && (
                         <Button
                           size="1"
                           variant="soft"
@@ -946,7 +957,7 @@ export function SeriesReviewSection({
                   token={githubToken}
                   reviewer={reviewer}
                   allowDirect={allowDirect}
-                  canQuickApprove={canQuickApprove}
+                  canQuickApprove={eligible(m.openMeta)}
                   approvedState={approvedState}
                   approving={isApproving}
                   onQuickApprove={() => void handleQuickApproveOne(m.openMeta!)}
@@ -1009,7 +1020,7 @@ export function SeriesReviewSection({
                         )}
                       </div>
                       <div className="mt-0.5 font-mono text-[11px] text-white/45">
-                        {meta.entry.id}
+                        {meta.entry.id} · {meta.pull.user?.login} · {meta.pull.head.sha.slice(0, 7)}
                       </div>
                     </div>
                   </div>

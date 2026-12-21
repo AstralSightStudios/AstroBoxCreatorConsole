@@ -508,13 +508,14 @@ export async function approvePullRequest(
   prNumber: number,
   body?: string,
   repo: GithubRepoRef = communityRepoRef(),
+  commitId?: string,
 ) {
   return githubFetch<unknown>(
     repoPath(`/pulls/${prNumber}/reviews`, repo),
     {
       method: "POST",
       headers: headers(),
-      body: JSON.stringify({ event: "APPROVE", body: body || "Approved from AstroBox Creator Console." }),
+      body: JSON.stringify({ event: "APPROVE", commit_id: commitId, body: body || "Approved from AstroBox Creator Console." }),
     },
     { auth: "primary" },
   );
