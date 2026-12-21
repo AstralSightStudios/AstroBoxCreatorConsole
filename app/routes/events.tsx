@@ -10,6 +10,7 @@ import {
   Dialog,
   Flex,
   Heading,
+  IconButton,
   Select,
   Spinner,
   Text,
@@ -46,6 +47,10 @@ const BADGE_OPTIONS: Array<{ value: EventBadgeType; label: string }> = [
   { value: "premiere", label: "新品首发" },
   { value: "announcement", label: "作者公告" },
 ];
+
+// 下拉层通过 Portal 渲染，需单独约束长选项的宽度与行高。
+const EVENT_SELECT_CONTENT =
+  "max-w-[min(32rem,var(--radix-select-content-available-width))] [&_.rt-SelectViewport>div]:block! [&_.rt-SelectItem]:h-auto! [&_.rt-SelectItem]:py-2 [&_.rt-SelectItem]:[overflow-wrap:anywhere]";
 
 const STATUS_META: Record<
   CreatorEventItem["status"],
@@ -257,15 +262,17 @@ export default function CreatorEventsPage() {
           {items.map((ev) => {
             const meta = STATUS_META[ev.status];
             return (
-              <Card key={ev.id} size="2">
-                <Flex gap="4" wrap="wrap" align="start">
+              <Card key={ev.id} size="2" className="@container">
+                <div className="grid grid-cols-1 items-start gap-3
+                  @min-[28rem]:grid-cols-[10.5rem_minmax(0,1fr)] @min-[28rem]:gap-x-4
+                  @min-[44rem]:grid-cols-[10.5rem_minmax(0,1fr)_auto]">
                   <img
                     src={ev.coverUrl}
                     alt={ev.title}
-                    className="h-24 w-42 shrink-0 rounded-xl object-cover bg-white/5"
+                    className="aspect-video w-full rounded-xl bg-white/5 object-cover"
                   />
-                  <Flex direction="column" gap="2" className="min-w-0 flex-1">
-                    <Flex align="center" gap="2" wrap="wrap">
+                  <Flex direction="column" gap="2" className="min-w-0 [overflow-wrap:anywhere]">
+                    <Flex align="center" gap="2" wrap="wrap" className="[&>*]:max-w-full [&>*]:whitespace-normal!">
                       <Badge color={meta.color}>{t(meta.label)}</Badge>
                       <Badge variant="soft" color="indigo">
                         {ev.badgeLabel}
@@ -284,7 +291,10 @@ export default function CreatorEventsPage() {
                       {t("绑定作品（")}{ev.resourceIds.length}）：{ev.resourceIds.join("、")}
                     </Text>
                     <Text size="1" color="gray">
-                      {t("时间：")}{new Date(ev.startsAt).toLocaleString()} ~ {new Date(ev.endsAt).toLocaleString()}
+                      {t("时间：")}
+                      <time dateTime={ev.startsAt} className="inline-block">{new Date(ev.startsAt).toLocaleString()}</time>
+                      {" ~ "}
+                      <time dateTime={ev.endsAt} className="inline-block">{new Date(ev.endsAt).toLocaleString()}</time>
                     </Text>
                     {ev.reviewReason && (
                       <Text size="1" color="red">
@@ -292,7 +302,9 @@ export default function CreatorEventsPage() {
                       </Text>
                     )}
                   </Flex>
-                  <Flex gap="2" wrap="wrap">
+                  <div className="flex flex-wrap items-center gap-2
+                    @max-[28rem]:border-t @max-[28rem]:border-white/10 @max-[28rem]:pt-3 @max-[28rem]:[&>button]:min-h-10!
+                    @min-[28rem]:col-start-2 @min-[44rem]:col-start-3 @min-[44rem]:max-w-72">
                     {ev.status !== "ended" && <Button variant="soft" onClick={() => openEditor(ev)}>{t("编辑")}</Button>}
                     {(ev.status === "draft" || ev.status === "rejected") && (
                       <Button
@@ -312,17 +324,19 @@ export default function CreatorEventsPage() {
                       >
                         <StopCircleIcon size={14} /> {t("提前结束")}</Button>
                     )}
-                    <Button
+                    <IconButton
                       size="2"
                       variant="ghost"
                       color="red"
+                      aria-label={t("删除")}
+                      className="m-0! ml-auto! box-border! size-8! @max-[28rem]:size-10!"
                       onClick={() => deleteMutation.mutate(ev.id)}
                       disabled={deleteMutation.isPending}
                     >
-                      <TrashIcon size={14} />
-                    </Button>
-                  </Flex>
-                </Flex>
+                      <TrashIcon size={16} />
+                    </IconButton>
+                  </div>
+                </div>
               </Card>
             );
           })}
@@ -330,11 +344,14 @@ export default function CreatorEventsPage() {
       )}
 
       <Dialog.Root open={dialogOpen} onOpenChange={setDialogOpen}>
-        <Dialog.Content maxWidth="560px">
+        <Dialog.Content
+          maxWidth="min(560px, calc(var(--ui-viewport-width, 100vw) - 2rem))"
+          className="@container max-sm:p-4!"
+        >
           <Dialog.Title>{editing ? t("编辑活动") : t("新建作品活动（Event）")}</Dialog.Title>
           <Flex direction="column" gap="3" mt="3">
-            <Flex gap="3" wrap="wrap">
-              <div className="flex flex-1 min-w-[160px] flex-col gap-1">
+            <div className="grid grid-cols-1 gap-3 @min-[27rem]:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <Text as="label" size="1" color="gray">
                   {t("活动类型")}</Text>
                 <Select.Root
@@ -346,7 +363,7 @@ export default function CreatorEventsPage() {
                     if (found) setBadgeLabel(t(found.label));
                   }}
                 >
-                  <Select.Trigger className="w-full mt-1" />
+                  <Select.Trigger className="w-full! min-w-0!" />
                   <Select.Content>
                     {BADGE_OPTIONS.map((opt) => (
                       <Select.Item key={opt.value} value={opt.value}>
@@ -356,21 +373,21 @@ export default function CreatorEventsPage() {
                   </Select.Content>
                 </Select.Root>
               </div>
-              <div className="flex flex-1 min-w-[160px] flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1">
                 <Text as="label" size="1" color="gray">
                   {t("资源页展示优先度")}</Text>
                 <Select.Root
                   value={priority}
                   onValueChange={(v) => setPriority(v as EventPriority)}
                 >
-                  <Select.Trigger className="w-full mt-1" />
-                  <Select.Content>
+                  <Select.Trigger className="w-full! min-w-0!" />
+                  <Select.Content className={EVENT_SELECT_CONTENT}>
                     <Select.Item value="high">{t("高优先度（显示在预览图前）")}</Select.Item>
                     <Select.Item value="low">{t("低优先度（显示在预览图后）")}</Select.Item>
                   </Select.Content>
                 </Select.Root>
               </div>
-            </Flex>
+            </div>
 
             <div>
               <Text as="label" size="1" color="gray">
@@ -380,20 +397,18 @@ export default function CreatorEventsPage() {
                 placeholder={t("例如表盘、工具或游戏，留空沿用关联作品的标签")} />
               <Text as="label" size="1" color="gray">
                 {t("徽标文案 & 活动标题")}</Text>
-              <Flex gap="2" mt="1">
+              <div className="mt-1 grid grid-cols-1 gap-2 @min-[24rem]:grid-cols-[8rem_minmax(0,1fr)]">
                 <TextField.Root
                   value={badgeLabel}
                   onChange={(e) => setBadgeLabel(e.target.value)}
                   placeholder={t("如：重大更新")}
-                  className="w-32"
                 />
                 <TextField.Root
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={t("活动标题（必填）")}
-                  className="flex-1"
                 />
-              </Flex>
+              </div>
             </div>
 
             <div>
@@ -422,18 +437,18 @@ export default function CreatorEventsPage() {
               {t("活动在资源页使用 16:9 顶图，探索主卡接近方形。请检查两种裁切，并为底部文字留白。")}
             </Text>
             {/^https?:\/\//i.test(coverUrl.trim()) && (
-              <div className="grid min-w-0 gap-3">
+              <div className="grid min-w-0 grid-cols-1 gap-3">
                 <Text size="1" color="gray">{t("探索主卡")}</Text>
                 <DiscoverCardPreview title={title} tag={badgeLabel} introduction={subtitle} coverUrl={coverUrl}
                   accentColor="#1a1a2e" resourceIds={[...new Set([...selectedResources, ...manualResourceIds.split(/[\s,，]+/).filter(Boolean)])]} />
                 <Text size="1" color="gray">{t("活动弹窗")}</Text>
-                <div className="relative mx-auto flex aspect-video min-h-56 w-full max-w-[560px] flex-col justify-end overflow-hidden rounded-3xl bg-gray-900 p-5 text-white">
+                <div className="relative flex aspect-video w-full flex-col justify-end overflow-hidden rounded-3xl bg-gray-900 p-3 text-white [overflow-wrap:anywhere] @min-[24rem]:p-5">
                   <img alt="" src={coverUrl.trim()} className="absolute inset-0 size-full object-cover" />
                   <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
                   <div className="relative flex flex-col gap-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-white/75">{badgeLabel}</span>
-                    <strong className="line-clamp-2 text-2xl font-bold leading-tight">{title}</strong>
-                    <p className="line-clamp-2 text-[13px] text-white/90">{subtitle}</p>
+                    <span className="truncate text-[11px] font-bold uppercase tracking-wider text-white/75">{badgeLabel}</span>
+                    <strong className="line-clamp-2 text-lg font-bold leading-tight @min-[24rem]:text-2xl">{title}</strong>
+                    <p className="line-clamp-2 text-xs text-white/90 @min-[24rem]:text-[13px]">{subtitle}</p>
                   </div>
                 </div>
               </div>
@@ -444,8 +459,8 @@ export default function CreatorEventsPage() {
                   {t("关联组织（可选：发起跨成员多作品的组织联合活动）")}</Text>
                 <div className="mt-1">
                   <Select.Root value={organizationId} onValueChange={setOrganizationId}>
-                    <Select.Trigger />
-                    <Select.Content>
+                    <Select.Trigger className="w-full! min-w-0!" />
+                    <Select.Content className={EVENT_SELECT_CONTENT}>
                       <Select.Item value="none">{t("仅个人发布")}</Select.Item>
                       {myOrgs.map((org) => (
                         <Select.Item key={org.id} value={org.id}>
@@ -462,7 +477,7 @@ export default function CreatorEventsPage() {
               <Text as="label" size="1" color="gray">
                 {t("绑定作品（可多选，支持多作品联合促销）")}</Text>
               {selectableResources.length > 0 && (
-                <Flex gap="1.5" wrap="wrap" mt="1.5">
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {selectableResources.map((res) => {
                     const active = selectedResources.includes(res.resourceId);
                     return (
@@ -470,14 +485,15 @@ export default function CreatorEventsPage() {
                         key={res.resourceId}
                         type="button"
                         size="1"
+                        className="h-auto! max-w-full! py-1! @max-[24rem]:min-h-9!"
                         variant={active ? "solid" : "soft"}
                         onClick={() => toggleResource(res.resourceId)}
                       >
-                        {res.resourceName}
+                        <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{res.resourceName}</span>
                       </Button>
                     );
                   })}
-                </Flex>
+                </div>
               )}
               <TextField.Root
                 mt="2"
@@ -487,8 +503,9 @@ export default function CreatorEventsPage() {
               />
             </div>
 
-            <Flex gap="3" wrap="wrap">
-              <div className="flex-1 min-w-[180px]">
+            <div className="grid grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 [&_input]:min-w-0!
+              @max-[14rem]:[&_input]:px-1! @max-[14rem]:[&_input]:text-xs!">
+              <div className="min-w-0">
                 <Text as="label" size="1" color="gray">
                   {t("开始时间")}</Text>
                 <TextField.Root
@@ -498,7 +515,7 @@ export default function CreatorEventsPage() {
                   onChange={(e) => setStartsAt(e.target.value)}
                 />
               </div>
-              <div className="flex-1 min-w-[180px]">
+              <div className="min-w-0">
                 <Text as="label" size="1" color="gray">
                   {t("结束时间")}</Text>
                 <TextField.Root
@@ -508,7 +525,7 @@ export default function CreatorEventsPage() {
                   onChange={(e) => setEndsAt(e.target.value)}
                 />
               </div>
-            </Flex>
+            </div>
 
             <div>
               <Text as="label" size="1" color="gray">
@@ -523,7 +540,9 @@ export default function CreatorEventsPage() {
             </div>
 
             <CommunityTranslations value={translations} onChange={setTranslations} event />
-            <Flex justify="end" gap="2" mt="2">
+            <div className="mt-2 grid grid-cols-1 gap-2
+              @min-[15rem]:grid-cols-[2fr_3fr] @max-[24rem]:[&>button]:min-h-10!
+              @min-[24rem]:flex @min-[24rem]:flex-wrap @min-[24rem]:justify-end">
               <Dialog.Close>
                 <Button variant="soft" color="gray">
                   {t("取消")}</Button>
@@ -535,11 +554,12 @@ export default function CreatorEventsPage() {
               >
                 {t("存为草稿")}</Button>
               <Button
+                className="col-span-full!"
                 disabled={createMutation.isPending}
                 onClick={() => createMutation.mutate(true)}
               >
                 {t("提交审核")}</Button>
-            </Flex>
+            </div>
           </Flex>
         </Dialog.Content>
       </Dialog.Root>
