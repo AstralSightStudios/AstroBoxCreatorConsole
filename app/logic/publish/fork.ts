@@ -42,8 +42,8 @@ async function getBranchHeadSha(params: {
  *      merge-upstream 因冲突而失败/无操作），用 force 更新 ref 把 fork 硬对齐到
  *      上游 SHA。
  *
- * 任何一步失败都不抛出：目录文件稍后仍会从 fork 分支自身读取，最坏情况是 PR
- * 带上一些落后历史，而不是整个发布流程中断。
+ * 仅在实际读到双方 HEAD 相同时返回已核实的 SHA。强制更新或校验失败后
+ * 返回 undefined，需要严格同步的调用方必须再次核对双方 HEAD。
  */
 export async function syncForkDefaultBranch(params: {
     token: string;
@@ -52,7 +52,7 @@ export async function syncForkDefaultBranch(params: {
     branch: string;
     upstreamOwner?: string;
     upstreamRepo?: string;
-}): Promise<void> {
+}): Promise<string | undefined> {
     const {
         token,
         forkOwner,
@@ -89,7 +89,7 @@ export async function syncForkDefaultBranch(params: {
             getBranchHeadSha({ token, owner: forkOwner, repo: forkRepo, branch }),
         ]);
 
-        if (forkSha === upstreamSha) return;
+        if (forkSha === upstreamSha) return forkSha;
 
         const encodedBranch = branch.split("/").map(encodeURIComponent).join("/");
         await githubFetch<any>(

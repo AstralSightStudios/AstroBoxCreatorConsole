@@ -1,5 +1,5 @@
 import { useCcI18n } from "~/i18n/core";
-import { Button, Checkbox, TextArea, TextField } from "@radix-ui/themes";
+import { Button, Checkbox, Spinner, TextArea, TextField } from "@radix-ui/themes";
 import { PUBLISH_CONFIG } from "~/config/publish";
 import { MAIN_RESOURCE_BRANCH } from "~/logic/publish/branch";
 import type { VersionResetOptions } from "~/logic/publish/version-reset";
@@ -167,6 +167,15 @@ export function PrStepSection({
           onClick={onBack}
         >
           {t("上一步")}</Button>
+        {prStatus === "loading" && prMessage && (
+          <div
+            role="status"
+            className="flex items-center justify-center gap-2 text-sm text-white/75 max-lg:order-first"
+          >
+            <Spinner size="1" />
+            <span>{prMessage}</span>
+          </div>
+        )}
         <Button
           className="text-sm! lg:max-h-10! max-lg:min-h-12! max-lg:w-full!"
           radius="large"
@@ -175,17 +184,7 @@ export function PrStepSection({
           onClick={onSubmit}
           disabled={prStatus === "loading"}
         >
-          {prStatus === "loading"
-            ? isReopen
-              ? t("重新打开并提交中...")
-              : isUpdate
-                ? t("更新中...")
-                : t("创建中...")
-            : isReopen
-              ? t("重新打开并提交")
-              : isUpdate
-                ? t("更新")
-                : t("提交")}
+          {isReopen ? t("重新打开并提交") : isUpdate ? t("更新") : t("提交")}
         </Button>
       </div>
     </SectionCard>

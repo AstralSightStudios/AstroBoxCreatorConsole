@@ -2933,6 +2933,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   // 每次推送都同步一次（两项都不选即撤销之前登记的）；登记失败不影响已提交的 PR。
   const registerVersionResetForPush = async (commitSha: string) => {
     if (!offerVersionReset) return;
+    setPrMessage(t("PR 已提交，正在同步新版本选项…"));
     const selected = hasVersionResetSelection(versionReset);
     try {
       await flowSpan("pr/version-reset", t("登记新版本选项"), () =>
@@ -3018,11 +3019,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     }
     setPrStatus("loading");
     setPendingConflictPr(null);
-    setPrMessage(
-      mode === "in_progress"
-        ? t("正在更新已有 PR...")
-        : t("正在创建 Pull Request..."),
-    );
+    setPrMessage(t("正在处理…"));
     log.info("pr/submit", `开始${mode === "in_progress" ? "更新已有 PR" : "创建 Pull Request"}`, {
       data: {
         itemId,
@@ -3048,6 +3045,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         editContext &&
         itemId.trim() !== editContext.catalog.entry.id.trim()
       ) {
+        setPrMessage(t("正在加载资源目录…"));
         const ids = await fetchExistingCatalogIds(token);
         setExistingCatalogIds(ids);
         const existingName = ids.get(itemId.trim());
@@ -3120,6 +3118,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       // 已上架资源换了 ID：先在服务端登记，PR 合入后旧 ID 上的下载量、评分、评论、付费配置
       // 与购买记录才会搬到新 ID。登记不上就不提交，免得合入后这些数据全留在旧 ID 上。
       if (idMigration) {
+        setPrMessage(t("正在同步资源 ID 迁移设置…"));
         try {
           await flowSpan("pr/id-migration", t("登记资源 ID 迁移"), () =>
             registerIdMigrationIntent(idMigration),
@@ -3138,6 +3137,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       ) {
         // 之前登记过换 ID、这次又改回了原 ID：撤销登记，免得一条用不上的登记挂到过期。
         // 撤销不成不影响提交——新 ID 没有随 PR 上线，登记本来也不会被执行。
+        setPrMessage(t("正在同步资源 ID 迁移设置…"));
         await registerIdMigrationIntent({ fromId: listedResourceId, toId: "" })
           .then(() => queryClient.invalidateQueries({ queryKey: ["resource-id-migrations"] }))
           .catch((error) => console.warn("revoke id migration intent failed", error));
@@ -3163,6 +3163,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         // 让「同步分支 + 更新提交条目」这段时间去覆盖 Action 的重开耗时。
         let pendingReopenPr: number | null = null;
         if (editContext.prState === "closed" && prNumber) {
+          setPrMessage(t("正在重新打开 PR…"));
           const closedPrNumber = prNumber;
           let reopenedBySelf = false;
           try {
@@ -3194,6 +3195,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           }
         }
 
+        setPrMessage(t("正在同步 PR 分支…"));
         await flowSpan("pr/sync", t("同步 PR 分支与上游"), () =>
           syncBranchWithUpstream({
             token,
@@ -3203,6 +3205,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           }),
         );
 
+        setPrMessage(t("正在提交资源信息…"));
         if (useStaging) {
           if (!submission) {
             throw new Error(t("缺少新流程提交信息，无法更新现有 PR。"));
@@ -3242,6 +3245,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         // 中间的「同步分支 + 更新条目」已经耗掉几秒，正常情况这里第一次查询就是 open，
         // 用户几乎不用等；只有 Action 真的异常才用满 20s 预算并落到下面的新建 PR 兜底。
         if (pendingReopenPr) {
+          setPrMessage(t("正在等待 GitHub 重新打开 PR…"));
           const reopened = await flowSpan(
             "pr/reopen-wait",
             t("确认 PR 已被重新打开"),
@@ -3260,6 +3264,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
 
         // Actions 未能在超时内重开原 PR：用同一分支新建 PR 兜底，保证更新可被审核。
         if (!reuseExistingPr) {
+          setPrMessage(t("正在创建 Pull Request..."));
           const nextPrTitle = buildResourcePrTitle({
             currentTitle: editContext.prTitle,
             itemName,
@@ -3301,6 +3306,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             itemId,
           });
           if (nextPrTitle !== editContext.prTitle?.trim()) {
+            setPrMessage(t("正在更新已有 PR..."));
             await flowSpan("pr/retitle", t("同步 PR 标题为最新资源标题"), () =>
               updatePullRequestTitle(prNumber as number, nextPrTitle),
             );
@@ -3331,6 +3337,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 .join("\n");
               body = t("{1}\n\n> @{2} · 评论 #{3}\n{4}", [tag, item.author?.login || "reviewer", item.commentId || "?", quoted]);
             }
+            setPrMessage(t("正在发送修复说明…"));
             await flowSpan("pr/comment", t("发送整改说明评论 [{1}]", [item.id]), () =>
               createPullRequestComment(prNumber as number, body),
             );
@@ -3361,6 +3368,12 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       const repoSnapshot = { ...repoInfo, commitSha: repoInfo.commitSha };
       let createdPr: { number?: number; html_url?: string } | undefined;
       if (useStaging) {
+        const stageMessages = {
+          catalog: t("正在加载资源目录…"),
+          conflicts: t("正在检查进行中的提交…"),
+          fork: t("正在同步仓库并准备分支…"),
+          commit: t("正在提交资源信息…"),
+        };
         const branchInfo = await flowSpan("pr/branch", t("创建提交分支（fork + 同步 + 建分支）"), () =>
           createSubmissionBranch({
             repoInfo: repoSnapshot,
@@ -3376,7 +3389,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             intent: editContext
               ? { mode: "edit", originalId: editContext.catalog.entry.id }
               : { mode: "create" },
-          }),
+          }, (stage) => setPrMessage(stageMessages[stage])),
         );
         log.info("pr/branch", "提交分支已创建", {
           data: {
@@ -3385,6 +3398,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             branch: branchInfo.branch,
           },
         });
+        setPrMessage(t("正在创建 Pull Request..."));
         const pr = await flowSpan("pr/create", t("创建 Pull Request"), () =>
           createSubmissionPullRequest({
             forkOwner: branchInfo.forkOwner,
