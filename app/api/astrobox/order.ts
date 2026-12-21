@@ -203,6 +203,7 @@ export interface SellerPublicOrder {
 
 export function listDodoNotices(page: number) {
     return sendApiRequest<{ more: boolean; items: {
+        targets?: { resourceId: string; deviceId: string }[]; buyerUserId?: string;
         _id: string; paymentId: string; resourceId?: string; deviceId?: string; eventType: string;
         occurredAt: string; reference: string; partial?: boolean;
     }[] }>(`/order/seller/dodo/notices?page=${page}`, "GET");

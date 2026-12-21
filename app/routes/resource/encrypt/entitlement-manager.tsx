@@ -79,7 +79,13 @@ function DodoNotices() {
     {notices.data?.items.length === 0 && <span>{t("暂无通知")}</span>}
     {notices.data?.items.map(item => <div key={item._id} className="break-all border-t border-gray-6 pt-2">
       <strong>{item.eventType} {item.partial === true ? t("部分退款") : item.partial === false ? t("全额退款") : ""}</strong>
-      <div>{new Date(item.occurredAt).toLocaleString()} · {item.resourceId} {item.deviceId}</div>
+      <div>{new Date(item.occurredAt).toLocaleString()}</div>
+      {item.eventType === "series.fulfillment_required" && (
+        <div className="text-amber-11">{t("系列订单需人工核对并补发")} · {item.buyerUserId}</div>
+      )}
+      {item.targets?.length ? item.targets.map(target => (
+        <div key={JSON.stringify([target.resourceId, target.deviceId])}>{target.resourceId} · {target.deviceId}</div>
+      )) : <div>{item.resourceId} {item.deviceId}</div>}
       <div>{item.paymentId} {item.reference}</div>
     </div>)}
     <div className="flex gap-2">
