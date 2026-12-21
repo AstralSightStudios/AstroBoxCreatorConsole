@@ -1,3 +1,4 @@
+import { seriesMemberError } from "./series-members";
 import { inspectNsfw, visibleTags } from "./nsfw";
 import { inspectVisibility } from "./visibility";
 import {
@@ -128,8 +129,8 @@ export interface PublishValidationInput {
   hasPaidPlatformMapping?: boolean;
   /** Silently bypass the minimum preview count requirement (for GitHub repo reviewers). */
   allowFewerPreviews?: boolean;
-  /** 系列模式已绑定的成员型号数量。 */
-  seriesItemCount?: number;
+  /** 系列模式已绑定的成员 ID。 */
+  seriesMemberIds?: string[];
 }
 
 // 图片规格常量与判定统一在 media-rules，这里转出以保持既有导入路径可用。
@@ -479,9 +480,8 @@ export function validatePublish(
   }
   const isSeriesResource = input.resourceType === "series";
   if (isSeriesResource) {
-    if ((input.seriesItemCount ?? 0) < 2) {
-      push("series", "系列资源至少需要绑定 2 个子型号资源。");
-    }
+    const error = seriesMemberError(input.itemId, input.seriesMemberIds ?? []);
+    if (error) push("series", error);
     if (input.trialDownloads.length) {
       push("trialDownloads", "系列资源不直接包含试用包，请在各个子型号资源中分别配置。");
     }

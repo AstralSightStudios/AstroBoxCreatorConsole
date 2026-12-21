@@ -1,3 +1,4 @@
+import { MAX_SERIES_MEMBERS } from "~/logic/publish/series-members";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -141,6 +142,7 @@ interface SeriesSectionProps {
   /** 独立「系列」资源类型模式：默认展开、必须绑定 >=2 个子型号、支持直接新建并联合送审子型号。 */
   standalone?: boolean;
   onCreateChildResource?: () => void;
+  onSeriesPaidTypeChange?: (value: string) => void;
   onAggregatedDevicesChange?: (
     devices: Array<{ id: string; vendor?: string }>,
   ) => void;
@@ -155,6 +157,7 @@ export function SeriesSection({
   standalone = false,
   onCreateChildResource,
   onAggregatedDevicesChange,
+  onSeriesPaidTypeChange,
   onChange,
 }: SeriesSectionProps) {
   const { t } = useCcI18n();
@@ -275,10 +278,12 @@ export function SeriesSection({
   useEffect(() => {
     if (!onAggregatedDevicesChange) return;
     const byId = new Map<string, { id: string; vendor?: string }>();
+    const prices: string[] = [];
     for (const item of series.items) {
       const rid = item.resourceId.trim();
       const entry = ownedById.get(rid)?.entry ?? inProgressById.get(rid)?.catalog.entry;
       if (!entry) continue;
+      prices.push(entry.paid_type);
       const vendors = (entry.device_vendors || "")
         .split(";")
         .map((v) => v.trim())
@@ -292,8 +297,12 @@ export function SeriesSection({
         }
       }
     }
+    const allPaid = prices.length > 0 && prices.length === series.items.length &&
+      prices.every(value => value === "force_paid");
+    const anyPaid = prices.some(value => value === "paid" || value === "force_paid");
+    onSeriesPaidTypeChange?.(allPaid ? "force_paid" : anyPaid ? "paid" : "");
     onAggregatedDevicesChange(Array.from(byId.values()));
-  }, [inProgressById, onAggregatedDevicesChange, ownedById, series.items]);
+  }, [inProgressById, onAggregatedDevicesChange, onSeriesPaidTypeChange, ownedById, series.items]);
 
   const availableInProgress = useMemo(() => {
     const q = pickerSearch.trim().toLowerCase();
@@ -336,11 +345,12 @@ export function SeriesSection({
   const addItemByResourceId = (resourceId: string) => {
     const clean = resourceId.trim();
     if (!clean) return;
-    if (existingIdSet.has(clean)) {
+    if (clean.toLowerCase() === currentResourceId.trim().toLowerCase() ||
+        series.items.some(it => it.resourceId.trim().toLowerCase() === clean.toLowerCase())) {
       toast.info(t("series.editor.duplicateItem"));
       return;
     }
-    if (series.items.length >= 24) {
+    if (series.items.length >= MAX_SERIES_MEMBERS) {
       toast.warning(t("series.editor.maxItemsReached"));
       return;
     }
@@ -476,7 +486,7 @@ export function SeriesSection({
         getDodoSellerConfig().catch(() => null),
       ]);
       setBundleConfig(cfg);
-      setDodoSellerEnabled(dodoCfg ? Boolean(dodoCfg.enabled) : null);
+      setDodoSellerEnabled(dodoCfg ? Boolean(dodoCfg.enabled && dodoCfg.hasWebhookSecret) : null);
       setAfdEnabled(Boolean(cfg.afdian.enabled));
       setAfdBuyUrl(cfg.afdian.buyUrl || "");
       setAfdPriceInput(minorToInput(cfg.afdian.priceMinor, "CNY"));
@@ -501,7 +511,7 @@ export function SeriesSection({
           try {
             const res = await listSellerResourceConfigs({ resourceId: rid });
             const afdCount = (res.skus ?? []).filter(
-              (sku) => sku.platform === "afd" && sku.enabled,
+              (sku) => sku.platform === "afd" && sku.enabled && sku.isPaid,
             ).length;
             return [rid, afdCount] as const;
           } catch {
@@ -724,6 +734,7 @@ export function SeriesSection({
                     size="1"
                     variant="soft"
                     color="blue"
+                    disabled={series.items.length >= MAX_SERIES_MEMBERS}
                     onClick={onCreateChildResource}
                   >
                     <PlusCircleIcon size={14} />

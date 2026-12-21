@@ -1,3 +1,4 @@
+import { seriesDependencies } from "./series-members";
 import { PUBLISH_CONFIG } from "~/config/publish";
 import { isTauriRuntime } from "../update/update-checker";
 import {
@@ -283,9 +284,7 @@ export async function buildCreateSubmissionRequest(
     baseCatalogCommit?: string | null,
     dependsOnResources?: string[],
 ): Promise<SubmissionRequest> {
-    const cleanDeps = Array.from(
-        new Set((dependsOnResources ?? []).map((id) => id.trim()).filter(Boolean)),
-    );
+    const cleanDeps = seriesDependencies(dependsOnResources);
     return {
         schema_version: 1,
         mode: "create",
@@ -303,9 +302,7 @@ export async function buildEditSubmissionRequest(params: {
     baseCatalogCommit: string;
     dependsOnResources?: string[];
 }): Promise<SubmissionRequest> {
-    const cleanDeps = Array.from(
-        new Set((params.dependsOnResources ?? []).map((id) => id.trim()).filter(Boolean)),
-    );
+    const cleanDeps = seriesDependencies(params.dependsOnResources);
     return {
         schema_version: 1,
         mode: "edit",

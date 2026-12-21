@@ -1,3 +1,4 @@
+import { seriesMemberError } from "./series-members";
 import { inspectResourceI18n } from "./resource-i18n";
 /**
  * AstroBox-NG `manifest_v2.json` 的严格结构检查。
@@ -261,8 +262,15 @@ export function inspectManifestStructure(manifest: unknown): ManifestSchemaIssue
         Array.isArray(manifest.ext.series.items)
           ? manifest.ext.series.items
           : [];
-      if (seriesItems.length < 2) {
-        issues.push(error("ext.series.items", "系列类型必须至少绑定 2 个子型号资源"));
+      const memberProblem = seriesMemberError(String(manifest.item.id ?? ""),
+        seriesItems.map(item => typeof item?.resourceId === "string" ? item.resourceId : ""));
+      if (memberProblem) issues.push(error("ext.series.items", memberProblem));
+      if (isRecord(manifest.downloads) && Object.keys(manifest.downloads).length) {
+        issues.push(error("downloads", "系列不能直接包含下载包"));
+      }
+      if (isRecord(manifest.ext) && isRecord(manifest.ext.trialDownloads) &&
+          Object.keys(manifest.ext.trialDownloads).length) {
+        issues.push(error("ext.trialDownloads", "系列不能直接包含试用包"));
       }
     }
   }

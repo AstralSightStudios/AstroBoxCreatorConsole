@@ -180,3 +180,9 @@ export async function getIdMigrationStatus(id: string): Promise<IdMigrationRecor
   );
   return result.items;
 }
+
+export function getResourceIdRedirects() {
+  return sendApiRequest<{ items: Array<{ from: string; to: string }> }>(
+    "/resource/id_migration/redirects", "GET",
+  );
+}

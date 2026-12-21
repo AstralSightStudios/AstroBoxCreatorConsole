@@ -1,3 +1,4 @@
+import { MAX_SERIES_MEMBERS, seriesMemberError } from "~/logic/publish/series-members";
 import { requireProtectedUpload } from "~/logic/publish/protected-upload";
 import { useCcI18n, ccT } from "~/i18n/core";
 import {
@@ -188,6 +189,7 @@ import {
 } from "~/logic/publish/review-status";
 import {
   getIdMigrationStatus,
+  getResourceIdRedirects,
   registerIdMigrationIntent,
   registerVersionResetIntent,
 } from "~/api/astrobox/resource";
@@ -870,7 +872,8 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const [hasPaidPlatformMapping, setHasPaidPlatformMapping] = useState<
     boolean | undefined
   >(undefined);
-  const effectivePaidType = paidType;
+  const [seriesPaidType, setSeriesPaidType] = useState("");
+  const effectivePaidType = resourceType === "series" ? seriesPaidType : paidType;
   const tags = useMemo(() => parseTagText(tagsInput), [tagsInput]);
   // 敏感内容标记和普通标签一起存在目录行的 tags 里，但它不是给人看的标签：
   // 界面上用开关表示，标签列表里不显示。
@@ -1333,6 +1336,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const handleResourceTypeChange = useCallback(
     (next: ResourceType) => {
       if (identityLocks.typeLocked || next === resourceType) return;
+      if (isForSeriesChild && next === "series") {
+        toast.warning(t("子型号不能是另一个系列"));
+        return;
+      }
       idsByTypeRef.current[resourceType] = itemIdRef.current;
       const cached = idsByTypeRef.current[next];
       // 已上架资源换类型时，原 ID 也符合新类型的格式就先沿用：不换 ID 就不用迁移数据。
@@ -1418,6 +1425,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     },
     [
       resourceType,
+      isForSeriesChild,
       isEditing,
       canEditIdentity,
       identityLocks.typeLocked,
@@ -1770,6 +1778,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           Array.isArray(rawSeries.items) &&
           rawSeries.items.length > 0
         ) {
+          const redirects = await getResourceIdRedirects().catch(() => undefined);
+          if (!active) return;
+          const moved = new Map(redirects?.items.map(row => [row.from, row.to]));
           const hydratedItems: SeriesEditorItem[] = [];
           rawSeries.items.forEach((entry, idx) => {
             const rid = String(entry?.resourceId ?? "").trim();
@@ -1781,7 +1792,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               : null;
             hydratedItems.push({
               id: `series-hydrated-${idx + 1}`,
-              resourceId: rid,
+              resourceId: moved.get(rid) ?? rid,
               label: typeof entry?.label === "string" ? entry.label : "",
               subtitle:
                 typeof entry?.subtitle === "string" ? entry.subtitle : "",
@@ -1993,7 +2004,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         resourceI18n: manifestResult.resourceI18n,
         hasPaidPlatformMapping,
         allowFewerPreviews: communityRepoAccess.allowed,
-        seriesItemCount: seriesState.items.length,
+        seriesMemberIds: seriesState.items.map(item => item.resourceId),
       }),
     [
       itemId,
@@ -2015,7 +2026,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       hasPaidPlatformMapping,
       communityRepoAccess.allowed,
       isSeriesResource,
-      seriesState.items.length,
+      seriesState.items,
     ],
   );
 
@@ -3196,13 +3207,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           if (!submission) {
             throw new Error(t("缺少新流程提交信息，无法更新现有 PR。"));
           }
-          const nextRequest =
-            seriesDependsOnResources && seriesDependsOnResources.length > 0
-              ? {
-                  ...submission.request,
-                  depends_on_resources: seriesDependsOnResources,
-                }
-              : submission.request;
+          const nextRequest = {
+            ...submission.request,
+            depends_on_resources: seriesDependsOnResources,
+          };
           await flowSpan("pr/update-entry", t("更新分支上的提交明细"), () =>
             updateSubmissionEntryOnBranch({
               token,
@@ -3870,11 +3878,16 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         await clearPendingSeriesDraft();
       }
       setResourceType("series");
+      const currentIds = saved?.formData.series?.items.map(it => it.resourceId) ?? [];
+      const invalid = addedChildId && seriesMemberError(
+        saved?.formData.itemId ?? "", [...currentIds, addedChildId], true,
+      );
+      if (invalid) toast.error(invalid);
       setSeriesState((prev) => {
         const nextItems = [...prev.items];
         if (
-          addedChildId &&
-          !nextItems.some((it) => it.resourceId.trim() === addedChildId)
+          addedChildId && !invalid && nextItems.length < MAX_SERIES_MEMBERS &&
+          !nextItems.some(it => it.resourceId.trim().toLowerCase() === addedChildId.toLowerCase())
         ) {
           nextItems.push({
             id: `series-child-${Date.now()}`,
@@ -3890,7 +3903,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           items: nextItems,
         };
       });
-      if (addedChildId) {
+      if (addedChildId && !invalid) {
         toast.success(t("series.coSubmit.childBoundToast", [addedChildId]));
       }
       setSearchParams({ type: "series" }, { replace: true });
@@ -3898,6 +3911,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   }, [isEditMode, restoreFormData, searchParams, setSearchParams, t]);
 
   const handleCreateChildForSeries = useCallback(async () => {
+    if (seriesState.items.length >= MAX_SERIES_MEMBERS) {
+      toast.warning(t("series.editor.maxItemsReached"));
+      return;
+    }
     try {
       const snapshot = await buildFormData();
       await savePendingSeriesDraft({
@@ -3910,7 +3927,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         (error as Error)?.message || t("series.coSubmit.saveDraftFailed"),
       );
     }
-  }, [buildFormData, navigate, t]);
+  }, [buildFormData, navigate, seriesState.items.length, t]);
 
   // Check for auto-saved draft on mount
   useEffect(() => {
@@ -4554,6 +4571,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                       : undefined
                   }
                   onAggregatedDevicesChange={setSeriesAggregatedDevices}
+                  onSeriesPaidTypeChange={setSeriesPaidType}
                   onChange={(updater) => {
                     setSeriesState(updater);
                     invalidateUploadedAssets(t("系列型号配置已变更"));

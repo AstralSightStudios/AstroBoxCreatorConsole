@@ -641,7 +641,9 @@ export function BasicInfoSection({
       </AlertDialog.Root>
       <div className="grid gap-3 lg:grid-cols-1">
         <Field label={t("付费类型")}>
-          <Select.Root
+          {resourceType === "series" ? (
+            <span className="text-xs text-white/65">{t("系列付费类型由子型号自动汇总")}</span>
+          ) : <Select.Root
             value={paidType || undefined}
             onValueChange={onPaidTypeChange}
             disabled={paidTypeDisabled}
@@ -653,7 +655,7 @@ export function BasicInfoSection({
               <Select.Item value="paid">{t("付费")}</Select.Item>
               <Select.Item value="force_paid">{t("强制付费")}</Select.Item>
             </Select.Content>
-          </Select.Root>
+          </Select.Root>}
         </Field>
       </div>
       <FieldHelpDialog
