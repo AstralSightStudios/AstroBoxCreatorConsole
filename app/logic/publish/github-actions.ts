@@ -1026,6 +1026,11 @@ export interface GitBlobRef {
     type: "blob";
 }
 
+/** 小文本可随 tree 一次写入，GitHub 要求 content 和 sha 二选一。 */
+type GitTreeEntry =
+    | (GitBlobRef & { content?: never })
+    | (Omit<GitBlobRef, "sha"> & { content: string; sha?: never });
+
 /**
  * Create a Git blob from base64-encoded content.
  * Returns the blob SHA.
@@ -1075,19 +1080,22 @@ export async function getBranchHead(
         );
         const commitSha = data.object.sha;
 
-        const commit = await githubFetch<{ tree: { sha: string } }>(
-            `https://api.github.com/repos/${repo.owner}/${repo.name}/git/commits/${commitSha}`,
-            {
-                headers: { Authorization: `Bearer ${token}` },
-            },
-        );
-        return { commitSha, treeSha: commit.tree.sha };
+        return { commitSha, treeSha: await getCommitTreeSha(repo, commitSha, token) };
     } catch (error) {
         throw withGithubContext(
             error,
             `获取分支 HEAD 失败 (${repo.owner}/${repo.name}#${repo.branch})`,
         );
     }
+}
+
+export async function getCommitTreeSha(repo: RepoInfo, commitSha: string, token: string) {
+    const commit = await githubFetch<{ tree: { sha: string } }>(
+        `https://api.github.com/repos/${repo.owner}/${repo.name}/git/commits/${commitSha}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (!commit.tree?.sha) throw new Error("GitHub 未返回提交的文件树。");
+    return commit.tree.sha;
 }
 
 /** List regular files at the exact tree used as the base for an upload. */
@@ -1110,7 +1118,7 @@ export async function getGitTreeFiles(repo: RepoInfo, treeSha: string, token: st
 export async function createTree(
     repo: RepoInfo,
     baseTreeSha: string,
-    entries: GitBlobRef[],
+    entries: GitTreeEntry[],
     token: string,
 ): Promise<string> {
     const body: Record<string, unknown> = { tree: entries };

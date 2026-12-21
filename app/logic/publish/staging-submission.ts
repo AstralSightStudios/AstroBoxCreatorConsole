@@ -1,13 +1,13 @@
 import { PUBLISH_CONFIG } from "~/config/publish";
 import { log } from "~/logic/logging";
+import { flowSpan } from "~/logic/logging/publish-flow/session";
 import { loadAccountState } from "../account/store";
 import {
-    createBlob,
     createCommit,
     createPullRequest,
     createTree,
-    ensureBase64,
     getBranchHead,
+    getCommitTreeSha,
     githubFetch,
     updateRef,
     type RepoInfo,
@@ -77,14 +77,30 @@ export function buildSubmissionEntry(payload: CatalogUpdateRequest): CatalogEntr
     };
 }
 
-async function listOpenPulls(
-    token: string,
-): Promise<Array<{ number: number; title: string }>> {
-    const pulls = await githubFetch<
-        Array<{ number: number; title?: string }>
-    >(
-        `https://api.github.com/repos/${PUBLISH_CONFIG.targetPrRepoOwner}/${PUBLISH_CONFIG.targetPrRepoName}/pulls?state=open&per_page=100`,
-        { headers: { Authorization: `Bearer ${token}` } },
+interface OpenPull {
+    number: number;
+    title: string;
+}
+
+/** REST 兜底也要翻页，避免批量查询失败时漏掉排在第 100 条之后的提交。 */
+async function listPullPages<T>(token: string, endpoint: string): Promise<T[]> {
+    const { targetPrRepoOwner: owner, targetPrRepoName: repo } = PUBLISH_CONFIG;
+    const url = new URL(`https://api.github.com/repos/${owner}/${repo}/pulls${endpoint}`);
+    url.searchParams.set("per_page", "100");
+    const rows: T[] = [];
+    for (let page = 1; ; page++) {
+        url.searchParams.set("page", String(page));
+        const items = await githubFetch<T[]>(url.href, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        rows.push(...items);
+        if (items.length < 100) return rows;
+    }
+}
+
+async function listOpenPulls(token: string): Promise<OpenPull[]> {
+    const pulls = await listPullPages<{ number: number; title?: string }>(
+        token, "?state=open",
     );
     return pulls.map((pull) => ({ number: pull.number, title: pull.title ?? "" }));
 }
@@ -137,54 +153,47 @@ async function findPendingSubmissionConflicts(
     submissionPath: string,
     entry: CatalogEntry,
 ): Promise<PendingSubmissionConflict | null> {
-    const pulls = await listOpenPulls(token);
-    for (const pull of pulls) {
-        const files = await githubFetch<
-            Array<{ filename?: string; sha?: string }>
-        >(
-            `https://api.github.com/repos/${PUBLISH_CONFIG.targetPrRepoOwner}/${PUBLISH_CONFIG.targetPrRepoName}/pulls/${pull.number}/files?per_page=100`,
-            { headers: { Authorization: `Bearer ${token}` } },
-        );
-
-        let samePath = false;
-        let idConflict = false;
-        for (const file of files) {
-            const filePath = file.filename ?? "";
-            if (!isSubmissionFilePath(filePath)) continue;
-            if (filePath.startsWith(`${submissionPath}/`)) {
-                samePath = true;
-            }
-            if (!file.sha) continue;
-            try {
-                const text = await fetchBlobText(token, file.sha);
-                if (!text) continue;
-                if (filePath.endsWith(".json")) {
-                    const request = parseSubmissionRequestJson(text);
-                    if (
-                        request.mode === "edit" &&
-                        typeof request.original_id === "string" &&
-                        sameResourceId(request.original_id, entry.id)
-                    ) {
-                        idConflict = true;
-                    }
-                } else {
-                    const parsed = parseSubmissionCsv(text);
-                    if (sameResourceId(parsed.id, entry.id)) {
-                        idConflict = true;
-                    }
-                }
-            } catch {
-                // 历史/脏数据解析失败：跳过该文件，不中断提交流程。
-                continue;
-            }
-        }
-
-        // 内容确认不了但同路径已存在 → 与旧行为一致，保守视为待处理请求。
-        if (idConflict || samePath) {
-            return { prNumber: pull.number, prTitle: pull.title, samePath };
-        }
+    // 提交必须重新读取开放列表，不能复用管理页的预检缓存或在途请求。
+    let pulls: OpenPullWithFiles[];
+    try {
+        pulls = await fetchOpenSubmissionPulls(token);
+    } catch (error) {
+        log.warn("pr/conflicts", "批量获取开放 PR 失败，回退 REST 查重", {
+            data: { error: String(error) },
+        });
+        return findConflictViaRest(await listOpenPulls(token));
     }
-    return null;
+
+    // 路径本身已足以判重，文件损坏或 blob 不可读时也能引导用户回到原 PR。
+    const samePath = pulls.find((pull) =>
+        pull.files.some((path) => path.startsWith(`${submissionPath}/`)),
+    );
+    if (samePath) {
+        return { prNumber: samePath.number, prTitle: samePath.title, samePath: true };
+    }
+
+    const { references, fallbackPulls } = await readSubmissionBlobs(token, pulls);
+    return matchId(references) ?? findConflictViaRest(fallbackPulls);
+
+    function matchId(references: OpenSubmissionReference[]) {
+        // 管理页还会索引删除申请的 original_id，提交查重只看 edit 与 CSV。
+        const match = references.find((ref) =>
+            ref.match.mode !== "delete" && sameResourceId(ref.resourceId, entry.id),
+        )?.match;
+        return match
+            ? { prNumber: match.prNumber, prTitle: match.prTitle, samePath: false }
+            : null;
+    }
+
+    function findConflictViaRest(pending: OpenPull[]) {
+        return scanRestPulls(pending, async (pull) => {
+            const result = await pullResourceReferences(token, pull, submissionPath);
+            if (result.samePath) {
+                return { prNumber: pull.number, prTitle: pull.title, samePath: true };
+            }
+            return matchId(result.references);
+        });
+    }
 }
 
 export interface OpenSubmissionLookupProgress {
@@ -208,97 +217,83 @@ interface OpenSubmissionReference {
     match: OpenSubmissionMatch;
 }
 
-function addSubmissionReference(
-    references: Map<string, OpenSubmissionReference>,
-    pull: { number: number; title: string },
-    resourceId: string | null | undefined,
-    mode: OpenSubmissionMode,
-) {
-    const id = resourceId?.trim();
-    if (!id) return;
-    const key = id.toLowerCase();
-    if (references.has(key)) return;
-    references.set(key, {
-        resourceId: id,
-        match: {
-            prNumber: pull.number,
-            prTitle: pull.title,
-            mode,
-        },
-    });
-}
-
-/** 解析一份提交明细，收集它引用的资源 ID。 */
+/** 每份提交文件最多引用一个资源。保留来源模式，供预检和提交分别判定。 */
 function collectSubmissionReferences(
-    references: Map<string, OpenSubmissionReference>,
-    pull: { number: number; title: string },
+    references: OpenSubmissionReference[],
+    pull: OpenPull,
     filePath: string,
     text: string,
 ) {
     try {
+        let resourceId: string | null;
+        let mode: OpenSubmissionMode = "unknown";
         if (filePath.endsWith(".json")) {
             const request = parseSubmissionRequestJson(text);
-            if (
-                request.mode === "edit" ||
-                request.mode === "delete"
-            ) {
-                addSubmissionReference(
-                    references,
-                    pull,
-                    request.original_id,
-                    request.mode,
-                );
-            }
+            if (request.mode === "create") return;
+            resourceId = request.original_id;
+            mode = request.mode;
         } else {
-            const parsed = parseSubmissionCsv(text);
-            addSubmissionReference(references, pull, parsed.id, "unknown");
+            resourceId = parseSubmissionCsv(text).id;
         }
+        if (!resourceId?.trim()) return;
+        references.push({
+            resourceId: resourceId.trim(),
+            match: { prNumber: pull.number, prTitle: pull.title, mode },
+        });
     } catch {
         // 历史/脏数据解析失败：跳过该文件，不误判为冲突。
     }
 }
 
-/** 通过 REST 读取一个 PR 的全部提交明细引用；GraphQL 失败时的兜底链路。 */
+/** 通过 REST 读取一个 PR 的提交明细。文件列表读取失败时交由调用方处理。 */
 async function pullResourceReferences(
     token: string,
-    pull: { number: number; title: string },
-): Promise<OpenSubmissionReference[]> {
-    const files = await githubFetch<
-        Array<{ filename?: string; sha?: string }>
-    >(
-        `https://api.github.com/repos/${PUBLISH_CONFIG.targetPrRepoOwner}/${PUBLISH_CONFIG.targetPrRepoName}/pulls/${pull.number}/files?per_page=100`,
-        { headers: { Authorization: `Bearer ${token}` } },
+    pull: OpenPull,
+    submissionPath?: string,
+) {
+    const files = await listPullPages<{ filename?: string; sha?: string }>(
+        token, `/${pull.number}/files`,
     );
-    const references = new Map<string, OpenSubmissionReference>();
+    const references: OpenSubmissionReference[] = [];
+    if (submissionPath && files.some((file) => file.filename?.startsWith(`${submissionPath}/`))) {
+        return { samePath: true, references };
+    }
     for (const file of files) {
-        const filePath = file.filename ?? "";
-        if (!isSubmissionFilePath(filePath)) continue;
-        if (!file.sha) continue;
+        const path = file.filename ?? "";
+        if (!isSubmissionFilePath(path) || !file.sha) continue;
         try {
             const text = await fetchBlobText(token, file.sha);
-            if (!text) continue;
-            collectSubmissionReferences(references, pull, filePath, text);
+            if (text) collectSubmissionReferences(references, pull, path, text);
         } catch {
-            // 历史/脏数据解析失败：跳过该文件，不误判为冲突。
-            continue;
+            // 保持对不可读的历史文件的兼容。
         }
     }
-    return [...references.values()];
+    return { samePath: false, references };
 }
 
-async function pullReferencesResource(
-    token: string,
-    pull: { number: number; title: string },
-    resourceId: string,
-): Promise<OpenSubmissionMatch | null> {
-    const target = resourceId.trim().toLowerCase();
-    if (!target) return null;
-    const references = await pullResourceReferences(token, pull);
-    return (
-        references.find(
-            (reference) => reference.resourceId.trim().toLowerCase() === target,
-        )?.match ?? null
+/** REST 回退时最多同时处理 4 个 PR，命中即停止分配新任务。 */
+async function scanRestPulls<T>(
+    pulls: OpenPull[],
+    visit: (pull: OpenPull) => Promise<T | null>,
+): Promise<T | null> {
+    let next = 0;
+    let found: T | null = null;
+    const worker = async () => {
+        while (found === null && next < pulls.length) {
+            try {
+                const match = await visit(pulls[next++]);
+                if (match !== null && found === null) found = match;
+            } catch (error) {
+                // Promise.all 会立即返回失败，其他 worker 不应继续拉取剩余 PR。
+                next = pulls.length;
+                throw error;
+            }
+        }
+    };
+    await Promise.all(
+        Array.from({ length: Math.min(OPEN_SUBMISSION_LOOKUP_CONCURRENCY, pulls.length) }, worker),
     );
+    return found;
 }
 
 interface OpenSubmissionIndex {
@@ -337,6 +332,7 @@ interface GraphqlPullNode {
     title?: string | null;
     headRefOid?: string | null;
     files?: {
+        pageInfo?: { hasNextPage?: boolean };
         nodes?: Array<{ path?: string | null } | null> | null;
     } | null;
 }
@@ -349,9 +345,7 @@ interface GraphqlPullConnection {
     nodes?: Array<GraphqlPullNode | null> | null;
 }
 
-interface OpenPullWithFiles {
-    number: number;
-    title: string;
+interface OpenPullWithFiles extends OpenPull {
     headRefOid: string;
     files: string[];
 }
@@ -370,7 +364,7 @@ interface GraphqlResponse<T> {
 async function githubGraphql<T>(
     token: string,
     query: string,
-    variables?: Record<string, unknown>,
+    options: { variables?: Record<string, unknown>; allowPartialData?: boolean } = {},
 ): Promise<T> {
     const response = await githubFetch<GraphqlResponse<T>>(
         "https://api.github.com/graphql",
@@ -380,10 +374,12 @@ async function githubGraphql<T>(
                 Authorization: `Bearer ${token}`,
                 "Content-Type": "application/json",
             },
-            body: JSON.stringify({ query, variables }),
+            body: JSON.stringify({ query, variables: options.variables }),
         },
+        // 只读批量查询有 REST 兜底，避免默认的多轮超时和退避叠加。
+        { retries: 0, timeoutMs: 15_000 },
     );
-    if (response.errors?.length) {
+    if (response.errors?.length && !(options.allowPartialData && response.data)) {
         throw new Error(
             response.errors
                 .map((error) => error.message ?? "GraphQL 请求失败")
@@ -405,7 +401,7 @@ query OpenSubmissionPulls($owner: String!, $repo: String!, $cursor: String) {
         number
         title
         headRefOid
-        files(first: 100) { nodes { path } }
+        files(first: 100) { pageInfo { hasNextPage } nodes { path } }
       }
     }
   }
@@ -420,35 +416,35 @@ async function fetchOpenSubmissionPulls(
     const result: OpenPullWithFiles[] = [];
     let cursor: string | null = null;
 
-    for (let page = 0; page < 10; page += 1) {
+    while (true) {
         const data: OpenPullsData = await githubGraphql<OpenPullsData>(
             token,
             OPEN_SUBMISSION_PULLS_QUERY,
-            { owner, repo, cursor },
+            { variables: { owner, repo, cursor } },
         );
         const connection: GraphqlPullConnection | null | undefined =
             data.repository?.pullRequests;
-        if (!connection) break;
-
-        for (const node of connection.nodes ?? []) {
-            if (!node?.number) continue;
+        if (!Array.isArray(connection?.nodes)) {
+            throw new Error("GitHub 未返回开放 PR 列表。");
+        }
+        for (const node of connection.nodes) {
+            if (!node?.number) throw new Error("GitHub 返回的开放 PR 数据不完整。");
+            const paths = node.files?.nodes?.map((file) => file?.path ?? "");
+            // PR 文件列表缺失或被截断时，保留已知路径，并通过 REST 补查该 PR。
+            const complete = paths && paths.every(Boolean) && !node.files?.pageInfo?.hasNextPage;
             result.push({
                 number: node.number,
                 title: node.title ?? "",
-                headRefOid: node.headRefOid?.trim() ?? "",
-                files: (node.files?.nodes ?? [])
-                    .map(
-                        (file: { path?: string | null } | null) =>
-                            file?.path ?? "",
-                    )
-                    .filter(Boolean),
+                headRefOid: complete ? node.headRefOid?.trim() ?? "" : "",
+                files: paths ?? [],
             });
         }
 
         if (!connection.pageInfo?.hasNextPage) break;
-        const nextCursor: string | null | undefined =
-            connection.pageInfo.endCursor;
-        if (!nextCursor || nextCursor === cursor) break;
+        const nextCursor: string | null | undefined = connection.pageInfo.endCursor;
+        if (!nextCursor || nextCursor === cursor) {
+            throw new Error("GitHub 未返回有效的开放 PR 分页游标。");
+        }
         cursor = nextCursor;
     }
     return result;
@@ -468,18 +464,9 @@ function buildSubmissionBlobQuery(
     return `query OpenSubmissionBlobs {\n  repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) {\n${fields}\n  }\n}`;
 }
 
-/**
- * 用 GraphQL 构建「开放 PR → 资源 ID」索引。
- *
- * 相比逐个 PR 拉 files + blob（28 个 PR 约 85 次请求），这里通常只需要
- * 1 次 PR 列表查询 + 1～2 次批量 blob 查询。
- */
-async function buildOpenSubmissionIndex(
-    token: string,
-): Promise<OpenSubmissionIndex> {
-    const key = openSubmissionCacheKey();
-    const pulls = await fetchOpenSubmissionPulls(token);
-    const matches = new Map<string, OpenSubmissionMatch>();
+/** 每批读取 50 个文件，仅对缺失内容的 PR 回退 REST。 */
+async function readSubmissionBlobs(token: string, pulls: OpenPullWithFiles[]) {
+    const references: OpenSubmissionReference[] = [];
     const pending: Array<{ pull: OpenPullWithFiles; path: string }> = [];
     const missingPrNumbers = new Set<number>();
 
@@ -511,7 +498,10 @@ async function buildOpenSubmissionIndex(
                     string,
                     { text?: string | null } | null
                 > | null;
-            }>(token, buildSubmissionBlobQuery(owner, repo, chunk));
+            }>(token, buildSubmissionBlobQuery(owner, repo, chunk), {
+                // alias 之间相互独立，部分失败时只补查缺失项所属的 PR。
+                allowPartialData: true,
+            });
             const repository = data.repository ?? {};
             chunk.forEach((item, index) => {
                 const text = repository[`f${index}`]?.text;
@@ -519,19 +509,7 @@ async function buildOpenSubmissionIndex(
                     missingPrNumbers.add(item.pull.number);
                     return;
                 }
-                const references = new Map<
-                    string,
-                    OpenSubmissionReference
-                >();
-                collectSubmissionReferences(
-                    references,
-                    item.pull,
-                    item.path,
-                    text,
-                );
-                for (const [id, reference] of references) {
-                    if (!matches.has(id)) matches.set(id, reference.match);
-                }
+                collectSubmissionReferences(references, item.pull, item.path, text);
             });
         } catch (error) {
             log.warn(
@@ -554,44 +532,31 @@ async function buildOpenSubmissionIndex(
     const fallbackPulls = pulls.filter((pull) =>
         missingPrNumbers.has(pull.number),
     );
-    let next = 0;
-    const worker = async () => {
-        while (next < fallbackPulls.length) {
-            const index = next;
-            next += 1;
-            const pull = fallbackPulls[index];
-            if (!pull) continue;
-            try {
-                const references = await pullResourceReferences(token, pull);
-                for (const reference of references) {
-                    const id = reference.resourceId.trim().toLowerCase();
-                    if (!matches.has(id)) matches.set(id, reference.match);
-                }
-            } catch (error) {
-                log.warn(
-                    "publish/edit-entry",
-                    `读取开放 PR #${pull.number} 的提交明细失败，已跳过`,
-                    {
-                        data: {
-                            error: (error as Error)?.message ?? String(error),
-                        },
-                    },
-                );
-            }
-        }
-    };
-    await Promise.all(
-        Array.from(
-            {
-                length: Math.min(
-                    OPEN_SUBMISSION_LOOKUP_CONCURRENCY,
-                    fallbackPulls.length,
-                ),
-            },
-            () => worker(),
-        ),
-    );
+    return { references, fallbackPulls };
+}
 
+/** 管理页构建「资源 ID → 开放 PR」预检索引，允许跳过暂时无法获取的 PR。 */
+async function buildOpenSubmissionIndex(token: string): Promise<OpenSubmissionIndex> {
+    const key = openSubmissionCacheKey();
+    const pulls = await fetchOpenSubmissionPulls(token);
+    const { references, fallbackPulls } = await readSubmissionBlobs(token, pulls);
+    await scanRestPulls(fallbackPulls, async (pull) => {
+        try {
+            const result = await pullResourceReferences(token, pull);
+            references.push(...result.references);
+        } catch (error) {
+            log.warn("publish/edit-entry", `读取开放 PR #${pull.number} 的提交明细失败，已跳过`, {
+                data: { error: String(error) },
+            });
+        }
+        return null;
+    });
+
+    const matches = new Map<string, OpenSubmissionMatch>();
+    for (const { resourceId, match } of references) {
+        const id = resourceId.toLowerCase();
+        if (!matches.has(id)) matches.set(id, match);
+    }
     return { key, fetchedAt: Date.now(), matches };
 }
 
@@ -728,42 +693,13 @@ export async function findOpenSubmissionForResourceId(
     const pulls = await listOpenPulls(token);
     const total = pulls.length;
     onProgress?.({ done: 0, total });
-    if (total === 0) {
-        openSubmissionLookupCache.set(lookupKey, {
-            fetchedAt: Date.now(),
-            value: null,
-        });
-        return null;
-    }
-
-    let next = 0;
     let done = 0;
-    let found: OpenSubmissionMatch | null = null;
-
-    const worker = async () => {
-        while (!found && next < total) {
-            const index = next;
-            next += 1;
-            const match = await pullReferencesResource(
-                token,
-                pulls[index],
-                target,
-            );
-            done += 1;
-            onProgress?.({ done, total });
-            if (match) {
-                found = match;
-                return;
-            }
-        }
-    };
-
-    await Promise.all(
-        Array.from(
-            { length: Math.min(OPEN_SUBMISSION_LOOKUP_CONCURRENCY, total) },
-            () => worker(),
-        ),
-    );
+    const found = await scanRestPulls(pulls, async (pull) => {
+        const { references } = await pullResourceReferences(token, pull);
+        done += 1;
+        onProgress?.({ done, total });
+        return references.find((ref) => sameResourceId(ref.resourceId, target))?.match ?? null;
+    });
     openSubmissionLookupCache.set(lookupKey, {
         fetchedAt: Date.now(),
         value: found,
@@ -784,29 +720,27 @@ async function commitFilesToBranch(params: {
     owner: string;
     repo: string;
     branch: string;
+    /** 新分支直接指向最终提交。更新已有 PR 时必须读取分支当前 HEAD。 */
+    newBranchBase?: string;
     files: Array<{ path: string; content: string }>;
     message: string;
 }) {
     const { token, owner, repo, branch, files, message } = params;
     const repoInfo: RepoInfo = { owner, name: repo, branch };
-    const head = await getBranchHead(repoInfo, token);
+    const head = params.newBranchBase
+        ? {
+            commitSha: params.newBranchBase,
+            treeSha: await getCommitTreeSha(repoInfo, params.newBranchBase, token),
+        }
+        : await getBranchHead(repoInfo, token);
 
-    const blobEntries = [];
-    for (const file of files) {
-        const sha = await createBlob(
-            repoInfo,
-            ensureBase64(file.content),
-            token,
-        );
-        blobEntries.push({
-            sha,
-            path: file.path,
-            mode: "100644" as const,
-            type: "blob" as const,
-        });
-    }
-
-    const treeSha = await createTree(repoInfo, head.treeSha, blobEntries, token);
+    // resource.csv 与 request.json 都是小文本，可直接随 tree 写入。
+    const treeSha = await createTree(
+        repoInfo,
+        head.treeSha,
+        files.map(({ path, content }) => ({ path, content, mode: "100644", type: "blob" })),
+        token,
+    );
     const commitSha = await createCommit(
         repoInfo,
         message,
@@ -814,25 +748,29 @@ async function commitFilesToBranch(params: {
         head.commitSha,
         token,
     );
-    await updateRef(repoInfo, commitSha, token);
+    if (params.newBranchBase) {
+        await createBranch(token, owner, repo, commitSha, branch);
+    } else {
+        await updateRef(repoInfo, commitSha, token);
+    }
     return commitSha;
 }
 
 /**
- * 准备一个基于 fork 的提交分支。
+ * 准备创建提交分支所需的 fork 和基准提交。
  *
  * syncForkDefaultBranch 在同步失败时会静默降级（见 fork.ts），fork 可能仍停留在
  * 落后于上游的旧提交上。若在这种 fork HEAD 上切分支，会生成一个基于「上游已清理
  * 过 tmp 路径」历史的 PR，合并时必然触发 modify/delete 冲突（如 #822 事故）。
  * 因此在切分支前强校验 fork 已追平上游；未追平则中止并提示重试，绝不静默产出冲突 PR。
  */
-async function prepareSubmissionForkBranch(params: {
+async function prepareSubmissionBase(params: {
     token: string;
     upstreamOwner: string;
     upstreamRepo: string;
     defaultBranch: string;
     branchPrefix: string;
-}): Promise<{ forkOwner: string; forkRepo: string; branchName: string }> {
+}) {
     const {
         token,
         upstreamOwner,
@@ -844,7 +782,7 @@ async function prepareSubmissionForkBranch(params: {
     log.info("publish/fork", `fork 就绪 ${fork.owner}/${fork.name}`, {
         data: { defaultBranch: fork.default_branch },
     });
-    await syncForkDefaultBranch({
+    const verifiedHead = await syncForkDefaultBranch({
         token,
         forkOwner: fork.owner,
         forkRepo: fork.name,
@@ -852,34 +790,37 @@ async function prepareSubmissionForkBranch(params: {
         upstreamOwner,
         upstreamRepo,
     });
-    const forkHeadSha = await getRefSha(
-        token,
-        fork.owner,
-        fork.name,
-        `heads/${fork.default_branch}`,
-    );
-    const upstreamHead = await getRefSha(
-        token,
-        upstreamOwner,
-        upstreamRepo,
-        `heads/${defaultBranch}`,
-    );
-    if (forkHeadSha !== upstreamHead) {
-        throw new Error(
-            `Fork ${fork.owner}/${fork.name} 未能同步到上游最新提交` +
-            `（上游 ${upstreamHead.slice(0, 7)}，fork ${forkHeadSha.slice(0, 7)}）。` +
-            `基于陈旧分支创建提交会产生合并冲突，已中止本次提交，请重试。`,
-        );
+    // 同步时已核实同名分支的 HEAD，无需立刻再查两次。其余情况（含强推）必须复核。
+    let baseCommit = verifiedHead;
+    if (!baseCommit || fork.default_branch !== defaultBranch) {
+        const [forkHead, upstreamHead] = await Promise.all([
+            getRefSha(token, fork.owner, fork.name, `heads/${fork.default_branch}`),
+            getRefSha(token, upstreamOwner, upstreamRepo, `heads/${defaultBranch}`),
+        ]);
+        if (!forkHead || !upstreamHead) {
+            throw new Error("无法确认 fork 是否已同步到上游，请重试。");
+        }
+        if (forkHead !== upstreamHead) {
+            throw new Error(
+                `Fork ${fork.owner}/${fork.name} 未能同步到上游最新提交` +
+                `（上游 ${upstreamHead.slice(0, 7)}，fork ${forkHead.slice(0, 7)}）。` +
+                `基于陈旧分支创建提交会产生合并冲突，已中止本次提交，请重试。`,
+            );
+        }
+        baseCommit = forkHead;
     }
-    const branchName = `${branchPrefix}-${Date.now()}`;
-    await createBranch(token, fork.owner, fork.name, forkHeadSha, branchName);
-    log.info("publish/branch", `提交分支已创建 ${branchName}`, {
-        data: { base: `${fork.owner}/${fork.name}@${forkHeadSha.slice(0, 7)}` },
-    });
-    return { forkOwner: fork.owner, forkRepo: fork.name, branchName };
+    return {
+        forkOwner: fork.owner,
+        forkRepo: fork.name,
+        branchName: `${branchPrefix}-${Date.now()}`,
+        baseCommit,
+    };
 }
 
-export async function createSubmissionBranch(payload: CatalogUpdateRequest) {
+export async function createSubmissionBranch(
+    payload: CatalogUpdateRequest,
+    onProgress?: (stage: "catalog" | "conflicts" | "fork" | "commit") => void,
+) {
     const token = getGithubTokenOrThrow();
     const githubLogin = requireGithubLogin();
     const entry = buildSubmissionEntry(payload);
@@ -887,13 +828,11 @@ export async function createSubmissionBranch(payload: CatalogUpdateRequest) {
     const upstreamRepo = PUBLISH_CONFIG.upstreamRepoName;
     const defaultBranch = PUBLISH_CONFIG.defaultBranch;
 
-    const latest = await fetchCatalogEntries({ token });
-    const upstreamCommit = await getRefSha(
-        token,
-        upstreamOwner,
-        upstreamRepo,
-        `heads/${defaultBranch}`,
-    );
+    onProgress?.("catalog");
+    const [latest, upstreamCommit] = await Promise.all([
+        fetchCatalogEntries({ token }),
+        getRefSha(token, upstreamOwner, upstreamRepo, `heads/${defaultBranch}`),
+    ]);
 
     const intent = payload.intent;
     if (intent.mode === "create") {
@@ -932,10 +871,9 @@ export async function createSubmissionBranch(payload: CatalogUpdateRequest) {
 
     // 重复提交守卫：create/edit 都要查。同路径 = 同用户重复开 PR；
     // 跨用户 = 别人正开着另一个 PR 改同一资源。
-    const conflict = await findPendingSubmissionConflicts(
-        token,
-        submissionPath,
-        entry,
+    onProgress?.("conflicts");
+    const conflict = await flowSpan("pr/conflicts", "检查进行中的提交", () =>
+        findPendingSubmissionConflicts(token, submissionPath, entry),
     );
     if (conflict) {
         if (conflict.samePath) {
@@ -952,8 +890,9 @@ export async function createSubmissionBranch(payload: CatalogUpdateRequest) {
         );
     }
 
-    const { forkOwner, forkRepo, branchName } =
-        await prepareSubmissionForkBranch({
+    onProgress?.("fork");
+    const { forkOwner, forkRepo, branchName, baseCommit } =
+        await prepareSubmissionBase({
             token,
             upstreamOwner,
             upstreamRepo,
@@ -980,11 +919,13 @@ export async function createSubmissionBranch(payload: CatalogUpdateRequest) {
         });
     }
 
+    onProgress?.("commit");
     await commitFilesToBranch({
         token,
         owner: forkOwner,
         repo: forkRepo,
         branch: branchName,
+        newBranchBase: baseCommit,
         message: `submit: ${entry.id}`,
         files: [
             {
@@ -1057,8 +998,8 @@ export async function createDeletionSubmissionBranch(
         entry.id,
         Date.now(),
     );
-    const { forkOwner, forkRepo, branchName } =
-        await prepareSubmissionForkBranch({
+    const { forkOwner, forkRepo, branchName, baseCommit } =
+        await prepareSubmissionBase({
             token,
             upstreamOwner,
             upstreamRepo,
@@ -1077,6 +1018,7 @@ export async function createDeletionSubmissionBranch(
         owner: forkOwner,
         repo: forkRepo,
         branch: branchName,
+        newBranchBase: baseCommit,
         message: `delete: ${entry.id}`,
         files: [
             {
