@@ -12,6 +12,8 @@ export default function ResourceCoverCard({
   resourceType,
   paidType,
   sensitive,
+  metadata,
+  footer,
   action,
 }: {
   children: ReactNode;
@@ -19,13 +21,15 @@ export default function ResourceCoverCard({
   resourceType?: string;
   paidType?: string;
   sensitive?: boolean;
+  metadata?: ReactNode;
+  footer?: ReactNode;
   action?: { label: string; onClick: () => void };
 }) {
   const { t } = useCcI18n();
 
   return (
     <div className="min-w-0 overflow-x-auto">
-      <div className="squircle relative mx-auto flex w-[218px] flex-col gap-[6px] overflow-hidden rounded-[14px] bg-nav-item p-[7px] text-left text-[15px] leading-[1.5] text-white">
+      <div className="squircle relative mx-auto flex w-[218px] max-w-full flex-col gap-[6px] overflow-hidden rounded-[14px] bg-nav-item p-[7px] text-left text-[15px] leading-[1.5] text-white">
         {action && (
           <button
             type="button"
@@ -40,8 +44,8 @@ export default function ResourceCoverCard({
           <PaidCoverTag paidType={paidType} size="client" />
         </div>
         <div className="mx-[2px] min-w-0">
-          <div className="truncate font-[380]" dir="auto">{name}</div>
-          <div className="-mt-[2px] flex items-center justify-between gap-2">
+          <div className="truncate font-[380]" dir="auto" title={name}>{name}</div>
+          <div className="-mt-[2px] flex flex-wrap items-center justify-between gap-x-2">
             <span className="truncate font-[450] text-white/50">
               {t(formatResourceType(resourceType))}
             </span>
@@ -50,7 +54,9 @@ export default function ResourceCoverCard({
                 NSFW
               </span>
             )}
+            {metadata}
           </div>
+          {footer}
         </div>
       </div>
     </div>
