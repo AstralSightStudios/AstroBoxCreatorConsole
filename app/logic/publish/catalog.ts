@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { PUBLISH_CONFIG } from "~/config/publish";
 import { loadAccountState } from "../account/store";
 import type { RepoInfo } from "./github-actions";
@@ -305,6 +306,11 @@ export async function fetchCatalogEntries(options?: {
     const ref = options?.ref ?? PUBLISH_CONFIG.defaultBranch;
     const path = options?.path ?? PUBLISH_CONFIG.catalogFilePath;
 
+    if (sandbox) {
+        const { sandboxCatalog } = await import("~/api/astrobox/sandbox");
+        const { csv: csvContent } = await sandboxCatalog();
+        return { entries: parseCatalogCsv(csvContent), csvContent, sha: undefined, owner, repo, ref };
+    }
     const fileData = await getFileContent(token, owner, repo, path, ref);
     const csvContent = decodeCatalogContent(fileData.content);
     return {

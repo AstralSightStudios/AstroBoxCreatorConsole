@@ -1,10 +1,11 @@
+import { contentKey } from "~/config/sandbox";
 import {
   upsertResourceProduct,
   upsertResourceSku,
   type CommercePlatform,
 } from "~/api/astrobox/order";
 
-const STORAGE_KEY = "PENDING_PLATFORM_CONFIG_DRAFTS_V1";
+const STORAGE_KEY = contentKey("PENDING_PLATFORM_CONFIG_DRAFTS_V1");
 
 export interface PlatformConfigDraft {
   resourceId: string;

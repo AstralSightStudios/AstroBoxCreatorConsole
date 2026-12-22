@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { PUBLISH_CONFIG, buildRepoName } from "~/config/publish";
 import { log } from "~/logic/logging";
 import { maskValue } from "~/logic/logging/mask";
@@ -491,6 +492,12 @@ async function batchUploadGitData(
   return commitSha;
 }
 
+function checkResourceTarget(name: string) {
+  if (sandbox !== /^astrobox-sandbox-/i.test(name)) {
+    throw new Error("测试资源须使用 astrobox-sandbox- 前缀的独立仓库，正式资源不能使用此前缀。");
+  }
+}
+
 export async function uploadManifestAndAssets({
   manifest,
   itemId,
@@ -509,6 +516,7 @@ export async function uploadManifestAndAssets({
   const repoName =
     repoNameOverride || buildRepoName(itemId || itemName || "resource");
 
+  checkResourceTarget(repoName);
   if (repoNameOverride) {
     const nameError = validateRepoName(repoNameOverride);
     if (nameError) {
@@ -531,7 +539,7 @@ export async function uploadManifestAndAssets({
   await ensureMainResourceBranch(normalizedRepo, token);
 
   // Set repository topics based on resource type
-  const resourceTopics = getRepoTopicsForResourceType(parsedManifest.item?.restype);
+  const resourceTopics = sandbox ? ["astrobox-sandbox"] : getRepoTopicsForResourceType(parsedManifest.item?.restype);
   try {
     await setRepoTopics(normalizedRepo, resourceTopics, token);
     log.info("publish/topics", `仓库 topics 已设置: ${resourceTopics.join(", ")}`, {
@@ -545,7 +553,7 @@ export async function uploadManifestAndAssets({
 
   // Set repository homepage (Website URL in GitHub About section)
   const resourceId = parsedManifest.item?.id?.trim();
-  if (resourceId) {
+  if (!sandbox && resourceId) {
     const homepage = `https://abox.run/open?source=resv2&id=${encodeURIComponent(resourceId)}&provider=OfficialV2`;
     try {
       await setRepoHomepage(normalizedRepo, homepage, token);
@@ -679,6 +687,7 @@ export async function upsertManifestAndAssets({
   if (!itemId) {
     throw new Error("缺少资源 ID，无法保存加密文件密钥。");
   }
+  checkResourceTarget(repo.name);
   const targetRepo: RepoInfo = toMainResourceRepo({
     ...repo,
     branch: repo.branch || MAIN_RESOURCE_BRANCH,
@@ -686,7 +695,7 @@ export async function upsertManifestAndAssets({
   await ensureMainResourceBranch(targetRepo, token);
 
   // Ensure repository topics are set based on resource type (idempotent - safe to call on update)
-  const resourceTopics = getRepoTopicsForResourceType(parsedManifest.item?.restype);
+  const resourceTopics = sandbox ? ["astrobox-sandbox"] : getRepoTopicsForResourceType(parsedManifest.item?.restype);
   try {
     await setRepoTopics(targetRepo, resourceTopics, token);
     log.info("publish/topics", `仓库 topics 已确保: ${resourceTopics.join(", ")}`, {
@@ -699,7 +708,7 @@ export async function upsertManifestAndAssets({
   }
 
   // Ensure repository homepage is set (idempotent - safe to call on update)
-  if (itemId) {
+  if (!sandbox && itemId) {
     const homepage = `https://abox.run/open?source=resv2&id=${encodeURIComponent(itemId)}&provider=OfficialV2`;
     try {
       await setRepoHomepage(targetRepo, homepage, token);

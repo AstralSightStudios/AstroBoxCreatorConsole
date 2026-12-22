@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { PUBLISH_CONFIG } from "~/config/publish";
 import { log } from "~/logic/logging";
 import { flowSpan } from "~/logic/logging/publish-flow/session";
@@ -606,6 +607,7 @@ export function invalidateOpenSubmissionCache() {
 export async function prefetchOpenSubmissionIndex(
     token?: string,
 ): Promise<void> {
+    if (sandbox) return;
     const authToken = token ?? loadAccountState().github?.token;
     if (!authToken) return;
     const startedAt = performance.now();
@@ -638,6 +640,7 @@ export async function findOpenSubmissionForResourceId(
     resourceId: string,
     onProgress?: (progress: OpenSubmissionLookupProgress) => void,
 ): Promise<OpenSubmissionMatch | null> {
+    if (sandbox) return null;
     const target = resourceId.trim().toLowerCase();
     if (!target) return null;
     const key = openSubmissionCacheKey();

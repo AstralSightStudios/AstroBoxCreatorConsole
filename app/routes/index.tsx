@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -573,7 +574,7 @@ export default function Home() {
                         : t("请先登录 AstroBox 账号。")
                 }
             />
-            {!hideAfdian && <AfdianIncomeOverview />}
+            {!sandbox && !hideAfdian && <AfdianIncomeOverview />}
             <AnalysisSummary
                 data={dashboardData}
                 loading={dashboardLoading}

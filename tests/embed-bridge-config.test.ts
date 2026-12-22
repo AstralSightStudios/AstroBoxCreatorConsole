@@ -62,7 +62,7 @@ describe("Embed server node switching and Afdian hiding", () => {
 
     const rootSrc = readFileSync(resolve(rootDir, "app/root.tsx"), "utf8");
     expect(rootSrc).toContain("{!embedState.embedded && <AutoUpdateChecker />}");
-    expect(rootSrc).toContain("{!embedState.embedded && <AutoBetaUpdateChecker />}");
+    expect(rootSrc).toContain("{!sandbox && !embedState.embedded && <AutoBetaUpdateChecker />}");
 
     const settingsSrc = readFileSync(resolve(rootDir, "app/routes/settings.tsx"), "utf8");
     expect(settingsSrc).toContain("buildEmbeddedLogsArchive");

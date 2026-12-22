@@ -1,16 +1,10 @@
+import { sandbox } from "~/config/sandbox";
 import { REPO_ENVS } from "~/config/repoEnv";
 import { getRepoFile } from "~/logic/publish/github-actions";
 import type { RepoInfo } from "~/logic/publish/github-actions";
 import { fetchDeviceJsonViaCdn } from "./device-json-cdn";
 
-/**
- * 设备列表固定取正式环境 AstroBox-Repo，**不随发布环境开关变化**。
- *
- * 设备库是全站共享的规范化 id 表（表盘 12 位 ID、模块名称、资源包 themeId
- * 都以它为准），而 TestEnv 的 devices_v2.json 落后于正式库。若跟着环境切换，
- * 切到 TestEnv 后正式环境已上架的设备会从下拉里凭空消失，创作者配不了包体，
- * 审核端也会解析不出设备名。
- */
+// 正式环境使用官方设备表，测试环境使用测试源快照。
 const DEVICE_SOURCE = REPO_ENVS.official;
 const DEVICE_CACHE_KEY = `devices:${DEVICE_SOURCE.id}`;
 
@@ -105,6 +99,12 @@ async function fetchDevicesPayload(): Promise<DevicesPayload> {
     const cachedPayload = payloadCache.get(DEVICE_CACHE_KEY);
     if (cachedPayload) return cachedPayload;
 
+    if (sandbox) {
+        const { sandboxCatalog } = await import("~/api/astrobox/sandbox");
+        const { devices } = await sandboxCatalog();
+        payloadCache.set(DEVICE_CACHE_KEY, devices);
+        return devices;
+    }
     const { owner, repoName, defaultBranch } = DEVICE_SOURCE;
     const repo: RepoInfo = {
         owner,

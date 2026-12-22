@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { articleParts, ArticlePreview } from "~/components/ArticlePreview";
 import { CommunityTranslations, type Translations } from "~/components/CommunityTranslations";
 import { useCcI18n, ccT } from "~/i18n/core";
@@ -133,7 +134,7 @@ export default function ArticlesPage() {
       return submitImmediately ? submitMyArticle(editing) : saved;
     },
     onSuccess: (_, submitImmediately) => {
-      toast.success(submitImmediately ? t("专题已提交审核") : t("已保存为草稿"));
+      toast.success(submitImmediately ? (sandbox ? "已发布到测试环境" : t("专题已提交审核")) : t("已保存为草稿"));
       setDialogOpen(false);
       setTitle("");
       setSubtitle("");
@@ -150,7 +151,7 @@ export default function ArticlesPage() {
   const submitMutation = useMutation({
     mutationFn: (id: string) => submitMyArticle(id),
     onSuccess: () => {
-      toast.success(t("已提交审核"));
+      toast.success((sandbox ? "已发布到测试环境" : t("已提交审核")));
       void queryClient.invalidateQueries({ queryKey: ["my-articles"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("提交失败")),
@@ -290,7 +291,7 @@ export default function ArticlesPage() {
                         onClick={() => submitMutation.mutate(article.id)}
                       >
                         <PaperPlaneTiltIcon size={14} />
-                        {t("提交审核")}</Button>
+                        {(sandbox ? "发布到测试环境" : t("提交审核"))}</Button>
                     )}
                     <Button
                       size="2"
@@ -395,7 +396,7 @@ export default function ArticlesPage() {
                     .catch(() => toast.error(t("尚未加载到封面，请检查图片链接。")));
                 }} />
               <Text size="1" color={loadedCover === coverUrl.trim() ? "gray" : "amber"}>
-                {loadedCover === coverUrl.trim() ? t("封面将与正文一并审核，请确保主体清晰且裁切后仍完整。") : t("尚未加载到封面，请检查图片链接。")}
+                {loadedCover === coverUrl.trim() ? (sandbox ? "封面加载成功" : t("封面将与正文一并审核，请确保主体清晰且裁切后仍完整。")) : t("尚未加载到封面，请检查图片链接。")}
               </Text>
             </Flex>}
             <Flex align="center" gap="2">
@@ -472,7 +473,7 @@ export default function ArticlesPage() {
               <Button variant="soft" onClick={() => setPreview(!preview)}>{preview ? t("收起预览") : t("预览")}</Button>
             </Flex>
             {preview && <ArticlePreview article={{ title, subtitle, tag, introduction, translations, bodyMarkdown, textToBlack, coverUrl, accentColor, resourceIds, pluginNames }} />}
-            {editing && <Text color="amber" size="1">{t("保存修改会使原投稿退回草稿，重新审核通过后展示。")}</Text>}
+            {editing && <Text color="amber" size="1">{sandbox ? "保存为草稿后需重新发布。" : t("保存修改会使原投稿退回草稿，重新审核通过后展示。")}</Text>}
             <Flex justify="end" gap="2" mt="2" wrap="wrap">
               <Dialog.Close>
                 <Button variant="soft" color="gray">
@@ -488,7 +489,7 @@ export default function ArticlesPage() {
                 disabled={!canSubmit || createMutation.isPending}
                 onClick={() => createMutation.mutate(true)}
               >
-                {t("直接提交审核")}</Button>
+                {sandbox ? "发布到测试环境" : t("直接提交审核")}</Button>
             </Flex>
           </Flex>
         </Dialog.Content>

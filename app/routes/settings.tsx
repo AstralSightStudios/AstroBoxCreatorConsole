@@ -7,7 +7,6 @@ import {
 import { Button, Callout, Spinner, Switch } from "@radix-ui/themes";
 import { Select } from "~/components/ScaleAwareThemes";
 import {
-  ArrowClockwiseIcon,
   ArrowCounterClockwiseIcon,
   ArrowUpRightIcon,
   CheckIcon,
@@ -30,12 +29,7 @@ import {
   type LogLevel,
 } from "~/logic/logging";
 import { reportFailure, reportSuccess } from "~/logic/logging/feedback";
-import {
-  REPO_ENVS,
-  saveRepoEnvId,
-  useRepoEnvId,
-  type RepoEnvId,
-} from "~/config/repoEnv";
+import { checkSandbox, sandbox, switchSandbox } from "~/config/sandbox";
 import {
   PUBLISH_MODES,
   saveReviewMode,
@@ -929,9 +923,17 @@ export default function Settings({
   const hideAfdian = shouldHideAfdianInEmbed(embedState);
   const location = useLocation();
   const accountState = useAccountState();
-  const currentEnv = useRepoEnvId();
+  const taps = useRef({ last: 0, count: 0 });
+  const [allowed, setAllowed] = useState("");
+  const reveal = () => {
+    if (embedState.embedded || sandbox || !accountState.astrobox?.token) return;
+    const now = Date.now();
+    const count = now - taps.current.last > 900 ? 1 : taps.current.count + 1;
+    taps.current = { last: now, count: count % 7 };
+    if (count === 7) void checkSandbox().then(setAllowed).catch(() => setAllowed(""));
+  };
   const currentReviewMode = useReviewMode();
-  const [pending, setPending] = useState<RepoEnvId | null>(null);
+  useEffect(() => setAllowed(""), [accountState.astrobox?.token]);
   const currentLoginMethod = useLoginMethod();
   const currentUiScale = useUiScale();
   const selectedUiScaleOption =
@@ -1044,26 +1046,10 @@ export default function Settings({
     );
   };
 
-  const handleSelect = (id: RepoEnvId) => {
-    if (id === currentEnv) return;
-    setPending(id);
-  };
-
   const handleSelectReviewMode = (id: PublishMode) => {
     if (id === currentReviewMode) return;
     saveReviewMode(id);
     toast.success(t("审核已切换到 {1}", [PUBLISH_MODES[id].label]));
-  };
-
-  const confirmSwitch = () => {
-    if (!pending) return;
-    saveRepoEnvId(pending);
-    toast.success(t("已切换到 {1}", [REPO_ENVS[pending].label]));
-    setPending(null);
-  };
-
-  const reload = () => {
-    window.location.reload();
   };
 
   const handleCheckUpdate = async () => {
@@ -1281,54 +1267,8 @@ export default function Settings({
         </SectionCard>
         )}
 
-        {/* 资源仓库环境 */}
-        <SectionCard
-          title={t("资源仓库环境")}
-          description={t("当前：{1}/{2}", [REPO_ENVS[currentEnv].owner, REPO_ENVS[currentEnv].repoName])}
-        >
-          <div className="flex justify-end px-2">
-            <Button variant="ghost" color="gray" onClick={reload}>
-              <ArrowClockwiseIcon size={15} />
-              {t("刷新页面")}</Button>
-          </div>
-
-          <div className="grid gap-2.5 md:grid-cols-2">
-            {(Object.values(REPO_ENVS) as Array<(typeof REPO_ENVS)[RepoEnvId]>).map(
-              (env) => (
-                <OptionCard
-                  key={env.id}
-                  selected={env.id === currentEnv}
-                  pending={env.id === pending}
-                  onClick={() => handleSelect(env.id)}
-                  title={t(env.label)}
-                  description={t(env.description)}
-                  meta={`${env.owner}/${env.repoName}@${env.defaultBranch}`}
-                />
-              ),
-            )}
-          </div>
-
-          {pending && (
-            <div className="flex flex-col gap-2">
-              <Callout.Root color="amber">
-                <Callout.Icon>
-                  <WarningIcon size={16} />
-                </Callout.Icon>
-                <Callout.Text>
-                  {t("即将切换到")} <strong>{t(REPO_ENVS[pending].label)}</strong>
-                  {t("。已加载的本地草稿、缓存的设备目录仍会保留，建议切换后刷新页面再继续编辑。")}</Callout.Text>
-              </Callout.Root>
-              <div className="flex gap-2">
-                <Button onClick={confirmSwitch}>{t("确认切换")}</Button>
-                <Button variant="soft" onClick={() => setPending(null)}>
-                  {t("取消")}</Button>
-              </div>
-            </div>
-          )}
-        </SectionCard>
-
         {/* 审核模式 */}
-        <SectionCard
+        {!sandbox && <SectionCard
           title={t("审核模式")}
           description={t("当前：{1}", [t(PUBLISH_MODES[currentReviewMode].label)])}
         >
@@ -1347,7 +1287,7 @@ export default function Settings({
               />
             ))}
           </div>
-        </SectionCard>
+        </SectionCard>}
 
         {/* 图片缓存 */}
         <SectionCard
@@ -1422,7 +1362,8 @@ export default function Settings({
 
         {/* 关于与法律（嵌入 AstroBox 内使用时隐藏更新检测、用户协议与隐私政策） */}
         <SectionCard
-          title={embedState.embedded ? t("关于") : t("关于与法律")}
+          title={<button type="button" onClick={reveal}>{embedState.embedded ? t("关于") : t("关于与法律")}</button>}
+          headerExtra={allowed && <Button color="amber" onClick={() => switchSandbox(allowed)}>进入测试环境 · OfficialV2</Button>}
           description={
             embedState.embedded
               ? t("官方网站与版本信息")

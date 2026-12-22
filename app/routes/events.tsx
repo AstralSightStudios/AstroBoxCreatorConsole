@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { DiscoverCardPreview } from "~/components/DiscoverCardPreview";
 import { CommunityTranslations, type Translations } from "~/components/CommunityTranslations";
 import { useCcI18n, ccT } from "~/i18n/core";
@@ -130,6 +131,7 @@ export default function CreatorEventsPage() {
   const orgsQuery = useQuery({
     queryKey: ["my-organizations"],
     queryFn: () => listMyOrganizations(),
+    enabled: !sandbox,
   });
 
   const createMutation = useMutation({
@@ -163,11 +165,11 @@ export default function CreatorEventsPage() {
       };
       if (!editing) return createCreatorEvent({ ...payload, submit });
       const updated = await updateCreatorEvent(editing.id, payload);
-      if (submit && updated.status !== "pending") await submitCreatorEvent(editing.id);
+      if (submit && updated.status !== "pending" && updated.status !== "approved") await submitCreatorEvent(editing.id);
       return updated;
     },
     onSuccess: (_, submit) => {
-      toast.success(submit ? t("活动已提交审核") : t("活动草稿已保存"));
+      toast.success(submit ? (sandbox ? "已发布到测试环境" : t("活动已提交审核")) : t("活动草稿已保存"));
       setDialogOpen(false);
       setTitle("");
       setSubtitle("");
@@ -186,7 +188,7 @@ export default function CreatorEventsPage() {
   const submitMutation = useMutation({
     mutationFn: (id: string) => submitCreatorEvent(id),
     onSuccess: () => {
-      toast.success(t("已提交审核"));
+      toast.success((sandbox ? "已发布到测试环境" : t("已提交审核")));
       void queryClient.invalidateQueries({ queryKey: ["creator-events"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("提交失败")),
@@ -234,7 +236,7 @@ export default function CreatorEventsPage() {
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
           title={t("活动 Event")}
-          description={t("为单个或多个作品创建 App Store 风格活动卡片，审核通过后将在探索页与资源详情页展示")}
+          description={sandbox ? "活动发布后直接展示在测试环境。" : t("为单个或多个作品创建 App Store 风格活动卡片，审核通过后将在探索页与资源详情页展示")}
           icon={<CalendarBlankIcon size={25} className="text-purple-300" />}
           action={
             <Button onClick={() => openEditor()}>
@@ -254,7 +256,7 @@ export default function CreatorEventsPage() {
             <Text size="3" weight="medium">
               {t("还没有创建过活动")}</Text>
             <Text size="2" color="gray">
-              {t("发布大版本更新预告或组合促销活动，审核通过后即可在资源详情页高亮露出。")}</Text>
+              {sandbox ? "创建测试活动后可在资源详情页查看。" : t("发布大版本更新预告或组合促销活动，审核通过后即可在资源详情页高亮露出。")}</Text>
           </Flex>
         </Card>
       ) : (
@@ -312,7 +314,7 @@ export default function CreatorEventsPage() {
                         onClick={() => submitMutation.mutate(ev.id)}
                         disabled={submitMutation.isPending}
                       >
-                        {t("提交审核")}</Button>
+                        {(sandbox ? "发布到测试环境" : t("提交审核"))}</Button>
                     )}
                     {ev.status === "approved" && (
                       <Button
@@ -558,7 +560,7 @@ export default function CreatorEventsPage() {
                 disabled={createMutation.isPending}
                 onClick={() => createMutation.mutate(true)}
               >
-                {t("提交审核")}</Button>
+                {sandbox ? "发布到测试环境" : t("提交审核")}</Button>
             </div>
           </Flex>
         </Dialog.Content>

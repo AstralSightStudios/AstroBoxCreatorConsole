@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { PUBLISH_CONFIG } from "~/config/publish";
 import { loadRepoEnvId } from "~/config/repoEnv";
 import { loadAccountState } from "../account/store";
@@ -231,9 +232,6 @@ export async function loadOwnedCatalogResourcesForCurrentUser(): Promise<
     ResourceCatalogContext[]
 > {
     const { token, username } = requireGithubAccount();
-    const orgMembers = await listOrganizationMembers(
-        PUBLISH_CONFIG.upstreamRepoOwner,
-    ).catch(() => new Set<string>());
     const catalog = await fetchCatalogEntries({ token });
     return catalog.entries
         .filter((entry) => entry.repo_owner === username)
@@ -701,6 +699,7 @@ export interface InProgressResourcesPage {
 export async function loadInProgressResourcesForCurrentUser(
     options: { page?: number } = {},
 ): Promise<InProgressResourcesPage> {
+    if (sandbox) return { data: [], hasMore: false };
     const page = Math.max(1, Math.trunc(options.page ?? 1));
     const { token, username } = requireGithubAccount();
     const { pulls, hasMore } = await fetchMyReviewPullRequests(

@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { useCcI18n } from "~/i18n/core";
 import {
     GithubLogoIcon,
@@ -91,6 +92,14 @@ export function DeleteResourceDialog({
         let currentRepoDeleted = repoDeleted;
 
         try {
+            if (sandbox) {
+                const { publishSandbox } = await import("~/api/astrobox/sandbox");
+                await publishSandbox(entry, entry, undefined, true);
+                toast.success("已从测试版 OfficialV2 移除");
+                onSubmitted?.(entry.id, "");
+                onOpenChange(false);
+                return;
+            }
             if (!currentPrepared) {
                 setMessage(t("正在读取最新目录并准备删除申请…"));
                 currentPrepared = await prepareResourceDeletion(entry);
@@ -181,6 +190,7 @@ export function DeleteResourceDialog({
 
                 {phase === "form" && entry && (
                     <div className="mt-4 flex flex-col gap-4">
+                        {sandbox ? <p>仅移除测试目录中的条目，保留 GitHub 仓库。确认后立即生效。</p> : <>
                         <section className="rounded-xl border border-red-400/25 bg-red-400/[0.06] p-3">
                             <p className="text-sm font-semibold text-red-100">
                                 {t("删除资源索引的后果")}</p>
@@ -248,6 +258,7 @@ export function DeleteResourceDialog({
                                 </div>
                             )}
                         </section>
+                        </>}
 
                         <section className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
                             <p className="text-sm font-semibold text-white">
@@ -267,7 +278,7 @@ export function DeleteResourceDialog({
                                 }
                             />
                             <p className="mt-2 text-xs text-white/50">
-                                {t("提交后，仓库 Action 会自动关闭该资源其他进行中的 PR（包括之前卡住的删除申请），再处理本次删除。")}</p>
+                                {!sandbox && t("提交后，仓库 Action 会自动关闭该资源其他进行中的 PR（包括之前卡住的删除申请），再处理本次删除。")}</p>
                         </section>
 
                         <div className="flex justify-end gap-2">

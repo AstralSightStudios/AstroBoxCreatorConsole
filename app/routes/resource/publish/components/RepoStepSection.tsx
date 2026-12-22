@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { Button, Spinner, TextField } from "@radix-ui/themes";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
@@ -166,7 +167,7 @@ export function RepoStepSection({
   return (
     <SectionCard
       title={isEdit ? t("更新发布仓库") : t("创建发布仓库并上传")}
-      description={
+      description={sandbox ? "测试目录仅放行账号可见。包体和素材仍会上传至独立的公开 GitHub 仓库，请勿上传私密内容。仓库名须以 astrobox-sandbox- 开头。" :
         isEdit
           ? t("更新已有仓库中的 manifest_v2.json 与资源文件。")
           : t("自动在你的 GitHub 账号下创建仓库，并上传 manifest_v2.json 与全部资源文件。")

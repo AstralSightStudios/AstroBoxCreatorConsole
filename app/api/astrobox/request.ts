@@ -1,3 +1,4 @@
+import { sandbox, sandboxUser } from "~/config/sandbox";
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import {
     ASTROBOX_SERVER_CONFIG,
@@ -198,7 +199,13 @@ subscribeAstroboxServerUrl((nextUrl) => {
 
 // 请求耗时统计：所有请求记录开始时间，并始终跟随当前所选服务节点。
 astroboxApi.interceptors.request.use((config) => {
-    config.baseURL = ASTROBOX_SERVER_CONFIG.serverUrl;
+    const path = "/" + (config.url ?? "").replace(/^\/+/, "");
+    const isolated = sandbox && path !== "/sandbox/access" && !path.startsWith("/auth/");
+    if (isolated) {
+        if (!sandboxUser || !getAstroboxToken()) throw new Error("请重新进入测试环境");
+        config.headers["X-ASTROBOX-SANDBOX-USER"] = encodeURIComponent(sandboxUser);
+    }
+    config.baseURL = ASTROBOX_SERVER_CONFIG.serverUrl + (isolated ? "/sandbox" : "");
     (config as RetryableAxiosRequestConfig)._startedAt = Date.now();
     return config;
 });
@@ -280,6 +287,11 @@ astroboxApi.interceptors.response.use(
         }
 
         const responseData = error.response?.data;
+        const code = (responseData as { error?: unknown } | undefined)?.error;
+        if (typeof code === "string" && code.startsWith("sandbox_")) {
+            if (sandbox && code !== "sandbox_unavailable") window.dispatchEvent(new Event("abcc-sandbox-denied"));
+            return Promise.reject(error);
+        }
         if (isUserBannedError(responseData)) {
             return Promise.reject(error);
         }
@@ -329,7 +341,7 @@ export async function sendApiRequest<T>(
             method,
             data,
             headers,
-            ...(shouldUseNativeReviewTransport(url) ? { adapter: nativeReviewAdapter } : {}),
+            ...(!sandbox && shouldUseNativeReviewTransport(url) ? { adapter: nativeReviewAdapter } : {}),
             _autoRefresh: token === undefined,
         } as RetryableAxiosRequestConfig);
 
