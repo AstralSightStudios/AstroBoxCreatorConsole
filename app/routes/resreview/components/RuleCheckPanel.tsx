@@ -37,6 +37,7 @@ import {
   type RpkDebugLevel,
 } from "~/logic/publish/rpk-signature";
 import { LoadingIndicator } from "./LoadingIndicator";
+import { AuthorResourceList } from "./AuthorResourceList";
 
 interface RuleCheckPanelProps {
   resources: PrResourcePreview[];
@@ -897,23 +898,7 @@ function PaidRatioAuthorRow({ result }: { result: PaidRatioResult }) {
         <div className="mt-1 text-xs text-amber-300/80">{result.ratio.reason}</div>
       )}
       {result.status === "checked" && result.resources.length > 0 && (
-        <div className="mt-2 flex flex-col gap-1">
-          {result.resources.map((res, j) => (
-            <div key={j} className="flex items-center gap-2 text-xs">
-              <span
-                className={
-                  res.paidKind === "paid"
-                    ? "text-amber-400"
-                    : "text-emerald-400"
-                }
-              >
-                {res.paidKind === "paid" ? t("付费") : t("免费")}
-              </span>
-              <span className="text-white/70">{res.name}</span>
-              <span className="text-white/35">{res.id}</span>
-            </div>
-          ))}
-        </div>
+        <AuthorResourceList resources={result.resources} />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { VipTier } from "~/api/astrobox/admin";
-import { getPublicProfile } from "~/api/astrobox/profile";
+import { getPublicProfile, type ProfileResourceSummary } from "~/api/astrobox/profile";
 import { ApiError } from "~/api/astrobox/request";
 
 // /account/profile resolves the exact username and computes the active tier on the server.
@@ -10,7 +10,7 @@ type ReviewAuthor = {
   displayName?: string;
   avatar: string;
   vip: VipTier;
-  resourceIds: string[];
+  resources: ProfileResourceSummary[];
 };
 
 export type AuthorProStatus =
@@ -46,7 +46,7 @@ async function findUserByUsername(target: string): Promise<AuthorProStatus> {
         displayName: profile.displayName?.trim() || target,
         avatar: profile.avatar,
         vip: profile.vip as VipTier,
-        resourceIds: profile.resources.map((r) => r.id.trim()).filter(Boolean),
+        resources: profile.resources.map((r) => ({ ...r, id: r.id.trim() })).filter((r) => r.id),
       },
     };
   } catch (err) {
@@ -79,20 +79,16 @@ export async function resolveAuthorProStatuses(
   return Object.fromEntries(entries);
 }
 
-/** React hook：供资源信息页展示作者权益徽章。 */
-export function useAuthorsProStatuses(
-  names: string[],
-  astroboxToken?: string,
-): Record<string, AuthorProStatus> {
+/** 资源信息与创作历史共用作者资料，包括权益和已发布作品。 */
+export function useReviewAuthors(names: string[], astroboxToken?: string) {
   const unique = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
-  const query = useQuery({
+  return useQuery({
     queryKey: [...authorQueryKey, !!astroboxToken, unique],
     queryFn: () => resolveAuthorProStatuses(unique, astroboxToken),
     enabled: unique.length > 0,
     gcTime: 0,
     retry: false,
   });
-  return query.data ?? {};
 }
 
 /** 是否拥有 Creator Pro 权益。Creator Plus 不计入。 */

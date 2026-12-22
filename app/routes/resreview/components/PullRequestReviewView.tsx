@@ -23,6 +23,7 @@ import { FileEntry } from "./FileEntry";
 import { formatTime } from "../utils";
 import { PullRequestSummaryCard } from "./PullRequestSummaryCard";
 import { ResourceDetailTab } from "./ResourceDetailTab";
+import { CreationHistoryTab } from "./CreationHistoryTab";
 import { RuleCheckPanel } from "./RuleCheckPanel";
 import { CommentTimeline } from "./CommentTimeline";
 import { CommentComposer, type ReplyTarget, type EditingTarget, type NoticeDraft } from "./CommentComposer";
@@ -153,9 +154,9 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
     currentAuthorLogin: openPull?.user?.login,
   });
   const [tabValue, setTabValue] = useState("resources");
-  // 自动检查在打开 PR 时就开始跑：合并前必须完成检查，不能等用户点到该标签页。
+  // 打开 PR 就启动自动检查，并在解析出归属作者后后台加载创作历史。
   // 其余标签页仍在首次访问时才加载，之后保留结果避免切换时重置或重复加载。
-  const [visitedTabs, setVisitedTabs] = useState(() => new Set(["resources", "checks"]));
+  const [visitedTabs, setVisitedTabs] = useState(() => new Set(["resources", "checks", "history"]));
   const handleTabChange = useCallback((value: string) => {
     setTabValue(value);
     setVisitedTabs((previous) => previous.has(value) ? previous : new Set([...previous, value]));
@@ -301,6 +302,12 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                 <SealCheck size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
                 {t("自动检查")}</Tabs.Trigger>
               <Tabs.Trigger
+                value="history"
+                className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
+              >
+                <ClockCounterClockwise size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
+                {t("创作历史")}</Tabs.Trigger>
+              <Tabs.Trigger
                 value="files"
                 className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
               >
@@ -349,6 +356,15 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                   onJumpToResourceImage={handleJumpToResourceImage}
                 />
               )}
+            </Tabs.Content>
+
+            <Tabs.Content value="history" forceMount={visitedTabs.has("history") ? true : undefined} className="pt-3! outline-none! data-[state=inactive]:hidden">
+              <CreationHistoryTab
+                resources={resourcePreviews}
+                loadingDetail={loadingDetail}
+                astroboxToken={accountState.astrobox?.token}
+                githubToken={githubReadToken}
+              />
             </Tabs.Content>
 
             <Tabs.Content value="files" forceMount={visitedTabs.has("files") ? true : undefined} className="pt-3! outline-none! data-[state=inactive]:hidden">

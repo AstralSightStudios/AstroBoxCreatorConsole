@@ -51,7 +51,7 @@ interface EagerMediaState {
  * 底层由 media-proxy 统一限制并发（6），这里的 retry 会重新走一次
  * 「raw → Contents API → 主账号兜底」的链路。
  */
-function useEagerMedia(rawUrl: string, enabled: boolean) {
+export function useEagerMedia(rawUrl: string, enabled: boolean) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<EagerMediaState>({
     rawUrl,
@@ -183,7 +183,7 @@ export function ResourceCoverPreview({
   );
 }
 
-function PreviewLightbox({
+export function PreviewLightbox({
   url,
   animated,
   onClose,

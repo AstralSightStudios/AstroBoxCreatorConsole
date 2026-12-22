@@ -8,7 +8,7 @@ import { formatResourceType } from "~/logic/publish/resource-type";
 import { TextWithLinkHighlights } from "~/components/TextWithLinkHighlights";
 import {
   authorLabel,
-  useAuthorsProStatuses,
+  useReviewAuthors,
   hasCreatorPro,
   vipTierLabel,
   type AuthorProStatus,
@@ -276,7 +276,7 @@ function ResourceDetailView({
     () => authors.filter((a) => a.bindABAccount).map((a) => a.name),
     [authors],
   );
-  const authorProStatuses = useAuthorsProStatuses(
+  const { data: authorProStatuses = {} } = useReviewAuthors(
     boundAuthorNames,
     accountState.astrobox?.token,
   );

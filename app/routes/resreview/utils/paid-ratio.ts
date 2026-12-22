@@ -144,7 +144,17 @@ async function fetchCatalogOnce(token: string): Promise<CatalogEntry[]> {
     return promise;
 }
 
-function unresolvedReason(status: Exclude<AuthorProStatus, { state: "found" }>): string {
+/** 只取当前目录中已发布的作品。待审变更仅在比例检查时合并。 */
+export async function fetchPublishedAuthorEntries(
+    resourceIds: string[],
+    githubToken: string,
+): Promise<CatalogEntry[]> {
+    const catalogEntries = await fetchCatalogOnce(githubToken);
+    const authorResourceIds = new Set(resourceIds);
+    return catalogEntries.filter((entry) => authorResourceIds.has(entry.id.trim()));
+}
+
+export function unresolvedReason(status: Exclude<AuthorProStatus, { state: "found" }>): string {
     switch (status.state) {
         case "not-found":
             return "用户名未匹配账户";
@@ -201,14 +211,12 @@ export async function checkPaidFreeRatioForAuthor(options: {
     }
 
     try {
-        const catalogEntries = await fetchCatalogOnce(githubToken);
-        const authorResourceIds = new Set(user.resourceIds);
-        const resources: AuthorResourceInfo[] = [];
-        for (const e of catalogEntries) {
-            const id = (e.id || "").trim();
-            if (!authorResourceIds.has(id)) continue;
-            resources.push({ id, name: e.name, paidKind: entryPaidKind(e.paid_type) });
-        }
+        const entries = await fetchPublishedAuthorEntries(user.resources.map((r) => r.id), githubToken);
+        const resources = entries.map((entry) => ({
+            id: entry.id.trim(),
+            name: entry.name,
+            paidKind: entryPaidKind(entry.paid_type),
+        }));
 
         // 本次 PR 的资源顶替它在目录里的原行后再计入比例。
         const merged = mergeIncomingResource(resources, {

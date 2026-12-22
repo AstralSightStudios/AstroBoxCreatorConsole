@@ -14,7 +14,7 @@ mock.module("../../app/api/astrobox/request", () => ({
     calls.push(url);
     if (url !== "/account/profile" || failure) throw new ErrorResponse(503);
     if (body?.username === "missing") throw new ErrorResponse(404);
-    return { userId: "a", username: body?.username, displayName: body?.username === "xy" ? "  新名字  " : "  ", avatar: "", vip, resources: [{ id: "one" }] };
+    return { userId: "a", username: body?.username, displayName: body?.username === "xy" ? "  新名字  " : "  ", avatar: "", vip, resources: [{ id: " one ", name: "已发布作品", downloads: 42 }] };
   },
 }));
 const { resolveAuthorProStatuses, hasCreatorPro, authorLabel } = await import("../../app/routes/resreview/owner-pro");
@@ -26,7 +26,7 @@ test("reviewer reads the public, effective tier without requesting admin data", 
   expect(calls).toEqual(["/account/profile"]);
   expect(r.xy).toEqual({
     state: "found",
-    user: { userId: "a", displayName: "新名字", vip: "CreatorPro", avatar: "", resourceIds: ["one"] },
+    user: { userId: "a", displayName: "新名字", vip: "CreatorPro", avatar: "", resources: [{ id: "one", name: "已发布作品", downloads: 42 }] },
   });
   expect(
     (
