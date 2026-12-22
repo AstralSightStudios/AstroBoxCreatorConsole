@@ -18,6 +18,8 @@ export interface FloatingDrawerProps {
    * `false` 时全平台贴底 sheet。默认 `false`。
    */
   sideOnDesktop?: boolean;
+  /** 桌面右侧面板宽度（px），默认与信箱一致。 */
+  sideWidth?: number;
   /** 底部 sheet 面板最大宽度（px），缺省不限宽。 */
   maxWidth?: number;
   /** 拖拽把手无障碍标签，缺省取 `title`。 */
@@ -64,6 +66,7 @@ export default function FloatingDrawer({
   title,
   description,
   sideOnDesktop = false,
+  sideWidth = 387,
   maxWidth,
   handleLabel,
   children,
@@ -86,7 +89,7 @@ export default function FloatingDrawer({
     top: "max(0.5rem, var(--ui-safe-area-top))",
     bottom: "max(0.5rem, var(--ui-safe-area-bottom))",
     right: "max(0.5rem, var(--ui-safe-area-right))",
-    width: 387,
+    width: sideWidth,
     maxWidth: "calc(100% - 1rem)",
     "--initial-transform":
       "calc(100% + max(0.5rem, var(--ui-safe-area-right)))",

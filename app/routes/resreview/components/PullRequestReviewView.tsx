@@ -362,6 +362,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
               <CreationHistoryTab
                 resources={resourcePreviews}
                 loadingDetail={loadingDetail}
+                reviewer={props.reviewer}
                 astroboxToken={accountState.astrobox?.token}
                 githubToken={githubReadToken}
               />

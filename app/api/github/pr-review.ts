@@ -457,11 +457,7 @@ export async function listPullRequestCommits(
   prNumber: number,
   repo: GithubRepoRef = communityRepoRef(),
 ): Promise<GithubPullCommit[]> {
-  const commits = await githubFetch<GithubPullCommit[]>(
-    repoPath(`/pulls/${prNumber}/commits?per_page=100`, repo),
-    { headers: headers() },
-    { auth: "read" },
-  );
+  const commits = await readPages<GithubPullCommit>(`/pulls/${prNumber}/commits`, repo);
   return commits.map((commit) => ({
     ...commit,
     html_url:
@@ -474,11 +470,45 @@ export async function listPullRequestFiles(
   prNumber: number,
   repo: GithubRepoRef = communityRepoRef(),
 ) {
-  return githubFetch<GithubPullFile[]>(
-    repoPath(`/pulls/${prNumber}/files?per_page=100`, repo),
-    { headers: headers() },
-    { auth: "read" },
-  );
+  return readPages<GithubPullFile>(`/pulls/${prNumber}/files`, repo);
+}
+
+export interface HistoryPull {
+  number: number;
+  title: string;
+  state: "open" | "closed";
+  user?: { login: string };
+  created_at: string;
+  updated_at: string;
+  pull_request: { merged_at?: string | null };
+}
+
+/** 不限定 state，保留已关闭、已合入、来源分支已被删除的投稿。 */
+export async function searchHistoryPulls(repo: GithubRepoRef, term: string, signal: AbortSignal) {
+  const pulls = new Map<number, HistoryPull>();
+  let until = "";
+  for (let page = 1; ; page++) {
+    signal.throwIfAborted();
+    const params = new URLSearchParams({
+      q: `repo:${repo.owner}/${repo.name} is:pr ${term}${until ? " created:<=" + until : ""}`,
+      sort: "created", order: "desc", per_page: "100", page: String(page),
+    });
+    const result = await githubFetch<{
+      total_count: number; incomplete_results: boolean; items: HistoryPull[];
+    }>(`https://api.github.com/search/issues?${params}`, {}, { auth: "read" });
+    for (const item of result.items) pulls.set(item.number, item);
+    const read = (page - 1) * 100 + result.items.length;
+    if (read >= result.total_count || result.items.length < 100 || result.incomplete_results) {
+      return { pulls: [...pulls.values()], incomplete: result.incomplete_results || read < result.total_count };
+    }
+    // 搜索窗口最多 1000 条，按创建时间向前翻窗，边界同秒的记录按 PR 号去重。
+    if (page === 10) {
+      const last = result.items.at(-1)?.created_at;
+      if (!last || last === until) return { pulls: [...pulls.values()], incomplete: true };
+      until = last;
+      page = 0;
+    }
+  }
 }
 
 export async function listPullRequestReviews(

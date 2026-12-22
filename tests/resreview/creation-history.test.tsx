@@ -9,7 +9,6 @@ mock.module("../../app/routes/resreview/components/ResourceImagesSection", () =>
   useEagerMedia: (url: string, enabled: boolean) => url.endsWith("/missing.png")
     ? { src: "", status: "error" }
     : { src: enabled ? url : "", status: "ready" },
-  PreviewLightbox: () => null,
 }));
 const { CreationHistoryTab } = await import("../../app/routes/resreview/components/CreationHistoryTab");
 const { CreationHistoryCard } = await import("../../app/routes/resreview/components/CreationHistoryCard");
@@ -59,6 +58,8 @@ test("免费投稿的 Creator Pro 作者在目录返回前即可查看历史，�
   expect(html.match(/<li /g)).toHaveLength(2);
   expect(html).toContain(">已发布作品<");
   expect(html).toContain("下载量 42");
+  expect(html.match(/>审核历史<\/button>/g)).toHaveLength(2);
+  expect(html).not.toMatch(/<button[^>]*disabled[^>]*>审核历史/);
   expect(html).not.toContain("pending");
   expect(html).not.toContain("guest");
 });
@@ -67,7 +68,8 @@ test("使用发布版本的封面和付费标记，缺行的作品回退到图�
   const html = renderHistory(true);
   expect(html).toContain('src="https://raw.githubusercontent.com/owner/demo/abc1234/media/my%20cover.png"');
   expect(html).toContain("表盘");
-  expect(html).toContain("预览大图");
+  expect(html).toContain("放大卡片");
+  expect(html).not.toContain("预览大图");
   expect(html).toContain('src="https://example.org/icon.png"');
   expect(html).toContain("付费");
   expect(html).toContain("仅在个人主页可见");
@@ -82,7 +84,7 @@ test("封面请求失败时使用同一发布版本的图标，非首屏卡片�
     devices: "", paid_type: "free",
   };
   const card = (eager: boolean) => renderToStaticMarkup(
-    <CreationHistoryCard resource={resource} entry={entry} eager={eager} loadingCatalog={false} />,
+    <CreationHistoryCard resource={resource} entry={entry} eager={eager} loadingCatalog={false} expanded={false} onView={() => {}} />,
   );
   expect(card(true)).toContain('src="https://raw.githubusercontent.com/owner/demo/abc1234/media/icon.png"');
   expect(card(true)).toContain("免费");
