@@ -1,3 +1,4 @@
+import { sandboxPage } from "~/config/sandbox";
 import type { Icon } from "@phosphor-icons/react";
 import {
   ArchiveIcon,
@@ -305,7 +306,7 @@ export function hasRequiredNavRole(
  * 页面进入后再按自身权限（角色 / 仓库权限）给出提示或拦截。
  */
 export function isNavItemPermitted(item: NavLinkConfig, roles: readonly string[]) {
-  return hasRequiredNavRole(item, roles);
+  return sandboxPage(item.path) && hasRequiredNavRole(item, roles);
 }
 
 export function sortNavItems<T extends { id: string }>(

@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { useCcI18n } from "~/i18n/core";
 import { Button, Checkbox, Spinner, TextArea, TextField } from "@radix-ui/themes";
 import { PUBLISH_CONFIG } from "~/config/publish";
@@ -46,14 +47,14 @@ export function PrStepSection({
   const pendingCount = needFixItems.length - fixedCount;
   return (
     <SectionCard
-      title={
+      title={sandbox ? "步骤 3 · 发布到测试版 OfficialV2" :
         isReopen
           ? t("步骤 3 · 重新打开并提交 PR")
           : isUpdate
             ? t("步骤 3 · 更新 Pull Request")
             : t("步骤 3 · 提交 Pull Request")
       }
-      description={
+      description={sandbox ? "提交后直接进入测试目录，不创建审核 PR。" :
         isReopen
           ? t("重新打开已关闭的 PR，并将最新修改推送至 {1}/{2} 的现有 PR。", [PUBLISH_CONFIG.targetPrRepoOwner, PUBLISH_CONFIG.targetPrRepoName])
           : isUpdate
@@ -135,16 +136,16 @@ export function PrStepSection({
               </span>
             </label>
             <p className="text-xs text-white/55">
-              {t("审核通过、新版本上线后由服务端执行，每个版本只执行一次；本次更新如果没有修改版本号则不会执行。")}</p>
+              {sandbox ? "发布新版本后在测试环境执行。" : t("审核通过、新版本上线后由服务端执行，每个版本只执行一次；本次更新如果没有修改版本号则不会执行。")}</p>
           </div>
         )}
-        <TextArea
+        {!sandbox && <TextArea
           rows={3}
           placeholder={t("可填写说明、变更摘要或备注")}
           value={prBody}
           onChange={(e) => onPrBodyChange(e.target.value)}
           radius="large"
-        />
+        />}
         <p className="px-1.5 text-xs text-white/60">
           {t("如果你在创作、上传或发布资源的过程中遇到任何问题，或者希望与其他创作者交流经验、寻找合作，欢迎加入")}{" "}
           <a
@@ -184,7 +185,7 @@ export function PrStepSection({
           onClick={onSubmit}
           disabled={prStatus === "loading"}
         >
-          {isReopen ? t("重新打开并提交") : isUpdate ? t("更新") : t("提交")}
+          {sandbox ? "发布到测试环境" : isReopen ? t("重新打开并提交") : isUpdate ? t("更新") : t("提交")}
         </Button>
       </div>
     </SectionCard>

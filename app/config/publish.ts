@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { loadRepoEnv } from "./repoEnv";
 
 interface PublishConfig {
@@ -43,7 +44,6 @@ export const PUBLISH_CONFIG: PublishConfig = new Proxy(
                 case "mediaDirectory":
                 case "downloadsDirectory":
                 case "trialDownloadsDirectory":
-                case "repoNamePrefix":
                 case "catalogFilePath":
                 case "submissionRootPath":
                 case "submissionCsvFileName":
@@ -53,6 +53,8 @@ export const PUBLISH_CONFIG: PublishConfig = new Proxy(
                     return STATIC_CONFIG[prop];
                 case "defaultBranch":
                     return env.defaultBranch;
+                case "repoNamePrefix":
+                    return sandbox ? "astrobox-sandbox-" : STATIC_CONFIG.repoNamePrefix;
                 case "targetPrRepoOwner":
                 case "upstreamRepoOwner":
                     return env.owner;

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { sandbox } from "./sandbox";
 
 export type RepoEnvId = "testenv" | "official";
 
@@ -24,78 +24,22 @@ export const REPO_ENVS: Record<RepoEnvId, RepoEnvDefinition> = {
     },
     testenv: {
         id: "testenv",
-        label: "TestEnv",
+        label: "OfficialV2 · 测试",
         description: "测试环境",
-        owner: "AstralSightStudios",
-        repoName: "ABRepo-TestEnv",
+        owner: "sandbox",
+        repoName: "official-v2",
         defaultBranch: "main",
         exploreFilePath: "explore_v2.json",
     },
 };
 
-const STORAGE_KEY = "ABCC_REPO_ENV_V1";
-const DEFAULT_ENV: RepoEnvId = "official";
-
-type Subscriber = () => void;
-const subscribers = new Set<Subscriber>();
-let storageListenerAttached = false;
-let cachedEnvId: RepoEnvId | undefined;
-
-function isBrowser() {
-    return typeof window !== "undefined" && typeof localStorage !== "undefined";
-}
-
-function readEnvFromStorage(): RepoEnvId {
-    if (!isBrowser()) return DEFAULT_ENV;
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === "testenv" || raw === "official") return raw;
-    return DEFAULT_ENV;
-}
-
-function notifySubscribers() {
-    subscribers.forEach((listener) => listener());
-}
-
-function attachStorageListener() {
-    if (!isBrowser() || storageListenerAttached) return;
-    window.addEventListener("storage", (event) => {
-        if (!event.key || event.key === STORAGE_KEY) {
-            cachedEnvId = readEnvFromStorage();
-            notifySubscribers();
-        }
-    });
-    storageListenerAttached = true;
-}
-
 export function loadRepoEnvId(): RepoEnvId {
-    if (!cachedEnvId) cachedEnvId = readEnvFromStorage();
-    return cachedEnvId;
+    return sandbox ? "testenv" : "official";
 }
 
 export function loadRepoEnv(): RepoEnvDefinition {
     return REPO_ENVS[loadRepoEnvId()];
 }
 
-export function saveRepoEnvId(id: RepoEnvId) {
-    cachedEnvId = id;
-    if (isBrowser()) localStorage.setItem(STORAGE_KEY, id);
-    notifySubscribers();
-}
-
-export function useRepoEnvId(): RepoEnvId {
-    attachStorageListener();
-    return useSyncExternalStore(
-        (listener) => {
-            subscribers.add(listener);
-            return () => subscribers.delete(listener);
-        },
-        loadRepoEnvId,
-        () => DEFAULT_ENV,
-    );
-}
-
-export function useRepoEnv(): RepoEnvDefinition {
-    return REPO_ENVS[useRepoEnvId()];
-}
-
-
+export const useRepoEnvId = loadRepoEnvId;
+export const useRepoEnv = loadRepoEnv;

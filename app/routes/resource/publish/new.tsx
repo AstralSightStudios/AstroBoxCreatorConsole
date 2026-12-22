@@ -1,3 +1,4 @@
+import { sandbox } from "~/config/sandbox";
 import { MAX_SERIES_MEMBERS, seriesMemberError } from "~/logic/publish/series-members";
 import { requireProtectedUpload } from "~/logic/publish/protected-upload";
 import { useCcI18n, ccT } from "~/i18n/core";
@@ -2677,7 +2678,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       .then((repos) => {
         if (fetchId !== userReposFetchIdRef.current) return;
         setUserRepos(
-          [...repos].sort((a, b) => {
+          repos.filter(repo => sandbox === /^astrobox-sandbox-/i.test(repo.name)).sort((a, b) => {
             const aResource = isAstroBoxResourceRepo(a) ? 0 : 1;
             const bResource = isAstroBoxResourceRepo(b) ? 0 : 1;
             if (aResource !== bResource) return aResource - bResource;
@@ -2737,6 +2738,15 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       const token = loadAccountState().github?.token;
       if (!token) {
         throw new Error(t("GitHub 未登录，无法上传文件。"));
+      }
+
+      if (sandbox && manifestResult.downloadAssets.some(row => row.encryptOnUpload)) {
+        throw new Error("测试环境不使用正式密钥，请使用独立的非加密测试包。");
+      }
+
+      if (sandbox) {
+        const { checkSandboxPublisher } = await import("~/api/astrobox/sandbox");
+        await checkSandboxPublisher(loadAccountState().github?.username ?? "");
       }
 
       // 服务端可能仍在灰度中，创建 GitHub 仓库前先检查，关闭时不留下空仓库。
@@ -2947,13 +2957,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         }),
       );
       if (selected) {
-        toast.success(t("已登记新版本选项，审核通过、新版本上线后执行。"));
+        toast.success(sandbox ? "已登记测试版本选项" : t("已登记新版本选项，审核通过、新版本上线后执行。"));
       }
     } catch (error) {
       log.warn("pr/version-reset", `登记新版本选项失败：${(error as Error).message}`, {
         data: { itemId, commitSha, ...versionReset },
       });
       if (selected) {
+        if (sandbox) throw error;
         toast.error(
           `新版本选项登记失败：${(error as Error).message}。PR 已提交，可重新进入编辑并更新 PR 以重试。`,
         );
@@ -3019,7 +3030,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     }
     setPrStatus("loading");
     setPendingConflictPr(null);
-    setPrMessage(t("正在处理…"));
+    setPrMessage(sandbox ? "正在发布到测试版 OfficialV2…" : t("正在处理…"));
     log.info("pr/submit", `开始${mode === "in_progress" ? "更新已有 PR" : "创建 Pull Request"}`, {
       data: {
         itemId,
@@ -3141,6 +3152,21 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         await registerIdMigrationIntent({ fromId: listedResourceId, toId: "" })
           .then(() => queryClient.invalidateQueries({ queryKey: ["resource-id-migrations"] }))
           .catch((error) => console.warn("revoke id migration intent failed", error));
+      }
+
+      if (sandbox) {
+        const { publishSandbox } = await import("~/api/astrobox/sandbox");
+        await registerVersionResetForPush(repoInfo.commitSha);
+        await publishSandbox({ ...catalogEntry, repo_commit_hash: repoInfo.commitSha },
+          editContext?.catalog.entry, seriesDependsOnResources);
+        setPrStatus("success");
+        toast.success("已发布到测试版 OfficialV2");
+        await endResourceSession("completed", "已发布到测试版 OfficialV2");
+        clearInProgressResourcesCache();
+        navigate(isForSeriesChild
+          ? `/new-resource?type=series&resumeSeries=1&addedChildId=${encodeURIComponent(itemId.trim())}`
+          : "/manage", { replace: true });
+        return;
       }
 
       if (mode === "in_progress") {
@@ -4236,7 +4262,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           </div>
           {stepsCard}
           {draftActions}
-          {!isEditing && (
+          {!sandbox && !isEditing && (
             <div className="mx-3 rounded-lg border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-xs leading-5 text-sky-100">
               {t("如需修改正在审核中的资源，请前往")}{" "}
               <Link
@@ -4513,6 +4539,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                   isDeviceLoading={isDeviceLoading}
                   deviceError={deviceError}
                   isVip={isVip}
+                  allowEncryption={!sandbox}
                   resourceId={itemId}
                   externalAuthRepoProof={
                     editContext &&

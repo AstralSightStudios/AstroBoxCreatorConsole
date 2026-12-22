@@ -1,7 +1,8 @@
+import { checkSandbox, sandbox, sandboxPage, switchSandbox } from "./config/sandbox";
 import { useCcI18n } from "~/i18n/core";
 import "./app.css";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
@@ -150,6 +151,26 @@ export default function RootLayout() {
     const navigate = useNavigate();
     const embedState = useAbEmbedState();
     const hideAfdian = shouldHideAfdianInEmbed(embedState);
+    const [verifiedToken, setVerifiedToken] = useState("");
+    const token = accounts.astrobox?.token;
+    useEffect(() => {
+        if (!sandbox || !token || (embedState.embedded && !embedState.connected)) return;
+        let active = true;
+        const deny = () => setVerifiedToken("");
+        const verify = () => {
+            if (document.visibilityState === "hidden") return;
+            void checkSandbox().then(() => { if (active) setVerifiedToken(token); })
+                .catch(() => { if (active) deny(); });
+        };
+        verify();
+        window.addEventListener("abcc-sandbox-denied", deny);
+        document.addEventListener("visibilitychange", verify);
+        return () => {
+            active = false;
+            window.removeEventListener("abcc-sandbox-denied", deny);
+            document.removeEventListener("visibilitychange", verify);
+        };
+    }, [token, embedState.embedded, embedState.connected]);
     const isBlockedAfdianRoute =
         hideAfdian &&
         (location.pathname === "/afdian-income" ||
@@ -218,13 +239,25 @@ export default function RootLayout() {
     // 当前页向下退场；其余（进入设置/登录）视为前进，向上位移。
     const publicTransitionDirection: 1 | -1 = isWelcome ? -1 : 1;
 
+    if (sandbox && (!token || verifiedToken !== token)) {
+        return <Theme {...CONSOLE_THEME_PROPS}><Flex direction="column" gap="3" p="5" align="start">
+            测试环境需要已放行的 AstroBox 账号
+            <Button onClick={() => window.location.reload()}>重试</Button>
+            {!embedState.embedded && <Button variant="soft" onClick={() => switchSandbox()}>返回正式环境</Button>}
+        </Flex></Theme>;
+    }
     return (
         <UiScaleShell disabled={canUseConsole && isWallpaperEditor}>
             <Theme {...CONSOLE_THEME_PROPS}>
+                {sandbox && <div className="fixed right-4 bottom-4 z-[9999]">
+                    <Button color="amber" size="1" disabled={embedState.embedded} onClick={() => switchSandbox()}>
+                        {embedState.embedded ? "测试环境 · 随 AstroBox 切换" : "测试环境 · 退出"}
+                    </Button>
+                </div>}
                 <AstroboxAccountRefresher />
                 {!embedState.embedded && <AutoUpdateChecker />}
-                {!embedState.embedded && <AutoBetaUpdateChecker />}
-                {canUseConsole && (
+                {!sandbox && !embedState.embedded && <AutoBetaUpdateChecker />}
+                {!sandbox && canUseConsole && (
                     <>
                         <BroadcastDialogHost />
                         {!hideAfdian && <AfdianMessageNotificationHost />}
@@ -233,9 +266,9 @@ export default function RootLayout() {
                 )}
                 {needsLogin ? (
                     <Navigate to="/welcome" replace />
-                ) : isBlockedAfdianRoute ? (
+                ) : isBlockedAfdianRoute || !sandboxPage(location.pathname) ? (
                     <Navigate to="/" replace />
-                ) : startupRedirectPath ? (
+                ) : startupRedirectPath && sandboxPage(startupRedirectPath) ? (
                     // 先于常规内容渲染跳转，避免概览页闪一帧再跳走。
                     <Navigate to={startupRedirectPath} replace />
                 ) : isWelcome || !canUseConsole ? (

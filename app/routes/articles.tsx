@@ -1,7 +1,9 @@
+import { sandbox } from "~/config/sandbox";
 import { articleParts, ArticlePreview } from "~/components/ArticlePreview";
 import { CommunityTranslations, type Translations } from "~/components/CommunityTranslations";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useRef, useState } from "react";
+import { insertArticleMedia, selectedArticleImage, type ArticleMediaKind } from "~/logic/publish/article-layout";
 import { pickArticleMedia } from "~/logic/publish/article-media";
 import { sendApiRequest } from "~/api/astrobox/request";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,6 +24,8 @@ import {
   ArticleIcon,
   CubeIcon,
   ImageIcon,
+  SmileyIcon,
+  StickerIcon,
   VideoCameraIcon,
   PaperPlaneTiltIcon,
   PlusIcon,
@@ -63,12 +67,12 @@ export default function ArticlesPage() {
   const [coverUrl, setCoverUrl] = useState("");
   const [coverId, setCoverId] = useState("");
   const retriedCover = useRef("");
-  const [upload, setUpload] = useState<"cover" | "image" | "video" | null>(null);
+  const [upload, setUpload] = useState<ArticleMediaKind | null>(null);
   const [percent, setPercent] = useState(0);
   const editor = useRef<HTMLTextAreaElement>(null);
   const media = useQuery({
     queryKey: ["article-media-capabilities"],
-    queryFn: () => sendApiRequest<{ articleMedia: boolean }>("/ugc/capabilities", "GET"),
+    queryFn: () => sendApiRequest<{ articleMedia: boolean; articleStickers?: boolean }>("/ugc/capabilities", "GET"),
     enabled: dialogOpen,
     retry: false,
   });
@@ -133,7 +137,7 @@ export default function ArticlesPage() {
       return submitImmediately ? submitMyArticle(editing) : saved;
     },
     onSuccess: (_, submitImmediately) => {
-      toast.success(submitImmediately ? t("专题已提交审核") : t("已保存为草稿"));
+      toast.success(submitImmediately ? (sandbox ? "已发布到测试环境" : t("专题已提交审核")) : t("已保存为草稿"));
       setDialogOpen(false);
       setTitle("");
       setSubtitle("");
@@ -150,7 +154,7 @@ export default function ArticlesPage() {
   const submitMutation = useMutation({
     mutationFn: (id: string) => submitMyArticle(id),
     onSuccess: () => {
-      toast.success(t("已提交审核"));
+      toast.success((sandbox ? "已发布到测试环境" : t("已提交审核")));
       void queryClient.invalidateQueries({ queryKey: ["my-articles"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("提交失败")),
@@ -179,30 +183,31 @@ export default function ArticlesPage() {
     setInsertPluginName("");
   };
 
-  const insertMedia = async (kind: "cover" | "image" | "video") => {
+  const insertMedia = async (kind: ArticleMediaKind) => {
     if (upload || createMutation.isPending) return;
     if (kind === "video" && (bodyMarkdown.match(/::media\{id="ugv:/g)?.length ?? 0) >= 2) {
       return void toast.error(t("最多 2 个视频，每个不超过 12 MiB、2 分钟，限 H.264 MP4 / 1080p"));
     }
     const at = editor.current?.selectionEnd ?? bodyMarkdown.length;
+    const start = editor.current?.selectionStart ?? at;
+    const reuse = kind !== "cover" && kind !== "video" ? selectedArticleImage(bodyMarkdown.slice(start, at)) : undefined;
     setUpload(kind);
     setPercent(0);
     try {
-      const result = await pickArticleMedia(kind === "video", setPercent);
+      const result = reuse ? { id: reuse, url: "" }
+        : await pickArticleMedia(kind === "video", setPercent, kind !== "cover" && media.data?.articleStickers);
       if (!result) return;
       if (kind === "cover") {
         setCoverId(result.id);
         setLoadedCover("");
         setCoverUrl(result.url);
       } else {
-        const before = bodyMarkdown.slice(0, at);
-        const inserted = before + (before && !before.endsWith("\n") ? "\n\n" : "") + `::media{id="${result.id}"}\n\n`;
-        const next = inserted + bodyMarkdown.slice(at);
-        if (next.length > 40000) throw new Error(t("正文超过 40000 字符"));
-        setBodyMarkdown(next);
+        const { value, caret } = insertArticleMedia(bodyMarkdown, reuse ? start : at, at, kind, result.id);
+        if (value.length > 40000) throw new Error(t("正文超过 40000 字符"));
+        setBodyMarkdown(value);
         requestAnimationFrame(() => {
           editor.current?.focus();
-          editor.current?.setSelectionRange(inserted.length, inserted.length);
+          editor.current?.setSelectionRange(caret, caret);
         });
       }
     } catch (error) {
@@ -290,7 +295,7 @@ export default function ArticlesPage() {
                         onClick={() => submitMutation.mutate(article.id)}
                       >
                         <PaperPlaneTiltIcon size={14} />
-                        {t("提交审核")}</Button>
+                        {(sandbox ? "发布到测试环境" : t("提交审核"))}</Button>
                     )}
                     <Button
                       size="2"
@@ -395,7 +400,7 @@ export default function ArticlesPage() {
                     .catch(() => toast.error(t("尚未加载到封面，请检查图片链接。")));
                 }} />
               <Text size="1" color={loadedCover === coverUrl.trim() ? "gray" : "amber"}>
-                {loadedCover === coverUrl.trim() ? t("封面将与正文一并审核，请确保主体清晰且裁切后仍完整。") : t("尚未加载到封面，请检查图片链接。")}
+                {loadedCover === coverUrl.trim() ? (sandbox ? "封面加载成功" : t("封面将与正文一并审核，请确保主体清晰且裁切后仍完整。")) : t("尚未加载到封面，请检查图片链接。")}
               </Text>
             </Flex>}
             <Flex align="center" gap="2">
@@ -456,13 +461,26 @@ export default function ArticlesPage() {
 
             {media.data?.articleMedia && <Flex align="center" wrap="wrap" gap="2">
               <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
-                loading={upload === "image"} onClick={() => void insertMedia("image")}>
-                <ImageIcon />{t("插入图片")}
+                loading={upload === "image"} onPointerDown={event => event.preventDefault()} onClick={() => void insertMedia("image")}>
+                <ImageIcon />{t("插入图片")}{media.data.articleStickers && " / GIF"}
               </Button>
+              {media.data.articleStickers && <>
+                <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
+                  loading={upload === "emoji"} onPointerDown={event => event.preventDefault()} onClick={() => void insertMedia("emoji")}>
+                  <SmileyIcon />{t("行内表情")}
+                </Button>
+                <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
+                  loading={upload === "sticker"} onPointerDown={event => event.preventDefault()} onClick={() => void insertMedia("sticker")}>
+                  <StickerIcon />{t("单行表情")}
+                </Button>
+              </>}
               <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
                 onClick={() => void insertMedia("video")}>
                 {upload === "video" ? <><Spinner />{percent}%</> : <><VideoCameraIcon />{t("插入视频")}</>}
               </Button>
+              {media.data.articleStickers && <Text size="1" color="gray">
+                {t("正文 GIF 不超过 6 MiB")} · {t("选中完整图片标记后，可切换排版。")}
+              </Text>}
               <Text size="1" color="gray">{t("最多 2 个视频，每个不超过 12 MiB、2 分钟，限 H.264 MP4 / 1080p")}</Text>
             </Flex>}
             {coverWarning && <Text color="amber">{t("建议封面短边至少 640 像素，避免过宽或过高，检查预览中的裁切。")}</Text>}
@@ -472,7 +490,7 @@ export default function ArticlesPage() {
               <Button variant="soft" onClick={() => setPreview(!preview)}>{preview ? t("收起预览") : t("预览")}</Button>
             </Flex>
             {preview && <ArticlePreview article={{ title, subtitle, tag, introduction, translations, bodyMarkdown, textToBlack, coverUrl, accentColor, resourceIds, pluginNames }} />}
-            {editing && <Text color="amber" size="1">{t("保存修改会使原投稿退回草稿，重新审核通过后展示。")}</Text>}
+            {editing && <Text color="amber" size="1">{sandbox ? "保存为草稿后需重新发布。" : t("保存修改会使原投稿退回草稿，重新审核通过后展示。")}</Text>}
             <Flex justify="end" gap="2" mt="2" wrap="wrap">
               <Dialog.Close>
                 <Button variant="soft" color="gray">
@@ -488,7 +506,7 @@ export default function ArticlesPage() {
                 disabled={!canSubmit || createMutation.isPending}
                 onClick={() => createMutation.mutate(true)}
               >
-                {t("直接提交审核")}</Button>
+                {sandbox ? "发布到测试环境" : t("直接提交审核")}</Button>
             </Flex>
           </Flex>
         </Dialog.Content>

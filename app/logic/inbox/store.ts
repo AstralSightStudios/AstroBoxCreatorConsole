@@ -1,6 +1,7 @@
+import { contentKey } from "~/config/sandbox";
 import { useSyncExternalStore } from "react";
 
-const STORAGE_KEY = "INBOX_UNREAD_COUNT_V1";
+const STORAGE_KEY = contentKey("INBOX_UNREAD_COUNT_V1");
 
 type Subscriber = () => void;
 const subscribers = new Set<Subscriber>();

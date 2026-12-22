@@ -1,3 +1,4 @@
+import { contentKey } from "~/config/sandbox";
 import type { AuthorInput, BundledResourceInput, DownloadInput, LinkInput } from "~/routes/resource/publish/components/types";
 import type { ImageMeta } from "./image-meta";
 import type { ResourceI18n } from "./resource-i18n";
@@ -109,7 +110,7 @@ function openDb(): Promise<IDBDatabase> {
       reject(new Error("当前环境不支持 IndexedDB"));
       return;
     }
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(contentKey(DB_NAME), DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(DRAFTS_STORE)) {
