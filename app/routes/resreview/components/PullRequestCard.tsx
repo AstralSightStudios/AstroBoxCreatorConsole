@@ -5,6 +5,7 @@ import type { ReviewState } from "~/logic/publish/review-status";
 import { Check, PuzzlePiece, UserCircle } from "@phosphor-icons/react";
 import { motion } from "framer-motion";
 import { PrStatusBadge, ReviewStatusBadge } from "./StatusBadges";
+import { PullRequestTitle } from "./PullRequestTitle";
 import { CommentIcon } from "./icons";
 import { formatTime } from "../utils";
 import type { ReviewSource } from "../source";
@@ -63,7 +64,7 @@ export function PullRequestCard({
       >
         <div className="min-w-0">
           <h2 className="line-clamp-2 text-base font-semibold text-white">
-            {pull.title}
+            <PullRequestTitle title={pull.title} />
             <span className="ml-1.5 text-[12px] font-medium text-white/40">#{pull.number}</span>
           </h2>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-white/50">

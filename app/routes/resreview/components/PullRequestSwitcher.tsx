@@ -9,6 +9,7 @@ import {
   type ReviewPullRequest,
 } from "../source";
 import { ReviewStatusBadgeMini } from "./StatusBadges";
+import { PullRequestTitle } from "./PullRequestTitle";
 
 interface PullRequestSwitcherProps {
   pulls: ReviewPullRequest[];
@@ -138,7 +139,7 @@ export function PullRequestSwitcher({
               {!isCollapsed && (
                 <div className="min-w-0 flex-1">
                   <div className="line-clamp-2 text-sm font-semibold text-white">
-                    #{pull.number} {pull.title}
+                    #{pull.number} <PullRequestTitle title={pull.title} />
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 text-xs text-white/50">
                     <span className="truncate"><bdi title={pull.user?.login}>{submitterLabel(pull)}</bdi></span>

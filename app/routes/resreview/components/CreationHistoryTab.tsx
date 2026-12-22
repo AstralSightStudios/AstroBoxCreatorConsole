@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import type { Reviewer } from "~/api/astrobox/reviewer";
 import { Button } from "~/components/ScaleAwareThemes";
 import { useCcI18n } from "~/i18n/core";
+import { useOverlayHistoryDismiss } from "~/logic/ui/overlay-history";
 import { authorLabel, authorQueryKey, useReviewAuthors } from "../owner-pro";
 import type { PrResourcePreview } from "../types";
 import {
@@ -9,7 +12,8 @@ import {
   pickRatioAuthorName,
   unresolvedReason,
 } from "../utils/paid-ratio";
-import { CreationHistoryCard } from "./CreationHistoryCard";
+import { CreationHistoryCard, type CreationHistoryView } from "./CreationHistoryCard";
+import { ResourceHistoryDrawer } from "./ResourceHistoryDrawer";
 import { LoadingIndicator } from "./LoadingIndicator";
 
 interface HistoryAccess {
@@ -20,8 +24,9 @@ interface HistoryAccess {
 export function CreationHistoryTab({
   resources,
   loadingDetail,
+  reviewer,
   ...access
-}: HistoryAccess & { resources: PrResourcePreview[]; loadingDetail: boolean }) {
+}: HistoryAccess & { resources: PrResourcePreview[]; loadingDetail: boolean; reviewer?: Reviewer }) {
   const { t } = useCcI18n();
   const authors = new Set<string>();
   for (const resource of resources) {
@@ -44,12 +49,15 @@ export function CreationHistoryTab({
 
   return (
     <div className="flex flex-col gap-3">
-      {Array.from(authors, (name) => <AuthorHistory key={name} name={name} {...access} />)}
+      {Array.from(authors, (name) => <AuthorHistory key={name} name={name} reviewer={reviewer} {...access} />)}
     </div>
   );
 }
 
-function AuthorHistory({ name, astroboxToken, githubToken }: HistoryAccess & { name: string }) {
+function AuthorHistory({ name, astroboxToken, githubToken, reviewer }: HistoryAccess & {
+  name: string;
+  reviewer?: Reviewer;
+}) {
   const { t } = useCcI18n();
   const profile = useReviewAuthors([name], astroboxToken);
   const status = profile.data?.[name];
@@ -65,6 +73,11 @@ function AuthorHistory({ name, astroboxToken, githubToken }: HistoryAccess & { n
     gcTime: 0,
   });
   const entries = new Map(catalog.data?.map((entry) => [entry.id.trim(), entry]));
+  // 放大卡片与抽屉共用一次返回操作，切换到抽屉后关闭直接回到列表。
+  const [view, setView] = useState<CreationHistoryView>(null);
+  const selected = view && resources?.find((resource) => resource.id === view.id);
+  const close = () => setView(null);
+  useOverlayHistoryDismiss(!!selected, close);
   const paidCount = catalog.data?.filter((entry) => isPaidEntry(entry.paid_type)).length ?? 0;
   const profileError = status && status.state !== "found" && status.state !== "loading"
     ? t(unresolvedReason(status))
@@ -102,12 +115,22 @@ function AuthorHistory({ name, astroboxToken, githubToken }: HistoryAccess & { n
               entry={entries.get(resource.id)}
               eager={index < 4}
               loadingCatalog={catalog.isLoading}
+              expanded={view?.mode === "preview" && view.id === resource.id}
+              onView={setView}
             />
           ))}
         </ul>
       ) : (
         <p className="mt-2 text-sm text-white/45">{t("暂无已发布的资源")}</p>
       ))}
+      <ResourceHistoryDrawer
+        target={view?.mode === "history" && selected ? {
+          id: selected.id, name: selected.name, owner: entries.get(selected.id)?.repo_owner,
+        } : null}
+        loadingCatalog={catalog.isLoading}
+        reviewer={reviewer}
+        onClose={close}
+      />
     </section>
   );
 }

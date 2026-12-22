@@ -6,6 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { GithubPullRequest } from "~/api/github/pr-review";
 import { deriveReviewStatus } from "~/logic/publish/review-status";
 import { PrStatusBadge, StatusBadge } from "./StatusBadges";
+import { PullRequestTitle } from "./PullRequestTitle";
 import { formatTime } from "../utils";
 import type { ReviewSource } from "../source";
 import { ChatCenteredText, UserCircle, GithubLogo, PuzzlePiece } from "@phosphor-icons/react";
@@ -97,7 +98,7 @@ export function PullRequestSummaryCard({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="min-w-0 text-lg font-semibold leading-tight text-white">
-              <span className="break-words">{openPull.title}</span>
+              <span className="break-words"><PullRequestTitle title={openPull.title} /></span>
               <span className="ml-1 text-sm text-white/50">#{openPull.number}</span>
             </h2>
             {isPlugin && (
