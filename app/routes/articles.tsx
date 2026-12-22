@@ -3,6 +3,7 @@ import { articleParts, ArticlePreview } from "~/components/ArticlePreview";
 import { CommunityTranslations, type Translations } from "~/components/CommunityTranslations";
 import { useCcI18n, ccT } from "~/i18n/core";
 import { useRef, useState } from "react";
+import { insertArticleMedia, selectedArticleImage, type ArticleMediaKind } from "~/logic/publish/article-layout";
 import { pickArticleMedia } from "~/logic/publish/article-media";
 import { sendApiRequest } from "~/api/astrobox/request";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,6 +24,8 @@ import {
   ArticleIcon,
   CubeIcon,
   ImageIcon,
+  SmileyIcon,
+  StickerIcon,
   VideoCameraIcon,
   PaperPlaneTiltIcon,
   PlusIcon,
@@ -64,12 +67,12 @@ export default function ArticlesPage() {
   const [coverUrl, setCoverUrl] = useState("");
   const [coverId, setCoverId] = useState("");
   const retriedCover = useRef("");
-  const [upload, setUpload] = useState<"cover" | "image" | "video" | null>(null);
+  const [upload, setUpload] = useState<ArticleMediaKind | null>(null);
   const [percent, setPercent] = useState(0);
   const editor = useRef<HTMLTextAreaElement>(null);
   const media = useQuery({
     queryKey: ["article-media-capabilities"],
-    queryFn: () => sendApiRequest<{ articleMedia: boolean }>("/ugc/capabilities", "GET"),
+    queryFn: () => sendApiRequest<{ articleMedia: boolean; articleStickers?: boolean }>("/ugc/capabilities", "GET"),
     enabled: dialogOpen,
     retry: false,
   });
@@ -180,30 +183,31 @@ export default function ArticlesPage() {
     setInsertPluginName("");
   };
 
-  const insertMedia = async (kind: "cover" | "image" | "video") => {
+  const insertMedia = async (kind: ArticleMediaKind) => {
     if (upload || createMutation.isPending) return;
     if (kind === "video" && (bodyMarkdown.match(/::media\{id="ugv:/g)?.length ?? 0) >= 2) {
       return void toast.error(t("最多 2 个视频，每个不超过 12 MiB、2 分钟，限 H.264 MP4 / 1080p"));
     }
     const at = editor.current?.selectionEnd ?? bodyMarkdown.length;
+    const start = editor.current?.selectionStart ?? at;
+    const reuse = kind !== "cover" && kind !== "video" ? selectedArticleImage(bodyMarkdown.slice(start, at)) : undefined;
     setUpload(kind);
     setPercent(0);
     try {
-      const result = await pickArticleMedia(kind === "video", setPercent);
+      const result = reuse ? { id: reuse, url: "" }
+        : await pickArticleMedia(kind === "video", setPercent, kind !== "cover" && media.data?.articleStickers);
       if (!result) return;
       if (kind === "cover") {
         setCoverId(result.id);
         setLoadedCover("");
         setCoverUrl(result.url);
       } else {
-        const before = bodyMarkdown.slice(0, at);
-        const inserted = before + (before && !before.endsWith("\n") ? "\n\n" : "") + `::media{id="${result.id}"}\n\n`;
-        const next = inserted + bodyMarkdown.slice(at);
-        if (next.length > 40000) throw new Error(t("正文超过 40000 字符"));
-        setBodyMarkdown(next);
+        const { value, caret } = insertArticleMedia(bodyMarkdown, reuse ? start : at, at, kind, result.id);
+        if (value.length > 40000) throw new Error(t("正文超过 40000 字符"));
+        setBodyMarkdown(value);
         requestAnimationFrame(() => {
           editor.current?.focus();
-          editor.current?.setSelectionRange(inserted.length, inserted.length);
+          editor.current?.setSelectionRange(caret, caret);
         });
       }
     } catch (error) {
@@ -457,13 +461,26 @@ export default function ArticlesPage() {
 
             {media.data?.articleMedia && <Flex align="center" wrap="wrap" gap="2">
               <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
-                loading={upload === "image"} onClick={() => void insertMedia("image")}>
-                <ImageIcon />{t("插入图片")}
+                loading={upload === "image"} onPointerDown={event => event.preventDefault()} onClick={() => void insertMedia("image")}>
+                <ImageIcon />{t("插入图片")}{media.data.articleStickers && " / GIF"}
               </Button>
+              {media.data.articleStickers && <>
+                <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
+                  loading={upload === "emoji"} onPointerDown={event => event.preventDefault()} onClick={() => void insertMedia("emoji")}>
+                  <SmileyIcon />{t("行内表情")}
+                </Button>
+                <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
+                  loading={upload === "sticker"} onPointerDown={event => event.preventDefault()} onClick={() => void insertMedia("sticker")}>
+                  <StickerIcon />{t("单行表情")}
+                </Button>
+              </>}
               <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
                 onClick={() => void insertMedia("video")}>
                 {upload === "video" ? <><Spinner />{percent}%</> : <><VideoCameraIcon />{t("插入视频")}</>}
               </Button>
+              {media.data.articleStickers && <Text size="1" color="gray">
+                {t("正文 GIF 不超过 6 MiB")} · {t("选中完整图片标记后，可切换排版。")}
+              </Text>}
               <Text size="1" color="gray">{t("最多 2 个视频，每个不超过 12 MiB、2 分钟，限 H.264 MP4 / 1080p")}</Text>
             </Flex>}
             {coverWarning && <Text color="amber">{t("建议封面短边至少 640 像素，避免过宽或过高，检查预览中的裁切。")}</Text>}

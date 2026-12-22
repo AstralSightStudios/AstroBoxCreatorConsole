@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { sendApiRequest } from "~/api/astrobox/request";
 import BlurEffect from "react-progressive-blur";
@@ -9,6 +10,33 @@ import { Button } from "~/components/ScaleAwareThemes";
 import type { CreateArticlePayload } from "~/api/astrobox/articles";
 
 const md = new MarkdownIt({ html: false, breaks: true });
+// MarkdownIt 保留段落和强调结构。只为已校验的图片 ID 生成占位符，
+// 由 React 挂载同一套带鉴权、重试的媒体组件，不向正文拼接签名 URL。
+md.inline.ruler.before("text", "article_emoji", (state, silent) => {
+  if (state.src[state.pos] !== ":") return false;
+  const match = /^:emoji\{id="((?:ugc|uga):[a-f0-9-]{36})"\}/.exec(state.src.slice(state.pos));
+  if (!match) return false;
+  if (!silent) state.push("article_emoji", "span", 0).content = match[1];
+  state.pos += match[0].length;
+  return true;
+});
+md.renderer.rules.article_emoji = (tokens, index) =>
+  `<span data-article-emoji="${tokens[index].content}"></span>`;
+
+function MarkdownPart({ text }: { text: string }) {
+  const root = useRef<HTMLDivElement>(null);
+  const html = useMemo(() => ({ __html: md.render(text) }), [text]);
+  const [slots, setSlots] = useState<HTMLElement[]>([]);
+  useLayoutEffect(() => {
+    setSlots(Array.from(root.current!.querySelectorAll<HTMLElement>("[data-article-emoji]")));
+  }, [html]);
+  return <>
+    <div ref={root} className="leading-7 [&_h2]:text-xl [&_h1]:text-2xl [&_p]:mb-3 [&_ul]:list-inside [&_ul]:list-disc"
+      dangerouslySetInnerHTML={html} />
+    {slots.map((slot, i) => createPortal(<PreviewMedia id={slot.dataset.articleEmoji!} layout="emoji" />, slot, String(i)))}
+  </>;
+}
+
 const directive = /:{1,3}(resource|plugin)(?:\[[^\]\n]*\])?\{([^}\n]*)\}/g;
 
 export function articleParts(body: string, resourceIds: string[] = [], pluginNames: string[] = []) {
@@ -25,12 +53,12 @@ export function articleParts(body: string, resourceIds: string[] = [], pluginNam
     }
     return "";
   });
-  const prose = text.replace(/::media\{id="[^"\n]*"\}/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+  const prose = text.replace(/(?:::media|::sticker|:emoji)\{id="[^"\n]*"\}/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/gi, "").replace(/[*_~`>#-]/g, "").trim();
   return { refs: [...refs.values()], length: prose.length };
 }
 
-function PreviewMedia({ id }: { id: string }) {
+function PreviewMedia({ id, layout = "media" }: { id: string; layout?: "media" | "emoji" | "sticker" }) {
   const { t } = useCcI18n();
   const [failed, setFailed] = useState(false);
   const { data, error, refetch } = useQuery({
@@ -41,8 +69,11 @@ function PreviewMedia({ id }: { id: string }) {
     refetchOnWindowFocus: false,
   });
   if (error || failed) return <Button variant="soft" onClick={() => void refetch().then(() => setFailed(false))}>{t("重试")}</Button>;
-  if (!data) return <div className="my-2 h-24 animate-pulse rounded-xl bg-white/5" />;
-  const className = "mx-auto my-3 max-h-[60vh] max-w-full rounded-xl object-contain";
+  const className = layout === "emoji"
+    ? "mx-[0.08em] inline-block! size-[1.5em] align-[-0.35em] object-contain"
+    : layout === "sticker" ? "mx-auto my-3 block size-32 max-w-full object-contain"
+      : "mx-auto my-3 block max-h-[60vh] max-w-full rounded-xl object-contain";
+  if (!data) return <span className={className + " bg-white/5"} />;
   return id.startsWith("ugv:") ? <video onError={() => setFailed(true)} className={className} controls playsInline preload="metadata" src={data.url} />
     : <img onError={() => setFailed(true)} className={className} src={data.url} alt="" loading="lazy" referrerPolicy="no-referrer" />;
 }
@@ -82,14 +113,14 @@ export function ArticlePreview({ article }: { article: CreateArticlePayload }) {
             .map(([lang]) => <option value={lang} key={lang}>{lang}</option>)}
         </select>
       )}
-      {body.split(/(::media\{id="(?:ugc|ugv):[a-f0-9-]{36}"\}|:{1,3}(?:resource|plugin)(?:\[[^\]\n]*\])?\{[^}\n]*\})/g).map((part, i) => {
-        const media = part.match(/^::media\{id="((?:ugc|ugv):[a-f0-9-]{36})"\}$/);
-        if (media) return <PreviewMedia key={media[1] + i} id={media[1]} />;
+      {body.split(/(::(?:media|sticker)\{id="(?:ugc|ugv|uga):[a-f0-9-]{36}"\}|:{1,3}(?:resource|plugin)(?:\[[^\]\n]*\])?\{[^}\n]*\})/g).map((part, i) => {
+        const media = part.match(/^::(media|sticker)\{id="((?:ugc|ugv|uga):[a-f0-9-]{36})"\}$/);
+        if (media) return <PreviewMedia key={media[2] + i} id={media[2]}
+          layout={media[1] === "sticker" ? "sticker" : "media"} />;
         const ref = i % 2 && articleParts(part).refs[0];
         return ref ? <div key={i} className="my-3 rounded-xl bg-indigo-500/10 p-4 text-sm font-semibold">
           {ref.kind === "plugin" ? t("插件") : t("作品")} · {ref.value}
-        </div> : <div key={i} className="leading-7 [&_h2]:text-xl [&_h1]:text-2xl [&_p]:mb-3 [&_img]:rounded-xl [&_ul]:list-inside [&_ul]:list-disc"
-          dangerouslySetInnerHTML={{ __html: md.render(part) }} />;
+        </div> : <MarkdownPart key={i} text={part} />;
       })}
       {refs.filter(ref => !inline.some(item => item.kind === ref.kind && item.value === ref.value)).map(ref =>
         <div key={ref.kind + ref.value} className="my-3 rounded-xl bg-indigo-500/10 p-4 text-sm font-semibold">
