@@ -210,6 +210,11 @@ body,
     z-index: 60;
 }
 
+/* 改动历史的封面对比需要盖住审核历史抽屉和导览条。 */
+.ui-scale-portal-host .rt-BaseDialogOverlay:has([data-cover-comparison]) {
+    z-index: 140;
+}
+
 .ui-scale-portal-host [data-radix-popper-content-wrapper],
 .ui-scale-portal-host :has(> .rt-SelectContent),
 .ui-scale-portal-host .rt-SelectContent {
