@@ -105,6 +105,7 @@ import BatchNoticeFailuresDrawer from "./components/BatchNoticeFailuresDrawer";
 import { AuditLookupDialog } from "./components/AuditLookupDialog";
 import { DispatchBanner } from "./components/DispatchBanner";
 import { PullRequestReviewWorkspace } from "./components/PullRequestReviewWorkspace";
+import { BackToTopButton } from "./components/BackToTopButton";
 import { ReviewDispatchHub } from "./components/ReviewDispatchHub";
 import {
   loadCatalogRollbackBaseline,
@@ -2323,7 +2324,7 @@ function ReviewPage() {
                 )}
               </div>
 
-              <section className="flex min-h-0 flex-1 flex-col">
+              <section className="relative flex min-h-0 flex-1 flex-col">
                 <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-3 no-scrollbar">
                   {visiblePulls.length === 0 ? (
                     <div className="py-16 text-center text-sm text-white/45">{loadingPulls ? t("正在加载审核列表") : t("暂无 PR")}</div>
@@ -2373,6 +2374,7 @@ function ReviewPage() {
                     </LayoutGroup>
                   )}
                 </div>
+                <BackToTopButton scrollRef={listRef} />
               </section>
             </div>
           </motion.div>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowSquareOutIcon, CaretDownIcon, ClockCounterClockwiseIcon, XIcon } from "@phosphor-icons/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -19,6 +19,7 @@ import { History } from "./ReviewHistory";
 import { LoadingIndicator } from "./LoadingIndicator";
 import { ResourceRevisionDiff } from "./ResourceRevisionDiff";
 import { PullRequestTitle } from "./PullRequestTitle";
+import { BackToTopButton } from "./BackToTopButton";
 
 export interface HistoryTarget {
   id: string;
@@ -33,6 +34,7 @@ export function ResourceHistoryDrawer({ target, onClose, reviewer, loadingCatalo
   reviewer?: Reviewer;
 }) {
   const { t } = useCcI18n();
+  const historyRef = useRef<HTMLDivElement>(null);
   return (
     <FloatingDrawer
       open={!!target}
@@ -54,11 +56,12 @@ export function ResourceHistoryDrawer({ target, onClose, reviewer, loadingCatalo
           <XIcon size={18} />
         </Button>
       </header>
-      <div data-vaul-no-drag className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pb-[max(1rem,var(--ui-safe-area-bottom))]">
+      <div ref={historyRef} data-review-scroll data-vaul-no-drag className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pb-[max(1rem,var(--ui-safe-area-bottom))]">
         {target && (loadingCatalog
           ? <LoadingIndicator text={t("正在加载审核历史…")} />
           : <HistoryPanels key={target.id} target={target} reviewer={reviewer} />)}
       </div>
+      <BackToTopButton scrollRef={historyRef} />
     </FloatingDrawer>
   );
 }
@@ -101,7 +104,7 @@ export function HistoryPanels({ target, reviewer, current }: {
         const merged = !!pull.pull_request.merged_at;
         const closed = pull.state === "closed";
         return (
-          <section key={pull.number} className="rounded-xl border border-white/10 bg-white/[0.035]">
+          <section key={pull.number} data-history-pr={pull.number} className="rounded-xl border border-white/10 bg-white/[0.035]">
             <button type="button" aria-expanded={open}
               className="flex w-full cursor-pointer items-center gap-3 rounded-xl p-3 text-left hover:bg-white/5"
               onClick={() => setExpanded(open ? null : pull.number)}>
@@ -143,12 +146,13 @@ function PullDetails({ record, repo, reviewer, currentTimeline }: {
 }) {
   const { t } = useCcI18n();
   const [showDiff, setShowDiff] = useState(true);
+  const [showEvents, setShowEvents] = useState(false);
   const { pull } = record;
   const url = `https://github.com/${repo.owner}/${repo.name}/pull/${pull.number}`;
   const official = repo.owner === REPO_ENVS.official.owner && repo.name === REPO_ENVS.official.repoName;
   const events = useQuery({
     queryKey: ["history-review-events", reviewer?.id, reviewer?.level, pull.number, pull.updated_at],
-    enabled: official && !!reviewer,
+    enabled: official && !!reviewer && showEvents,
     queryFn: async () => {
       if (reviewer?.level === "leader") return ReviewerApi.trace(pull.number);
       const pr = await getPullRequest(pull.number, repo);
@@ -184,15 +188,22 @@ function PullDetails({ record, repo, reviewer, currentTimeline }: {
         {showDiff && <ResourceRevisionDiff repo={repo} record={record} />}
       </div>
       {official && reviewer && (
-        <div>
-          <h3 className="text-sm font-semibold">{t("审核记录")}</h3>
-          {events.isPending && <LoadingIndicator className="py-3" />}
-          {events.error && (
-            <button type="button" className="text-xs text-amber-200" onClick={() => void events.refetch()}>
-              {t("审核记录暂不可用")} · {t("重试")}
-            </button>
+        <div className="rounded-lg border border-white/10 bg-black/20">
+          <button type="button" aria-expanded={showEvents} onClick={() => setShowEvents(!showEvents)}
+            className="flex w-full cursor-pointer items-center justify-between p-3 text-left text-sm font-semibold">
+            {t("审核记录")}<CaretDownIcon className={showEvents ? "rotate-180" : ""} />
+          </button>
+          {showEvents && (
+            <div className="px-3 pb-3">
+              {events.isPending && <LoadingIndicator className="py-3" />}
+              {events.error && (
+                <button type="button" className="text-xs text-amber-200" onClick={() => void events.refetch()}>
+                  {t("审核记录暂不可用")} · {t("重试")}
+                </button>
+              )}
+              {events.data && <History items={[...events.data].reverse()} scrollable={false} />}
+            </div>
           )}
-          {events.data && <History items={[...events.data].reverse()} scrollable={false} />}
         </div>
       )}
       <div className="flex items-center justify-between gap-2">

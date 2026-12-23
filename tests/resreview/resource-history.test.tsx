@@ -65,16 +65,33 @@ test("单次提交以父提交的 CSV 为基线，整条 PR 保持原始目录�
   expect(findCommitRevision([{ filename: "README.md", patch: "+text" }], record)).toBeUndefined();
 });
 
-test("审核历史的各次提交默认展开，普通评论时间线保留原有展示", () => {
-  const commits = ["first", "second"].map((sha) => ({ sha, commit: { message: sha } }));
+test("审核历史默认只显示普通提交、NEEDFIX 和 FIXED，普通时间线不筛选", () => {
+  const comments = [
+    { id: 1, body: "[ABCC_NEEDFIX_abc] 请修改封面" },
+    { id: 2, body: "[ABCC_FIXED_abc] 已修改封面" },
+    { id: 3, body: "普通评论" },
+  ];
+  const commits = [
+    { sha: "first", commit: { message: "first" } },
+    { sha: "second", commit: { message: "Merge files into one" }, parents: [{ sha: "first" }] },
+    { sha: "third", commit: { message: "同步主分支" }, parents: [{ sha: "second" }, { sha: "main" }] },
+    { sha: "fourth", commit: { message: "Merge 851dcca into astrobox-submit-1797687799840" } },
+  ];
   const history = renderToStaticMarkup(
-    <CommentTimeline comments={[]} commits={commits} renderCommitChanges={(commit) => <div>diff-{commit.sha}</div>} />,
+    <CommentTimeline comments={comments} commits={commits} renderCommitChanges={(commit) => <div>diff-{commit.sha}</div>} />,
   );
-  expect(history.match(/aria-expanded="true"/g)).toHaveLength(2);
+  expect(history.match(/data-node-index=/g)).toHaveLength(4);
   expect(history).toContain("diff-first");
   expect(history).toContain("diff-second");
-  const regular = renderToStaticMarkup(<CommentTimeline comments={[]} commits={commits} />);
-  expect(regular).not.toContain("aria-expanded");
+  expect(history).not.toContain('data-commit-id="third"');
+  expect(history).not.toContain('data-commit-id="fourth"');
+  expect(history).toContain('data-comment-id="1"');
+  expect(history).toContain('data-comment-id="2"');
+  expect(history).not.toContain('data-comment-id="3"');
+  const regular = renderToStaticMarkup(<CommentTimeline comments={comments} commits={commits} />);
+  expect(regular).toContain('data-comment-id="3"');
+  expect(regular).toContain('data-commit-id="third"');
+  expect(regular).not.toContain("data-node-index=");
 });
 
 test("追溯已合入的 ID 变更，保留未合入的投稿，排除同名作品和未合入的旧 ID", () => {

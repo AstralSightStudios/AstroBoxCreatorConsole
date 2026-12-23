@@ -37,6 +37,13 @@ import { useSeriesReviewIndex } from "../series-review";
 import type { ReviewPullRequest } from "../source";
 import type { PrResourcePreview, RepoFileChangeInfo } from "../types";
 
+// 按审核内容区的实际宽度收紧 Radix 内外两层间距，侧栏展开时也能适配。
+const reviewTabClass = [
+  "px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!",
+  "@max-[640px]:px-1! @max-[640px]:[--tab-inner-padding-x:2px] @max-[640px]:grow",
+  "@max-[440px]:text-[13px]! @max-[440px]:px-0.5! @max-[440px]:[&_svg]:size-3.5",
+].join(" ");
+
 export interface PullRequestReviewViewProps {
   reviewer?: import("~/api/astrobox/reviewer").Reviewer;
   allowDirect?: boolean;
@@ -291,36 +298,36 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
       <div className="flex min-w-0 flex-col gap-4">
         <div className="flex min-w-0 flex-col gap-4">
           <Tabs.Root value={tabValue} onValueChange={handleTabChange}>
-            <Tabs.List className="flex gap-0 overflow-x-auto border-b border-white/10">
+            <Tabs.List className="@container flex gap-0 overflow-x-auto border-b border-white/10">
               <Tabs.Trigger
                 value="resources"
-                className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
+                className={reviewTabClass}
               >
-                <Info size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
+                <Info size={16} weight="duotone" className="mr-1 @min-[640px]:mr-2" />
                 {t("资源信息")}</Tabs.Trigger>
               <Tabs.Trigger
                 value="checks"
-                className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
+                className={reviewTabClass}
               >
-                <SealCheck size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
+                <SealCheck size={16} weight="duotone" className="mr-1 @min-[640px]:mr-2" />
                 {t("自动检查")}</Tabs.Trigger>
               <Tabs.Trigger
                 value="history"
-                className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
+                className={reviewTabClass}
               >
-                <ClockCounterClockwise size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
+                <ClockCounterClockwise size={16} weight="duotone" className="mr-1 @min-[640px]:mr-2" />
                 {t("创作历史")}</Tabs.Trigger>
               <Tabs.Trigger
                 value="files"
-                className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
+                className={reviewTabClass}
               >
-                <GitDiff size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
+                <GitDiff size={16} weight="duotone" className="mr-1 @min-[640px]:mr-2" />
                 {t("改动文件")}</Tabs.Trigger>
               <Tabs.Trigger
                 value="changes"
-                className="px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!"
+                className={reviewTabClass}
               >
-                <GitCommit size={16} weight="duotone" className="mr-2 inline-block" style={{ verticalAlign: 'text-bottom' }} />
+                <GitCommit size={16} weight="duotone" className="mr-1 @min-[640px]:mr-2" />
                 {t("改动历史")}</Tabs.Trigger>
             </Tabs.List>
 

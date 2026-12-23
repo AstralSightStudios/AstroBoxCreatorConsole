@@ -17,6 +17,31 @@ export type ReviewTimelineEntry =
       commit: GithubPullCommit;
     };
 
+/** 优先按父提交数量识别合并，仅在缺少父提交信息时匹配常见的合并标题。 */
+export function isMergeCommit(commit: GithubPullCommit): boolean {
+  if (commit.parents) return commit.parents.length > 1;
+  return /^Merge (?:pull request #|(?:remote-tracking )?branch |.+ into )/i.test(commit.commit.message?.trimStart() ?? "");
+}
+
+export const historyKinds = ["commit", "merge", "NEEDFIX", "FIXED", "comment"] as const;
+export type HistoryKind = typeof historyKinds[number];
+export type HistoryNode = ReviewTimelineEntry & { category: HistoryKind; title: string };
+
+export function historyNode(
+  entry: ReviewTimelineEntry,
+  parsed: ReadonlyMap<string, { tagType: string; content: string }>,
+): HistoryNode {
+  if (entry.kind === "commit") {
+    const title = entry.commit.commit.message?.trim().split(/\r?\n/, 1)[0] || entry.commit.sha.slice(0, 7);
+    return { ...entry, category: isMergeCommit(entry.commit) ? "merge" : "commit", title };
+  }
+  const info = parsed.get(String(entry.comment.id));
+  const tag = info?.tagType;
+  const category = tag === "NEEDFIX" || tag === "FIXED" ? tag : "comment";
+  const title = info?.content.trim().split(/\r?\n/, 1)[0] || tag || entry.comment.user?.login || "#" + entry.comment.id;
+  return { ...entry, category, title };
+}
+
 /**
  * commit 时间优先取 committer date，其次 author date。
  * committer date 更接近提交进入仓库的时间，避免 amend / rebase 后

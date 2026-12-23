@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type {
   GithubIssueComment,
   GithubPullCommit,
@@ -12,6 +13,7 @@ import type { PrResourcePreview, RepoFileChangeInfo } from "../types";
 import type { ReviewPullRequest } from "../source";
 import type { ReplyTarget, EditingTarget, NoticeDraft } from "./CommentComposer";
 import { PullRequestReviewView } from "./PullRequestReviewView";
+import { BackToTopButton } from "./BackToTopButton";
 import { PullRequestSwitcher } from "./PullRequestSwitcher";
 import { PluginPullRequestReviewView } from "./plugin/PluginPullRequestReviewView";
 
@@ -83,9 +85,10 @@ interface PullRequestReviewWorkspaceProps {
 
 export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProps) {
   const isPlugin = props.openPull?.source === "plugin";
+  const detailRef = useRef<HTMLDivElement>(null);
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex min-h-0 flex-1 gap-4">
+      <div className="relative flex min-h-0 flex-1 gap-4">
         {props.isDesktop && props.showSwitcher !== false && (
           <PullRequestSwitcher
             pulls={props.pulls}
@@ -98,7 +101,7 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
             onRefresh={props.onRefreshList}
           />
         )}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden no-scrollbar">
+        <div ref={detailRef} data-review-scroll className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden no-scrollbar">
           {props.topBanner}
           {isPlugin ? (
             <PluginPullRequestReviewView
@@ -185,6 +188,7 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
             />
           )}
         </div>
+        <BackToTopButton scrollRef={detailRef} />
       </div>
     </div>
   );
