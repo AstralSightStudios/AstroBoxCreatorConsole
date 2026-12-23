@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import type { GithubRepoRef } from "~/api/github/pr-review";
 import { useCcI18n } from "~/i18n/core";
 import { getGithubReadToken } from "~/logic/account/github-tokens";
@@ -10,6 +11,7 @@ import { coverChanged, descriptionChange, readPreviousEntry, type HistoryRecord 
 import { buildResourceRawUrl } from "../utils";
 import { LoadingIndicator } from "./LoadingIndicator";
 import { useEagerMedia } from "./ResourceImagesSection";
+import { CoverComparisonPreview } from "./CoverComparisonPreview";
 
 const fieldNames: Record<keyof CatalogEntry, string> = {
   id: "资源 ID", name: "资源名称", restype: "资源类型", repo_owner: "仓库所有者",
@@ -36,21 +38,34 @@ function useSnapshot(entry?: CatalogEntry) {
   const cover = entry?.repo_commit_hash && !manifest.isLoading
     ? buildResourceRawUrl(entry, entry.repo_commit_hash, coverPath)
     : "";
+  const media = useEagerMedia(cover, !!entry);
   return {
-    entry, cover, manifest,
+    entry, cover, manifest, media,
     sensitive: hasNsfwTag(tags),
     description: data ? String(data.item.description ?? "") : undefined,
     versions: [...new Set(Object.values(data?.downloads ?? {}).map((d) => d?.version).filter(Boolean))].join(" / "),
   };
 }
 
-function Cover({ snapshot }: { snapshot: ReturnType<typeof useSnapshot> }) {
+function Cover({ snapshot, label, onPreview }: {
+  snapshot: ReturnType<typeof useSnapshot>;
+  label: string;
+  onPreview: () => void;
+}) {
   const { t } = useCcI18n();
-  const { src, status, retry } = useEagerMedia(snapshot.cover, true);
+  const { src, status, retry } = snapshot.media;
   return (
     <div className="grid aspect-3/2 place-items-center overflow-hidden rounded-lg bg-white/5 text-xs text-white/50">
       {src ? (
-        <img className="size-full min-h-0 object-contain" src={src} alt={t("封面")} />
+        <button
+          type="button"
+          className="size-full min-h-0 min-w-0 cursor-zoom-in rounded-lg focus-visible:outline-sky-400"
+          aria-label={`${label} · ${t("封面")} · ${t("预览大图")}`}
+          title={t("预览大图")}
+          onClick={onPreview}
+        >
+          <img className="size-full object-contain" src={src} alt={t("封面")} />
+        </button>
       ) : status === "error" ? (
         <button type="button" onClick={retry}>{t("加载失败，点击重试")}</button>
       ) : snapshot.cover ? t("加载中") : "—"}
@@ -60,6 +75,7 @@ function Cover({ snapshot }: { snapshot: ReturnType<typeof useSnapshot> }) {
 
 export function ResourceRevisionDiff({ record, repo }: { record: HistoryRecord; repo: GithubRepoRef }) {
   const { t } = useCcI18n();
+  const [previewOpen, setPreviewOpen] = useState(false);
   const baseline = useQuery({
     queryKey: ["history-baseline", repo.owner, repo.name, record.originalId, record.baseCommit],
     enabled: record.mode === "edit" && !record.previous,
@@ -97,12 +113,13 @@ export function ResourceRevisionDiff({ record, repo }: { record: HistoryRecord; 
       <div className={compared ? "grid grid-cols-2 gap-3" : "max-w-sm"}>
         {columns.map((snapshot) => {
           const old = snapshot === before;
+          const label = old ? t("上一版") : t("本次提交");
           const { entry, manifest } = snapshot;
           const edit = old ? description?.removed : description?.added;
           return (
             <section className="min-w-0 space-y-1.5" key={old ? "before" : "after"}>
               <h4 className={old ? "font-medium text-white/65" : "font-medium text-sky-200"}>
-                {old ? t("上一版") : t("本次提交")}
+                {label}
                 {snapshot.sensitive && (
                   <span className="ml-2 inline-block rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-rose-300">
                     NSFW
@@ -111,7 +128,7 @@ export function ResourceRevisionDiff({ record, repo }: { record: HistoryRecord; 
               </h4>
               <p className="break-words">{String(manifest.data?.item.name || entry?.name || "")}</p>
               <p className="break-all text-xs text-white/50">{[snapshot.versions, entry?.repo_commit_hash].filter(Boolean).join(" · ")}</p>
-              <Cover snapshot={snapshot} />
+              <Cover snapshot={snapshot} label={label} onPreview={() => setPreviewOpen(true)} />
               <div className="text-xs text-white/60">{t("简介")}</div>
               {manifest.error ? (
                 <button type="button" className="break-all text-left text-xs text-amber-200" onClick={() => void manifest.refetch()}>
@@ -129,6 +146,17 @@ export function ResourceRevisionDiff({ record, repo }: { record: HistoryRecord; 
           );
         })}
       </div>
+      {previewOpen && (
+        <CoverComparisonPreview
+          covers={columns.map((snapshot) => ({
+            label: snapshot === before ? t("上一版") : t("本次提交"),
+            version: [snapshot.versions, snapshot.entry?.repo_commit_hash].filter(Boolean).join(" · "),
+            sensitive: snapshot.sensitive,
+            ...snapshot.media,
+          }))}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
       {compared && (
         <div className="flex flex-wrap gap-3 text-xs text-white/60">
           <span>{t("封面")} · {cover.isError ? t("无法比较") : cover.isPending ? t("加载中") : cover.data ? t("已更改") : t("未更改")}</span>
