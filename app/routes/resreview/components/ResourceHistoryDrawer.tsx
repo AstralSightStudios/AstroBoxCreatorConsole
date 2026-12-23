@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowSquareOutIcon, CaretDownIcon, ClockCounterClockwiseIcon, XIcon } from "@phosphor-icons/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -13,11 +13,13 @@ import {
   communityRepoRef, getPullRequest, listPullRequestCommits, listPullRequestTimeline, type GithubRepoRef,
 } from "~/api/github/pr-review";
 import { loadResourceHistory, type HistoryRecord } from "../resource-history";
-import { CommentTimeline } from "./CommentTimeline";
+import { CommentTimeline, type CommentTimelineProps } from "./CommentTimeline";
+import { CommitChanges } from "./CommitChanges";
 import { History } from "./ReviewHistory";
 import { LoadingIndicator } from "./LoadingIndicator";
 import { ResourceRevisionDiff } from "./ResourceRevisionDiff";
 import { PullRequestTitle } from "./PullRequestTitle";
+import { BackToTopButton } from "./BackToTopButton";
 
 export interface HistoryTarget {
   id: string;
@@ -32,6 +34,7 @@ export function ResourceHistoryDrawer({ target, onClose, reviewer, loadingCatalo
   reviewer?: Reviewer;
 }) {
   const { t } = useCcI18n();
+  const historyRef = useRef<HTMLDivElement>(null);
   return (
     <FloatingDrawer
       open={!!target}
@@ -53,18 +56,23 @@ export function ResourceHistoryDrawer({ target, onClose, reviewer, loadingCatalo
           <XIcon size={18} />
         </Button>
       </header>
-      <div data-vaul-no-drag className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pb-[max(1rem,var(--ui-safe-area-bottom))]">
+      <div ref={historyRef} data-review-scroll data-vaul-no-drag className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 pb-[max(1rem,var(--ui-safe-area-bottom))]">
         {target && (loadingCatalog
           ? <LoadingIndicator text={t("正在加载审核历史…")} />
           : <HistoryPanels key={target.id} target={target} reviewer={reviewer} />)}
       </div>
+      <BackToTopButton scrollRef={historyRef} />
     </FloatingDrawer>
   );
 }
 
-export function HistoryPanels({ target, reviewer }: { target: HistoryTarget; reviewer?: Reviewer }) {
+export function HistoryPanels({ target, reviewer, current }: {
+  target: HistoryTarget;
+  reviewer?: Reviewer;
+  current?: { record: HistoryRecord; timeline: CommentTimelineProps };
+}) {
   const { t } = useCcI18n();
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(current?.record.pull.number ?? null);
   const repo = communityRepoRef();
   const account = useAccountState();
   const client = useQueryClient();
@@ -74,10 +82,12 @@ export function HistoryPanels({ target, reviewer }: { target: HistoryTarget; rev
     staleTime: 60_000,
     retry: false,
   });
-  const records = history.data?.records ?? [];
+  const results = history.data?.records ?? [];
+  const records = current
+    ? [current.record, ...results.filter((r) => r.pull.number !== current.record.pull.number)]
+    : results;
   return (
     <div className="flex flex-col gap-2">
-      {history.isPending && <LoadingIndicator text={t("正在加载审核历史…")} />}
       {(history.error || history.data?.incomplete) && (
         <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-500/10 p-3 text-sm text-amber-200">
           <span className="break-all">{history.error?.message || t("部分投稿无法核对，列表可能不完整。")}</span>
@@ -89,22 +99,26 @@ export function HistoryPanels({ target, reviewer }: { target: HistoryTarget; rev
       )}
       {records.map((record) => {
         const { pull, mode } = record;
+        const isCurrent = current?.record.pull.number === pull.number;
         const open = expanded === pull.number;
         const merged = !!pull.pull_request.merged_at;
         const closed = pull.state === "closed";
         return (
-          <section key={pull.number} className="rounded-xl border border-white/10 bg-white/[0.035]">
+          <section key={pull.number} data-history-pr={pull.number} className="rounded-xl border border-white/10 bg-white/[0.035]">
             <button type="button" aria-expanded={open}
               className="flex w-full cursor-pointer items-center gap-3 rounded-xl p-3 text-left hover:bg-white/5"
               onClick={() => setExpanded(open ? null : pull.number)}>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-semibold text-white/90">#{pull.number}</span>
+                  {isCurrent && <Badge color="blue">{t("当前 PR")}</Badge>}
                   <Badge color={merged ? "violet" : closed ? "gray" : "green"}>
                     {merged ? t("已合入") : closed ? t("已关闭") : t("审核中")}
                   </Badge>
                   <span className="text-white/55">{mode === "create" ? t("新增") : mode === "delete" ? t("删除") : t("更新")}</span>
-                  <span className="truncate text-white/50">{pull.user?.login} · {new Date(pull.created_at).toLocaleDateString()}</span>
+                  <span className="truncate text-white/50">
+                    {[pull.user?.login, pull.created_at && new Date(pull.created_at).toLocaleDateString()].filter(Boolean).join(" · ")}
+                  </span>
                 </div>
                 <div className="mt-1 break-words text-sm font-medium">
                   <PullRequestTitle title={pull.title} />
@@ -112,23 +126,33 @@ export function HistoryPanels({ target, reviewer }: { target: HistoryTarget; rev
               </div>
               <CaretDownIcon className={open ? "rotate-180" : ""} />
             </button>
-            {open && <PullDetails record={record} repo={repo} reviewer={reviewer} />}
+            {open && (
+              <PullDetails record={record} repo={repo} reviewer={reviewer}
+                currentTimeline={isCurrent ? current?.timeline : undefined} />
+            )}
           </section>
         );
       })}
+      {history.isPending && <LoadingIndicator text={t("正在加载审核历史…")} />}
     </div>
   );
 }
 
-function PullDetails({ record, repo, reviewer }: { record: HistoryRecord; repo: GithubRepoRef; reviewer?: Reviewer }) {
+function PullDetails({ record, repo, reviewer, currentTimeline }: {
+  record: HistoryRecord;
+  repo: GithubRepoRef;
+  reviewer?: Reviewer;
+  currentTimeline?: CommentTimelineProps;
+}) {
   const { t } = useCcI18n();
   const [showDiff, setShowDiff] = useState(true);
+  const [showEvents, setShowEvents] = useState(false);
   const { pull } = record;
   const url = `https://github.com/${repo.owner}/${repo.name}/pull/${pull.number}`;
   const official = repo.owner === REPO_ENVS.official.owner && repo.name === REPO_ENVS.official.repoName;
   const events = useQuery({
     queryKey: ["history-review-events", reviewer?.id, reviewer?.level, pull.number, pull.updated_at],
-    enabled: official && !!reviewer,
+    enabled: official && !!reviewer && showEvents,
     queryFn: async () => {
       if (reviewer?.level === "leader") return ReviewerApi.trace(pull.number);
       const pr = await getPullRequest(pull.number, repo);
@@ -139,6 +163,7 @@ function PullDetails({ record, repo, reviewer }: { record: HistoryRecord; repo: 
   });
   const timeline = useQuery({
     queryKey: ["resource-pr-timeline", repo.owner, repo.name, pull.number, pull.updated_at],
+    enabled: !currentTimeline,
     queryFn: async () => {
       const [comments, commits] = await Promise.allSettled([
         listPullRequestTimeline(pull.number, repo), listPullRequestCommits(pull.number, repo),
@@ -152,6 +177,7 @@ function PullDetails({ record, repo, reviewer }: { record: HistoryRecord; repo: 
     staleTime: 60_000,
     retry: false,
   });
+  const content = currentTimeline ?? timeline.data;
   return (
     <div className="flex flex-col gap-3 border-t border-white/10 p-3">
       <div className="rounded-lg border border-white/10 bg-black/20">
@@ -162,15 +188,22 @@ function PullDetails({ record, repo, reviewer }: { record: HistoryRecord; repo: 
         {showDiff && <ResourceRevisionDiff repo={repo} record={record} />}
       </div>
       {official && reviewer && (
-        <div>
-          <h3 className="text-sm font-semibold">{t("审核记录")}</h3>
-          {events.isPending && <LoadingIndicator className="py-3" />}
-          {events.error && (
-            <button type="button" className="text-xs text-amber-200" onClick={() => void events.refetch()}>
-              {t("审核记录暂不可用")} · {t("重试")}
-            </button>
+        <div className="rounded-lg border border-white/10 bg-black/20">
+          <button type="button" aria-expanded={showEvents} onClick={() => setShowEvents(!showEvents)}
+            className="flex w-full cursor-pointer items-center justify-between p-3 text-left text-sm font-semibold">
+            {t("审核记录")}<CaretDownIcon className={showEvents ? "rotate-180" : ""} />
+          </button>
+          {showEvents && (
+            <div className="px-3 pb-3">
+              {events.isPending && <LoadingIndicator className="py-3" />}
+              {events.error && (
+                <button type="button" className="text-xs text-amber-200" onClick={() => void events.refetch()}>
+                  {t("审核记录暂不可用")} · {t("重试")}
+                </button>
+              )}
+              {events.data && <History items={[...events.data].reverse()} scrollable={false} />}
+            </div>
           )}
-          {events.data && <History items={[...events.data].reverse()} scrollable={false} />}
         </div>
       )}
       <div className="flex items-center justify-between gap-2">
@@ -180,9 +213,18 @@ function PullDetails({ record, repo, reviewer }: { record: HistoryRecord; repo: 
           GitHub <ArrowSquareOutIcon />
         </Button>
       </div>
-      {timeline.isPending && <LoadingIndicator className="py-3" />}
-      {(timeline.error || timeline.data?.incomplete) && <button type="button" className="text-sm text-amber-200" onClick={() => void timeline.refetch()}>{t("加载失败，点击重试")}</button>}
-      {timeline.data && <CommentTimeline comments={timeline.data.comments} commits={timeline.data.commits} />}
+      {!currentTimeline && timeline.isPending && <LoadingIndicator className="py-3" />}
+      {!currentTimeline && (timeline.error || timeline.data?.incomplete) && (
+        <button type="button" className="text-sm text-amber-200" onClick={() => void timeline.refetch()}>{t("加载失败，点击重试")}</button>
+      )}
+      {content && (
+        <CommentTimeline
+          {...content}
+          renderCommitChanges={(commit) => (
+            <CommitChanges repo={repo} sha={commit.sha} record={record} />
+          )}
+        />
+      )}
     </div>
   );
 }

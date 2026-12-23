@@ -216,6 +216,25 @@ body,
     z-index: 130 !important;
 }
 
+/* 历史导览固定在缩放视口右侧，覆盖 Popper 跟随触发按钮计算的内联坐标。 */
+[data-radix-popper-content-wrapper]:has(> [data-review-history-menu]) {
+    --menu-top: max(12px, var(--ui-safe-area-top, 0px));
+    --menu-bottom: max(12px, var(--ui-safe-area-bottom, 0px));
+    --menu-right: max(12px, var(--ui-safe-area-right, 0px));
+    --menu-left: max(12px, var(--ui-safe-area-left, 0px));
+    position: fixed !important;
+    inset: var(--menu-top) var(--menu-right) var(--menu-bottom) auto !important;
+    transform: none !important;
+    margin-block: auto;
+    height: fit-content;
+    min-width: 0 !important;
+    width: min(292px, calc(var(--ui-viewport-width, 100vw) - var(--menu-left) - var(--menu-right)));
+}
+
+[data-review-history-menu] {
+    max-height: calc(var(--ui-viewport-height, 100dvh) - var(--menu-top) - var(--menu-bottom)) !important;
+}
+
 .ui-safe-area-probe {
     position: fixed;
     inset: 0;

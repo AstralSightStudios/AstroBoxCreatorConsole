@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "mobile-haptics",
+  "description": "Light selection feedback when moving between review history entries",
+  "windows": ["main"],
+  "platforms": ["android", "iOS"],
+  "permissions": ["haptics:allow-selection-feedback"]
+}

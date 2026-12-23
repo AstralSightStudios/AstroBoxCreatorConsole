@@ -10,10 +10,11 @@ mock.module("../../app/logic/media-proxy", () => ({
   fetchProxiedMediaBlob: async (url: string) => new Blob([url.startsWith("new") ? "new" : "old"]),
   useProxiedMediaUrl: () => "",
 }));
-const { parseRevisions, matchResourceHistory, descriptionChange, coverChanged } =
+const { parseRevisions, currentHistoryRecord, findCommitRevision, matchResourceHistory, descriptionChange, coverChanged } =
   await import("../../app/routes/resreview/resource-history");
 const { HistoryPanels } = await import("../../app/routes/resreview/components/ResourceHistoryDrawer");
 const { ResourceRevisionDiff } = await import("../../app/routes/resreview/components/ResourceRevisionDiff");
+const { CommentTimeline } = await import("../../app/routes/resreview/components/CommentTimeline");
 
 const row = (id: string, hash: string) =>
   [id, "同名资源", "watchface", "owner", "repo", hash, "icon.png", "cover.png", "", "", "", ""].join(",");
@@ -48,6 +49,49 @@ test("新投稿以原始目录提交为基线，删除时保留旧行", () => {
   const removal = submitted("delete", "old", "old");
   expect(removal.previous?.id).toBe("old");
   expect(removal.next).toBeUndefined();
+});
+
+test("单次提交以父提交的 CSV 为基线，整条 PR 保持原始目录基线", () => {
+  const record = { ...submitted("edit", "new", "old"), pull: pr(1, true) };
+  const revision = findCommitRevision([{
+    filename: "tmp/user/repo/resource.csv",
+    patch: "-" + row("intermediate", "first") + "\n+" + row("renamed", "second"),
+  }], record);
+  expect(revision).toMatchObject({
+    mode: "edit", previous: { repo_commit_hash: "first" }, next: { repo_commit_hash: "second" },
+  });
+  expect(record.baseCommit).toBe("abc1234");
+  expect(record.previous).toBeUndefined();
+  expect(findCommitRevision([{ filename: "README.md", patch: "+text" }], record)).toBeUndefined();
+});
+
+test("审核历史默认只显示普通提交、NEEDFIX 和 FIXED，普通时间线不筛选", () => {
+  const comments = [
+    { id: 1, body: "[ABCC_NEEDFIX_abc] 请修改封面" },
+    { id: 2, body: "[ABCC_FIXED_abc] 已修改封面" },
+    { id: 3, body: "普通评论" },
+  ];
+  const commits = [
+    { sha: "first", commit: { message: "first" } },
+    { sha: "second", commit: { message: "Merge files into one" }, parents: [{ sha: "first" }] },
+    { sha: "third", commit: { message: "同步主分支" }, parents: [{ sha: "second" }, { sha: "main" }] },
+    { sha: "fourth", commit: { message: "Merge 851dcca into astrobox-submit-1797687799840" } },
+  ];
+  const history = renderToStaticMarkup(
+    <CommentTimeline comments={comments} commits={commits} renderCommitChanges={(commit) => <div>diff-{commit.sha}</div>} />,
+  );
+  expect(history.match(/data-node-index=/g)).toHaveLength(4);
+  expect(history).toContain("diff-first");
+  expect(history).toContain("diff-second");
+  expect(history).not.toContain('data-commit-id="third"');
+  expect(history).not.toContain('data-commit-id="fourth"');
+  expect(history).toContain('data-comment-id="1"');
+  expect(history).toContain('data-comment-id="2"');
+  expect(history).not.toContain('data-comment-id="3"');
+  const regular = renderToStaticMarkup(<CommentTimeline comments={comments} commits={commits} />);
+  expect(regular).toContain('data-comment-id="3"');
+  expect(regular).toContain('data-commit-id="third"');
+  expect(regular).not.toContain("data-node-index=");
 });
 
 test("追溯已合入的 ID 变更，保留未合入的投稿，排除同名作品和未合入的旧 ID", () => {
@@ -108,5 +152,35 @@ test("抽屉首次渲染时所有 PR 收起，不挂载改动历史或时间线"
   expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
   expect(html).not.toContain("评论与提交");
   expect(html).not.toContain("改动历史");
+  client.clear();
+});
+
+test("内嵌改动历史置顶并默认展开当前 PR，去重后其他 PR 仍收起", () => {
+  const repo = communityRepoRef();
+  const client = new QueryClient();
+  const target = { id: "demo", name: "同名资源", owner: "owner" };
+  const record = currentHistoryRecord({
+    number: 3, title: "当前标题", html_url: "", state: "open",
+    head: { ref: "branch", sha: "head" }, base: { ref: "main" },
+  }, [{
+    filename: "index_v2.csv", status: "modified", additions: 1, deletions: 1, changes: 2,
+    patch: "-" + row("demo", "before") + "\n+" + row("demo", "after"),
+  }])!;
+  expect(record.previous?.repo_commit_hash).toBe("before");
+  expect(record.next?.repo_commit_hash).toBe("after");
+  client.setQueryData(["resource-pr-history", repo.owner, repo.name, undefined, target], {
+    records: [pr(4, true), pr(3, false)].map((pull) => ({ pull, mode: "edit" })), incomplete: false,
+  });
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <HistoryPanels target={target} current={{ record, timeline: { comments: [] } }} />
+    </QueryClientProvider>,
+  );
+  const panels = [...html.matchAll(/<section[^>]*><button[^>]*aria-expanded="(true|false)"/g)];
+  expect(panels.map((match) => match[1])).toEqual(["true", "false"]);
+  expect(html).toContain("评论与提交");
+  expect(html).toContain("当前 PR");
+  expect(html).toContain("当前标题");
+  expect(html.indexOf("当前标题")).toBeLessThan(html.indexOf("同名资源"));
   client.clear();
 });

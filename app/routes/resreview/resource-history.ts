@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import {
   listPullRequestFiles, searchHistoryPulls,
-  type GithubPullFile, type GithubRepoRef, type HistoryPull,
+  type GithubPullFile, type GithubPullRequest, type GithubRepoRef, type HistoryPull,
 } from "~/api/github/pr-review";
 import { PUBLISH_CONFIG } from "~/config/publish";
 import { getGithubReadToken } from "~/logic/account/github-tokens";
@@ -15,10 +15,12 @@ import {
   submissionRequestPath, type SubmissionMode,
 } from "~/logic/publish/submission-protocol";
 import { diffCatalogEntries } from "./catalog-diff";
+import type { PrResourcePreview } from "./types";
 import { runWithConcurrency } from "./utils";
 
 export interface ResourceRevision {
   mode: SubmissionMode;
+  submissionPath?: string;
   previous?: CatalogEntry;
   next?: CatalogEntry;
   originalId?: string;
@@ -40,7 +42,10 @@ function lines(patch: string, prefix: "+" | "-") {
 }
 
 /** 只认 diff 中真正改变的行，避免命中上下文、同名作品或整表重排。 */
-export function parseRevisions(files: Pick<GithubPullFile, "filename" | "patch">[]) {
+export function parseRevisions(
+  files: Pick<GithubPullFile, "filename" | "patch">[],
+  scope: "pull" | "commit" = "pull",
+) {
   const revisions: ResourceRevision[] = [];
   let incomplete = false;
   for (const file of files) {
@@ -57,10 +62,22 @@ export function parseRevisions(files: Pick<GithubPullFile, "filename" | "patch">
       const request = files.find((f) => f.filename === submissionRequestPath(path));
       if (!added.length) continue;
       const next = added[0];
+      // 同一投稿后续提交只修改 CSV 时，删除行就是父提交中的资源快照。
+      // request.json 的基线指向整条 PR 的起点，不能用于这些增量对比。
+      if (scope === "commit") {
+        const previous = rows("-")[0];
+        if (previous) {
+          if (diffCatalogEntries(previous, next).length) {
+            revisions.push({ mode: "edit", submissionPath: path, originalId: previous.id, previous, next });
+          }
+          continue;
+        }
+      }
       try {
         const meta = parseSubmissionRequestJson(lines(request?.patch ?? "", "+"));
         revisions.push({
           mode: meta.mode,
+          submissionPath: path,
           originalId: meta.original_id ?? undefined,
           baseCommit: meta.base_catalog_commit ?? undefined,
           next: meta.mode === "delete" ? undefined : next,
@@ -69,7 +86,7 @@ export function parseRevisions(files: Pick<GithubPullFile, "filename" | "patch">
       } catch {
         // request.json 不完整时仍保留能核实的投稿，不把未知基线当成首次提交。
         incomplete = true;
-        revisions.push({ mode: "edit", next });
+        revisions.push({ mode: "edit", submissionPath: path, next });
       }
       continue;
     }
@@ -89,6 +106,40 @@ export function parseRevisions(files: Pick<GithubPullFile, "filename" | "patch">
     }
   }
   return { revisions, incomplete };
+}
+
+/** 一个提交可能同时改动多件作品，只给正在查看的作品展示封面和简介对比。 */
+export function findCommitRevision(files: Pick<GithubPullFile, "filename" | "patch">[], record: HistoryRecord) {
+  const { revisions } = parseRevisions(files, "commit");
+  const ids = new Set([record.originalId, record.previous?.id, record.next?.id].map(normalize).filter(Boolean));
+  return revisions.find((revision) => !!record.submissionPath && revision.submissionPath === record.submissionPath)
+    ?? revisions.find((revision) => ids.has(normalize(revision.originalId)) || ids.has(normalize(revision.next?.id)));
+}
+
+/** 当前 PR 直接使用审核页的快照，即使搜索尚未收录或目录里还没有这件作品也可追溯。 */
+export function currentHistoryRecord(
+  pull: GithubPullRequest, files: GithubPullFile[], resource?: PrResourcePreview,
+): HistoryRecord | undefined {
+  const { revisions } = parseRevisions(files);
+  const matched = resource
+    ? revisions.find((r) => normalize(r.next?.id ?? r.previous?.id) === normalize(resource.entry.id))
+    : revisions.length === 1 ? revisions[0] : undefined;
+  const entry = resource?.entry ?? matched?.next ?? matched?.previous;
+  if (!entry) return;
+  const originalId = resource?.originalId || resource?.request?.originalId || matched?.originalId;
+  const mode = resource?.request?.mode ?? matched?.mode ?? (originalId ? "edit" : "create");
+  return {
+    ...matched,
+    mode,
+    originalId,
+    next: mode === "delete" ? undefined : entry,
+    previous: mode === "delete" ? entry : matched?.previous ?? (matched?.baseCommit ? undefined : resource?.baseEntry),
+    pull: {
+      number: pull.number, title: pull.title, state: pull.state ?? "open", user: pull.user,
+      created_at: pull.created_at ?? "", updated_at: pull.updated_at ?? pull.head.sha,
+      pull_request: { merged_at: pull.merged_at },
+    },
+  };
 }
 
 export function matchResourceHistory(id: string, records: HistoryRecord[]) {

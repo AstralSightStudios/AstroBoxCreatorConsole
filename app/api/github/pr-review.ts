@@ -56,6 +56,7 @@ export interface GithubPullRequest {
   changed_files?: number;
   additions?: number;
   deletions?: number;
+  created_at?: string;
   updated_at?: string;
 }
 
@@ -471,6 +472,22 @@ export async function listPullRequestFiles(
   repo: GithubRepoRef = communityRepoRef(),
 ) {
   return readPages<GithubPullFile>(`/pulls/${prNumber}/files`, repo);
+}
+
+/** 单次提交相对父提交的改动。提交详情分页时 files 包在对象中。 */
+export async function listCommitFiles(repo: GithubRepoRef, sha: string, signal: AbortSignal) {
+  const files: GithubPullFile[] = [];
+  for (let page = 1; ; page++) {
+    signal.throwIfAborted();
+    const detail = await githubFetch<GithubCommitInfo>(
+      repoPath(`/commits/${encodeURIComponent(sha)}?per_page=100&page=${page}`, repo),
+      { headers: headers() },
+      { auth: "read" },
+    );
+    if (!detail.files) throw new Error("无法读取提交文件");
+    files.push(...detail.files);
+    if (detail.files.length < 100) return files;
+  }
 }
 
 export interface HistoryPull {

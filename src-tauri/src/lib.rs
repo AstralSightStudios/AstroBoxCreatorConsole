@@ -616,7 +616,10 @@ fn set_ui_scale_active(app: tauri::AppHandle, active: bool) -> Result<(), String
 pub fn run() {
     let ai_http_client = ai::AiHttpClient::new().expect("无法初始化 AI 网络客户端");
     let astrobox_http_client = astrobox::AstroboxHttpClient::new().expect("无法初始化 AstroBox 网络客户端");
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_haptics::init());
+    builder
         .manage(AppHttpClient(reqwest::Client::new()))
         .manage(ai_http_client)
         .manage(astrobox_http_client)

@@ -1,11 +1,13 @@
 import { useCcI18n } from "~/i18n/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { HistoryNavigation } from "./HistoryNavigation";
 import { DropdownMenu, AlertDialog, Button } from "~/components/ScaleAwareThemes";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   ArrowBendUpLeft,
   ArrowSquareOut,
   ArrowsClockwise,
+  CaretDown,
   DotsThreeVertical,
   GitCommit,
   PencilSimple,
@@ -26,12 +28,16 @@ import {
 } from "../utils/comment";
 import {
   commitTimelineDate,
+  historyNode,
+  isMergeCommit,
   mergeReviewTimeline,
+  type HistoryKind,
 } from "../utils/timeline";
 
 export interface CommentTimelineProps {
   comments: GithubIssueComment[];
   commits?: GithubPullCommit[];
+  renderCommitChanges?: (commit: GithubPullCommit) => ReactNode;
   currentUsername?: string;
   onReply?: (comment: GithubIssueComment) => void;
   onEdit?: (comment: GithubIssueComment) => void;
@@ -69,6 +75,7 @@ const EMPTY_COMMITS: GithubPullCommit[] = [];
 export function CommentTimeline({
   comments,
   commits = EMPTY_COMMITS,
+  renderCommitChanges,
   currentUsername,
   onReply,
   onEdit,
@@ -80,6 +87,29 @@ export function CommentTimeline({
   const { t } = useCcI18n();
   const [collapsedState, setCollapsedState] = useState<Record<string, boolean>>({});
   const [deleteTarget, setDeleteTarget] = useState<GithubIssueComment | null>(null);
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const [filters, setFilters] = useState<HistoryKind[]>(() =>
+    renderCommitChanges ? ["commit", "NEEDFIX", "FIXED"] : [],
+  );
+  const previousFilters = useRef(filters);
+
+  useLayoutEffect(() => {
+    // 只在主动更改筛选后定位，首次打开、异步加载和手动滚动都不抢位置。
+    if (previousFilters.current === filters) return;
+    previousFilters.current = filters;
+    const panel = timelineRef.current?.closest<HTMLElement>("[data-history-pr]");
+    const area = panel?.closest<HTMLElement>("[data-review-scroll]");
+    if (!panel || !area?.clientHeight) return;
+    const viewport = area.getBoundingClientRect();
+    if (!viewport.height) return;
+    const scale = viewport.height / area.clientHeight;
+    const top = area.scrollTop + (panel.getBoundingClientRect().top - viewport.top) / scale;
+    // 末尾 PR 只剩少量记录时，也为标题对齐顶部留出滚动空间。
+    const missing = top + area.clientHeight - area.scrollHeight;
+    if (missing > 0) panel.style.minHeight = Math.ceil(panel.offsetHeight + missing) + "px";
+    area.scrollTo({ top, behavior: "instant" });
+    return () => { panel.style.removeProperty("min-height"); };
+  }, [filters]);
 
   const parsedMap = useMemo(() => {
     const next = new Map<string, ParsedReviewComment>();
@@ -89,9 +119,13 @@ export function CommentTimeline({
     return next;
   }, [comments]);
 
+  const allEntries = useMemo(
+    () => mergeReviewTimeline(comments, commits).map((entry) => historyNode(entry, parsedMap)),
+    [comments, commits, parsedMap],
+  );
   const timelineEntries = useMemo(
-    () => mergeReviewTimeline(comments, commits),
-    [comments, commits],
+    () => filters.length ? allEntries.filter((entry) => filters.includes(entry.category)) : allEntries,
+    [allEntries, filters],
   );
 
   useEffect(() => {
@@ -135,7 +169,7 @@ export function CommentTimeline({
     if (!id) return;
     const selector = `[data-comment-card-id="${id}"]`;
     for (let i = 0; i < 8; i += 1) {
-      const element = document.querySelector(selector);
+      const element = timelineRef.current?.querySelector(selector);
       if (element instanceof HTMLElement) {
         element.scrollIntoView({ behavior: "smooth", block: "center" });
         element.style.transition = "background-color 0.3s ease";
@@ -172,14 +206,26 @@ export function CommentTimeline({
     );
   }
 
+  const showNavigation = !!renderCommitChanges && allEntries.length > 0;
   return (
-    <>
-    <div className="relative space-y-4">
-      <div className="pointer-events-none absolute bottom-5 top-5 hidden w-px bg-white/10 sm:block" style={{ left: "19px" }} />
+    <div className={showNavigation ? "flex min-w-0 items-start gap-1 sm:gap-2" : "contents"}>
+    <div ref={timelineRef} className={`relative space-y-4 ${showNavigation ? "min-w-0 flex-1" : ""}`}>
+      {timelineEntries.length ? (
+        <div className="pointer-events-none absolute bottom-5 top-5 hidden w-px bg-white/10 sm:block" style={{ left: "19px" }} />
+      ) : (
+        <div className="flex min-h-28 flex-wrap items-center justify-center gap-2 rounded-lg border border-dashed border-white/10 p-3 text-sm text-white/55">
+          {t("没有符合筛选条件的记录")}
+          <Button size="1" variant="soft" color="gray" onClick={() => setFilters([])}>{t("清除筛选")}</Button>
+        </div>
+      )}
 
       {timelineEntries.map((entry) => {
         if (entry.kind === "commit") {
-          return <CommitTimelineItem key={entry.key} commit={entry.commit} />;
+          return (
+            <CommitTimelineItem key={entry.key} commit={entry.commit}>
+              {renderCommitChanges?.(entry.commit)}
+            </CommitTimelineItem>
+          );
         }
         const comment = entry.comment;
         const parsed = parsedOf(comment);
@@ -414,6 +460,10 @@ export function CommentTimeline({
       })}
     </div>
 
+      {showNavigation && (
+        <HistoryNavigation timelineRef={timelineRef} entries={timelineEntries} allEntries={allEntries}
+          filters={filters} onFilterChange={setFilters} />
+      )}
       <AlertDialog.Root open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
         <AlertDialog.Content className="max-w-[400px]">
           <AlertDialog.Title>{t("删除评论")}</AlertDialog.Title>
@@ -439,19 +489,20 @@ export function CommentTimeline({
           </div>
         </AlertDialog.Content>
       </AlertDialog.Root>
-    </>
+    </div>
   );
 }
 
-function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
+function CommitTimelineItem({ commit, children }: { commit: GithubPullCommit; children?: ReactNode }) {
   const { t } = useCcI18n();
   const message = (commit.commit.message || "").replace(/\r\n/g, "\n").trim();
   const lines = message.split("\n");
   const shortSha = commit.sha.slice(0, 7);
   const title = lines[0]?.trim() || shortSha;
   const body = lines.slice(1).join("\n").trim();
-  const isLong = message.length > 360 || lines.length > 8;
+  const isLong = !children && (message.length > 360 || lines.length > 8);
   const [expanded, setExpanded] = useState(!isLong);
+  const [changesOpen, setChangesOpen] = useState(() => !isMergeCommit(commit));
 
   const author =
     commit.author?.login || commit.commit.author?.name || "unknown";
@@ -527,14 +578,18 @@ function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
         >
           <button
             type="button"
-            onClick={openCommit}
-            className="block w-full text-left"
-            title={t("在 GitHub 查看提交")}
+            onClick={children ? () => setChangesOpen((open) => !open) : openCommit}
+            aria-expanded={children ? changesOpen : undefined}
+            className="block w-full cursor-pointer text-left"
+            title={children ? undefined : t("在 GitHub 查看提交")}
           >
-            <span className="block whitespace-pre-wrap break-words font-medium text-white/85 hover:text-white">
-              {title}
+            <span className="flex items-center justify-between gap-2 font-medium text-white/85 hover:text-white">
+              <span className="min-w-0 whitespace-pre-wrap break-words">{title}</span>
+              {children && (
+                <CaretDown className={`shrink-0 transition-transform ${changesOpen ? "rotate-180" : ""}`} />
+              )}
             </span>
-            {body ? (
+            {body && (!children || changesOpen) ? (
               <span className="mt-1 block whitespace-pre-wrap break-words text-white/60">
                 {body}
               </span>
@@ -542,6 +597,7 @@ function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
           </button>
         </div>
 
+        {children && changesOpen && <div className="mt-3">{children}</div>}
         {isLong ? (
           <button
             type="button"
