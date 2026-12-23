@@ -1,11 +1,12 @@
 import { useCcI18n } from "~/i18n/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { DropdownMenu, AlertDialog, Button } from "~/components/ScaleAwareThemes";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   ArrowBendUpLeft,
   ArrowSquareOut,
   ArrowsClockwise,
+  CaretDown,
   DotsThreeVertical,
   GitCommit,
   PencilSimple,
@@ -32,6 +33,7 @@ import {
 export interface CommentTimelineProps {
   comments: GithubIssueComment[];
   commits?: GithubPullCommit[];
+  renderCommitChanges?: (commit: GithubPullCommit) => ReactNode;
   currentUsername?: string;
   onReply?: (comment: GithubIssueComment) => void;
   onEdit?: (comment: GithubIssueComment) => void;
@@ -69,6 +71,7 @@ const EMPTY_COMMITS: GithubPullCommit[] = [];
 export function CommentTimeline({
   comments,
   commits = EMPTY_COMMITS,
+  renderCommitChanges,
   currentUsername,
   onReply,
   onEdit,
@@ -179,7 +182,11 @@ export function CommentTimeline({
 
       {timelineEntries.map((entry) => {
         if (entry.kind === "commit") {
-          return <CommitTimelineItem key={entry.key} commit={entry.commit} />;
+          return (
+            <CommitTimelineItem key={entry.key} commit={entry.commit}>
+              {renderCommitChanges?.(entry.commit)}
+            </CommitTimelineItem>
+          );
         }
         const comment = entry.comment;
         const parsed = parsedOf(comment);
@@ -443,15 +450,16 @@ export function CommentTimeline({
   );
 }
 
-function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
+function CommitTimelineItem({ commit, children }: { commit: GithubPullCommit; children?: ReactNode }) {
   const { t } = useCcI18n();
   const message = (commit.commit.message || "").replace(/\r\n/g, "\n").trim();
   const lines = message.split("\n");
   const shortSha = commit.sha.slice(0, 7);
   const title = lines[0]?.trim() || shortSha;
   const body = lines.slice(1).join("\n").trim();
-  const isLong = message.length > 360 || lines.length > 8;
+  const isLong = !children && (message.length > 360 || lines.length > 8);
   const [expanded, setExpanded] = useState(!isLong);
+  const [changesOpen, setChangesOpen] = useState(true);
 
   const author =
     commit.author?.login || commit.commit.author?.name || "unknown";
@@ -527,14 +535,18 @@ function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
         >
           <button
             type="button"
-            onClick={openCommit}
-            className="block w-full text-left"
-            title={t("在 GitHub 查看提交")}
+            onClick={children ? () => setChangesOpen((open) => !open) : openCommit}
+            aria-expanded={children ? changesOpen : undefined}
+            className="block w-full cursor-pointer text-left"
+            title={children ? undefined : t("在 GitHub 查看提交")}
           >
-            <span className="block whitespace-pre-wrap break-words font-medium text-white/85 hover:text-white">
-              {title}
+            <span className="flex items-center justify-between gap-2 font-medium text-white/85 hover:text-white">
+              <span className="min-w-0 whitespace-pre-wrap break-words">{title}</span>
+              {children && (
+                <CaretDown className={`shrink-0 transition-transform ${changesOpen ? "rotate-180" : ""}`} />
+              )}
             </span>
-            {body ? (
+            {body && (!children || changesOpen) ? (
               <span className="mt-1 block whitespace-pre-wrap break-words text-white/60">
                 {body}
               </span>
@@ -542,6 +554,7 @@ function CommitTimelineItem({ commit }: { commit: GithubPullCommit }) {
           </button>
         </div>
 
+        {children && changesOpen && <div className="mt-3">{children}</div>}
         {isLong ? (
           <button
             type="button"

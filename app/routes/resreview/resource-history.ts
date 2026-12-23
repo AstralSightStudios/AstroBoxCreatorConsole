@@ -19,6 +19,7 @@ import { runWithConcurrency } from "./utils";
 
 export interface ResourceRevision {
   mode: SubmissionMode;
+  submissionPath?: string;
   previous?: CatalogEntry;
   next?: CatalogEntry;
   originalId?: string;
@@ -40,7 +41,10 @@ function lines(patch: string, prefix: "+" | "-") {
 }
 
 /** 只认 diff 中真正改变的行，避免命中上下文、同名作品或整表重排。 */
-export function parseRevisions(files: Pick<GithubPullFile, "filename" | "patch">[]) {
+export function parseRevisions(
+  files: Pick<GithubPullFile, "filename" | "patch">[],
+  scope: "pull" | "commit" = "pull",
+) {
   const revisions: ResourceRevision[] = [];
   let incomplete = false;
   for (const file of files) {
@@ -57,10 +61,22 @@ export function parseRevisions(files: Pick<GithubPullFile, "filename" | "patch">
       const request = files.find((f) => f.filename === submissionRequestPath(path));
       if (!added.length) continue;
       const next = added[0];
+      // 同一投稿后续提交只修改 CSV 时，删除行就是父提交中的资源快照。
+      // request.json 的基线指向整条 PR 的起点，不能用于这些增量对比。
+      if (scope === "commit") {
+        const previous = rows("-")[0];
+        if (previous) {
+          if (diffCatalogEntries(previous, next).length) {
+            revisions.push({ mode: "edit", submissionPath: path, originalId: previous.id, previous, next });
+          }
+          continue;
+        }
+      }
       try {
         const meta = parseSubmissionRequestJson(lines(request?.patch ?? "", "+"));
         revisions.push({
           mode: meta.mode,
+          submissionPath: path,
           originalId: meta.original_id ?? undefined,
           baseCommit: meta.base_catalog_commit ?? undefined,
           next: meta.mode === "delete" ? undefined : next,
@@ -69,7 +85,7 @@ export function parseRevisions(files: Pick<GithubPullFile, "filename" | "patch">
       } catch {
         // request.json 不完整时仍保留能核实的投稿，不把未知基线当成首次提交。
         incomplete = true;
-        revisions.push({ mode: "edit", next });
+        revisions.push({ mode: "edit", submissionPath: path, next });
       }
       continue;
     }
@@ -89,6 +105,14 @@ export function parseRevisions(files: Pick<GithubPullFile, "filename" | "patch">
     }
   }
   return { revisions, incomplete };
+}
+
+/** 一个提交可能同时改动多件作品，只给正在查看的作品展示封面和简介对比。 */
+export function findCommitRevision(files: Pick<GithubPullFile, "filename" | "patch">[], record: HistoryRecord) {
+  const { revisions } = parseRevisions(files, "commit");
+  const ids = new Set([record.originalId, record.previous?.id, record.next?.id].map(normalize).filter(Boolean));
+  return revisions.find((revision) => !!record.submissionPath && revision.submissionPath === record.submissionPath)
+    ?? revisions.find((revision) => ids.has(normalize(revision.originalId)) || ids.has(normalize(revision.next?.id)));
 }
 
 export function matchResourceHistory(id: string, records: HistoryRecord[]) {

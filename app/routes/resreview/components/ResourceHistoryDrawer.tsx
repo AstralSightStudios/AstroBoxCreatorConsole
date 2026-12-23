@@ -14,6 +14,7 @@ import {
 } from "~/api/github/pr-review";
 import { loadResourceHistory, type HistoryRecord } from "../resource-history";
 import { CommentTimeline } from "./CommentTimeline";
+import { CommitChanges } from "./CommitChanges";
 import { History } from "./ReviewHistory";
 import { LoadingIndicator } from "./LoadingIndicator";
 import { ResourceRevisionDiff } from "./ResourceRevisionDiff";
@@ -182,7 +183,15 @@ function PullDetails({ record, repo, reviewer }: { record: HistoryRecord; repo: 
       </div>
       {timeline.isPending && <LoadingIndicator className="py-3" />}
       {(timeline.error || timeline.data?.incomplete) && <button type="button" className="text-sm text-amber-200" onClick={() => void timeline.refetch()}>{t("加载失败，点击重试")}</button>}
-      {timeline.data && <CommentTimeline comments={timeline.data.comments} commits={timeline.data.commits} />}
+      {timeline.data && (
+        <CommentTimeline
+          comments={timeline.data.comments}
+          commits={timeline.data.commits}
+          renderCommitChanges={(commit) => (
+            <CommitChanges repo={repo} sha={commit.sha} record={record} />
+          )}
+        />
+      )}
     </div>
   );
 }

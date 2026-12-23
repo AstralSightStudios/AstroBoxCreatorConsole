@@ -10,10 +10,11 @@ mock.module("../../app/logic/media-proxy", () => ({
   fetchProxiedMediaBlob: async (url: string) => new Blob([url.startsWith("new") ? "new" : "old"]),
   useProxiedMediaUrl: () => "",
 }));
-const { parseRevisions, matchResourceHistory, descriptionChange, coverChanged } =
+const { parseRevisions, findCommitRevision, matchResourceHistory, descriptionChange, coverChanged } =
   await import("../../app/routes/resreview/resource-history");
 const { HistoryPanels } = await import("../../app/routes/resreview/components/ResourceHistoryDrawer");
 const { ResourceRevisionDiff } = await import("../../app/routes/resreview/components/ResourceRevisionDiff");
+const { CommentTimeline } = await import("../../app/routes/resreview/components/CommentTimeline");
 
 const row = (id: string, hash: string) =>
   [id, "同名资源", "watchface", "owner", "repo", hash, "icon.png", "cover.png", "", "", "", ""].join(",");
@@ -48,6 +49,32 @@ test("新投稿以原始目录提交为基线，删除时保留旧行", () => {
   const removal = submitted("delete", "old", "old");
   expect(removal.previous?.id).toBe("old");
   expect(removal.next).toBeUndefined();
+});
+
+test("单次提交以父提交的 CSV 为基线，整条 PR 保持原始目录基线", () => {
+  const record = { ...submitted("edit", "new", "old"), pull: pr(1, true) };
+  const revision = findCommitRevision([{
+    filename: "tmp/user/repo/resource.csv",
+    patch: "-" + row("intermediate", "first") + "\n+" + row("renamed", "second"),
+  }], record);
+  expect(revision).toMatchObject({
+    mode: "edit", previous: { repo_commit_hash: "first" }, next: { repo_commit_hash: "second" },
+  });
+  expect(record.baseCommit).toBe("abc1234");
+  expect(record.previous).toBeUndefined();
+  expect(findCommitRevision([{ filename: "README.md", patch: "+text" }], record)).toBeUndefined();
+});
+
+test("审核历史的各次提交默认展开，普通评论时间线保留原有展示", () => {
+  const commits = ["first", "second"].map((sha) => ({ sha, commit: { message: sha } }));
+  const history = renderToStaticMarkup(
+    <CommentTimeline comments={[]} commits={commits} renderCommitChanges={(commit) => <div>diff-{commit.sha}</div>} />,
+  );
+  expect(history.match(/aria-expanded="true"/g)).toHaveLength(2);
+  expect(history).toContain("diff-first");
+  expect(history).toContain("diff-second");
+  const regular = renderToStaticMarkup(<CommentTimeline comments={[]} commits={commits} />);
+  expect(regular).not.toContain("aria-expanded");
 });
 
 test("追溯已合入的 ID 变更，保留未合入的投稿，排除同名作品和未合入的旧 ID", () => {

@@ -9,6 +9,7 @@
   "审核记录": "Review events",
   "审核记录暂不可用": "Review events are unavailable",
   "评论与提交": "Comments and commits",
+  "本次提交没有文件改动": "No files changed in this commit",
   "仓库所有者": "Repository owner",
   "提交版本": "Commit",
   "适配设备": "Supported devices",
