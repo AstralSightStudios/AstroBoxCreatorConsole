@@ -1,5 +1,5 @@
 import { useCcI18n, ccT } from "~/i18n/core";
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router";
 import { useAccountState } from "~/logic/account/store";
 import { getGithubReadToken } from "~/logic/account/github-tokens";
@@ -77,133 +77,55 @@ function renderTextWithLinks(value: string): string {
   );
 }
 
-export function ResourceDetailTab({
-  resources,
-  focusResourceId,
-  imageHighlight,
-  onImageHighlightHandled,
-  imagesEnabled = true,
-  seriesPrNumber,
-  seriesCrossIndex,
-  seriesCrossIndexLoading,
-  reviewer,
-  allowDirect,
-  auditMode,
-  onChildPrClosed,
-}: {
-  resources: PrResourcePreview[];
-  /** 回查资源 ID：多资源 PR 默认切到目标行，并在标签上标记回查目标。 */
-  focusResourceId?: string | null;
-  /** 自动检查 Tab 传下来的待高亮图片标签（icon / cover / preview N）。 */
-  imageHighlight?: string | null;
-  onImageHighlightHandled?: () => void;
-  /**
-   * PR 详情还在加载（manifest / 时间线等）时为 false：先展示文字信息，
-   * 图片等 loading 结束再开始下载，避免和收尾请求抢带宽。
-   */
-  imagesEnabled?: boolean;
-  seriesPrNumber?: number;
-  seriesCrossIndex?: SeriesCrossIndex;
-  seriesCrossIndexLoading?: boolean;
-  reviewer?: Reviewer;
-  allowDirect?: boolean;
-  auditMode?: boolean;
-  onChildPrClosed?: (prNumber: number, meta?: { createMode?: boolean }) => void;
-}) {
+/** 两个标签页共用选中 ID，避免分批返回的预览改变当前选中的资源。 */
+export function useReviewResourceSelection(resources: PrResourcePreview[], focusResourceId?: string | null) {
   const { t } = useCcI18n();
-  const focusIndex = useMemo(() => {
-    const needle = focusResourceId?.trim().toLowerCase();
-    if (!needle) return -1;
-    return resources.findIndex((item) =>
-      [item.entry.id, item.originalId, item.request?.originalId].some(
-        (value) => value?.trim().toLowerCase() === needle,
-      ),
-    );
-  }, [focusResourceId, resources]);
-  const [activeIdx, setActiveIdx] = useState(focusIndex >= 0 ? focusIndex : 0);
-  const safeActiveIdx = Math.min(activeIdx, Math.max(0, resources.length - 1));
-  const resource = resources[safeActiveIdx];
-  const focusMissing = Boolean(focusResourceId?.trim() && focusIndex < 0);
-
-  useEffect(() => {
-    if (focusIndex >= 0) setActiveIdx(focusIndex);
-  }, [focusIndex]);
-
-  if (!resource) {
-    return <p className="text-sm text-white/45">{t("没有从目录 diff 中识别到资源条目。")}</p>;
-  }
-
-  const focusWarning = focusMissing ? (
-    <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-      {t("PR 中未找到资源 ID「")}{focusResourceId}{t("」，以下展示 PR 的全部资源。")}</div>
-  ) : null;
-
-  if (resources.length === 1) {
-    return (
-      <div className="flex flex-col gap-3">
-        {focusWarning}
-        <ResourceDetailView
-          resource={resource}
-          imageHighlight={imageHighlight}
-          onImageHighlightHandled={onImageHighlightHandled}
-          imagesEnabled={imagesEnabled}
-          seriesPrNumber={seriesPrNumber}
-          seriesCrossIndex={seriesCrossIndex}
-          seriesCrossIndexLoading={seriesCrossIndexLoading}
-          reviewer={reviewer}
-          allowDirect={allowDirect}
-          auditMode={auditMode}
-          onChildPrClosed={onChildPrClosed}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      {focusWarning}
-      <div className="flex flex-wrap gap-1">
-        {resources.map((r, i) => (
-          <button
-            type="button"
-            key={r.entry.id}
-            aria-current={i === safeActiveIdx ? "true" : undefined}
-            onClick={() => setActiveIdx(i)}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition ${
-              i === safeActiveIdx
-                ? "bg-white/15 text-white"
-                : "bg-white/[0.04] text-white/55 hover:bg-white/10 hover:text-white/80"
-            } ${i === focusIndex ? "ring-1 ring-blue-300/50" : ""}`}
-          >
-            {r.manifest?.item?.name || r.entry.name || r.entry.id}
-            {i === focusIndex && (
-              <span className="rounded-full bg-blue-400/15 px-1.5 py-0.5 text-[10px] text-blue-100">
-                {t("回查目标")}</span>
-            )}
-          </button>
-        ))}
-      </div>
-      <ResourceDetailView
-        key={resource.entry.id}
-        resource={resource}
-        imageHighlight={imageHighlight}
-        onImageHighlightHandled={onImageHighlightHandled}
-        imagesEnabled={imagesEnabled}
-        seriesPrNumber={seriesPrNumber}
-        seriesCrossIndex={seriesCrossIndex}
-        seriesCrossIndexLoading={seriesCrossIndexLoading}
-        reviewer={reviewer}
-        allowDirect={allowDirect}
-        auditMode={auditMode}
-        onChildPrClosed={onChildPrClosed}
-      />
-    </div>
+  const [activeId, setActiveId] = useState<string>();
+  const needle = focusResourceId?.trim().toLowerCase();
+  const focusIndex = needle ? resources.findIndex((item) =>
+    [item.entry.id, item.originalId, item.request?.originalId].some(
+      (value) => value?.trim().toLowerCase() === needle,
+    ),
+  ) : -1;
+  const resource = resources.find((item) => item.entry.id === activeId) ?? resources[focusIndex] ?? resources[0];
+  const selector = (
+    <>
+      {needle && focusIndex < 0 && resources.length > 0 && (
+        <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+          {t("PR 中未找到资源 ID「")}{focusResourceId}{t("」，以下展示 PR 的全部资源。")}
+        </div>
+      )}
+      {resources.length > 1 && (
+        <div className="flex flex-wrap gap-1">
+          {resources.map((r, i) => (
+            <button
+              type="button"
+              key={r.entry.id}
+              aria-current={r === resource ? "true" : undefined}
+              onClick={() => setActiveId(r.entry.id)}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition ${
+                r === resource
+                  ? "bg-white/15 text-white"
+                  : "bg-white/[0.04] text-white/55 hover:bg-white/10 hover:text-white/80"
+              } ${i === focusIndex ? "ring-1 ring-blue-300/50" : ""}`}
+            >
+              {r.manifest?.item?.name || r.entry.name || r.entry.id}
+              {i === focusIndex && (
+                <span className="rounded-full bg-blue-400/15 px-1.5 py-0.5 text-[10px] text-blue-100">
+                  {t("回查目标")}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
+  return { resource, selector };
 }
 
 // --- Full Resource Detail View ---
 
-function ResourceDetailView({
+export function ResourceDetailTab({
   resource,
   imageHighlight,
   onImageHighlightHandled,

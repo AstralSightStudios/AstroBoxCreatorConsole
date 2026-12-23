@@ -833,7 +833,7 @@ function ReviewPage() {
                 pull?.user?.login,
               );
         // 文件列表与评论不依赖资源 manifest，先落状态：资源信息还在解析时，
-        // 「改动文件」「评论」等标签页已经可以展示内容。
+        // 「改动文件」「改动历史」等标签页已经可以展示内容。
         setCommentsByPr((prev) => ({ ...prev, [key]: nextComments }));
         setCommitsByPr((prev) => ({ ...prev, [key]: timelineResult.commits }));
         if (source === "plugin") {

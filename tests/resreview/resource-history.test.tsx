@@ -10,7 +10,7 @@ mock.module("../../app/logic/media-proxy", () => ({
   fetchProxiedMediaBlob: async (url: string) => new Blob([url.startsWith("new") ? "new" : "old"]),
   useProxiedMediaUrl: () => "",
 }));
-const { parseRevisions, findCommitRevision, matchResourceHistory, descriptionChange, coverChanged } =
+const { parseRevisions, currentHistoryRecord, findCommitRevision, matchResourceHistory, descriptionChange, coverChanged } =
   await import("../../app/routes/resreview/resource-history");
 const { HistoryPanels } = await import("../../app/routes/resreview/components/ResourceHistoryDrawer");
 const { ResourceRevisionDiff } = await import("../../app/routes/resreview/components/ResourceRevisionDiff");
@@ -135,5 +135,35 @@ test("抽屉首次渲染时所有 PR 收起，不挂载改动历史或时间线"
   expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
   expect(html).not.toContain("评论与提交");
   expect(html).not.toContain("改动历史");
+  client.clear();
+});
+
+test("内嵌改动历史置顶并默认展开当前 PR，去重后其他 PR 仍收起", () => {
+  const repo = communityRepoRef();
+  const client = new QueryClient();
+  const target = { id: "demo", name: "同名资源", owner: "owner" };
+  const record = currentHistoryRecord({
+    number: 3, title: "当前标题", html_url: "", state: "open",
+    head: { ref: "branch", sha: "head" }, base: { ref: "main" },
+  }, [{
+    filename: "index_v2.csv", status: "modified", additions: 1, deletions: 1, changes: 2,
+    patch: "-" + row("demo", "before") + "\n+" + row("demo", "after"),
+  }])!;
+  expect(record.previous?.repo_commit_hash).toBe("before");
+  expect(record.next?.repo_commit_hash).toBe("after");
+  client.setQueryData(["resource-pr-history", repo.owner, repo.name, undefined, target], {
+    records: [pr(4, true), pr(3, false)].map((pull) => ({ pull, mode: "edit" })), incomplete: false,
+  });
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <HistoryPanels target={target} current={{ record, timeline: { comments: [] } }} />
+    </QueryClientProvider>,
+  );
+  const panels = [...html.matchAll(/<section[^>]*><button[^>]*aria-expanded="(true|false)"/g)];
+  expect(panels.map((match) => match[1])).toEqual(["true", "false"]);
+  expect(html).toContain("评论与提交");
+  expect(html).toContain("当前 PR");
+  expect(html).toContain("当前标题");
+  expect(html.indexOf("当前标题")).toBeLessThan(html.indexOf("同名资源"));
   client.clear();
 });
