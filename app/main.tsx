@@ -28,6 +28,7 @@ import AdminAccountsPage from "~/routes/admin/accounts";
 import AdminInboxPage from "~/routes/admin/inbox";
 import AdminOrdersPage from "~/routes/admin/orders";
 import AdminReportsPage from "~/routes/admin/reports";
+import AdminTicketsPage from "~/routes/admin/tickets";
 import AdminHotUpdatePage from "~/routes/admin/hotupdate";
 import AdminAccountDeletionPage from "~/routes/admin/account-deletion";
 import AdminFeedPage from "~/routes/admin/feed";
@@ -110,6 +111,7 @@ const router = createBrowserRouter([
       { path: "admin/accounts", element: <AdminAccountsPage /> },
       { path: "admin/orders", element: <AdminOrdersPage /> },
       { path: "admin/reports", element: <AdminReportsPage /> },
+      { path: "admin/tickets", element: <AdminTicketsPage /> },
       { path: "admin/inbox", element: <AdminInboxPage /> },
       { path: "admin/account-deletion", element: <AdminAccountDeletionPage /> },
       { path: "admin/hotupdate", element: <AdminHotUpdatePage /> },

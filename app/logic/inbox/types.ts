@@ -15,6 +15,8 @@ export const INBOX_KINDS = [
   "cc-notice",
   "comment-reply",
   "comment-like",
+  "ticket-reply",
+  "ticket-status",
   "custom",
 ] as const;
 

@@ -18,6 +18,7 @@ import {
   GearFineIcon,
   GitPullRequestIcon,
   IdentificationBadgeIcon,
+  LifebuoyIcon,
   NotePencilIcon,
   SparkleIcon,
   ListMagnifyingGlassIcon,
@@ -232,6 +233,13 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         icon: FlagIcon,
         label: "举报管理",
         path: "/admin/reports",
+        requireRoles: ["admin", "moderator"],
+      },
+      {
+        id: "admin-tickets",
+        icon: LifebuoyIcon,
+        label: "工单管理",
+        path: "/admin/tickets",
         requireRoles: ["admin", "moderator"],
       },
       {
