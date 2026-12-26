@@ -78,6 +78,32 @@ export interface VipOrder {
   expiredAt?: string;
 }
 
+export interface MembershipAutoReissueStats {
+  fetched: number;
+  matched: number;
+  checked: number;
+  granted: number;
+  alreadyActivated: number;
+  waitingBinding: number;
+  invalid: number;
+  failed: number;
+  truncated: boolean;
+}
+
+export interface MembershipAutoReissueStatus {
+  configured: boolean;
+  enabled: boolean;
+  credentialSource: "database" | "config" | "none";
+  afdianUserId: string;
+  intervalMinutes: number;
+  lastStatus: string;
+  lastError: string;
+  lastRunAt: string;
+  lastSuccessAt: string;
+  nextRunAt: string;
+  lastStats: MembershipAutoReissueStats;
+}
+
 export interface ReportItem {
   id: string;
   senderId: string;
@@ -516,6 +542,39 @@ export const AdminApi = {
     }) =>
       sendApiRequest<AdminResourceCommerceConfigs>(
         `/admin/orders/resource-configs${buildQuery(query)}`,
+        "GET",
+      ),
+    membershipAutoReissueStatus: () =>
+      sendApiRequest<MembershipAutoReissueStatus>(
+        "/admin/orders/membership/auto-reissue/status",
+        "GET",
+      ),
+    saveMembershipAutoReissue: (body: { afdianUserId: string; token: string }) =>
+      sendApiRequest<MembershipAutoReissueStatus>(
+        "/admin/orders/membership/auto-reissue/save",
+        "POST",
+        undefined,
+        body,
+      ),
+    removeMembershipAutoReissue: () =>
+      sendApiRequest<MembershipAutoReissueStatus>(
+        "/admin/orders/membership/auto-reissue",
+        "DELETE",
+      ),
+    runMembershipAutoReissue: () =>
+      sendApiRequest<MembershipAutoReissueStatus>(
+        "/admin/orders/membership/auto-reissue/run",
+        "POST",
+      ),
+    vipOrders: (query: {
+      search?: string;
+      status?: string;
+      vipType?: string;
+      limit?: number;
+      cursor?: string;
+    }) =>
+      sendApiRequest<ListResponse<VipOrder>>(
+        `/admin/orders/membership/vip-orders${buildQuery(query)}`,
         "GET",
       ),
   },

@@ -1,7 +1,7 @@
 import { useCcI18n, ccT } from "~/i18n/core";
-import { Button, Dialog, Spinner } from "~/components/ScaleAwareThemes";
+import { Badge, Button, Dialog, Spinner } from "~/components/ScaleAwareThemes";
 import { ScrollArea } from "~/components/scroll-area";
-import { CopyIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CopyIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -12,7 +12,10 @@ import {
   type CdkStatus,
   type CommercePlatform,
   type EntitlementSourceType,
+  type MembershipAutoReissueStatus,
   type PublicOrderStatus,
+  type VipOrder,
+  type VipTier,
 } from "~/api/astrobox/admin";
 import {
   AdminPage,
@@ -22,6 +25,7 @@ import {
   inputClass,
   textareaClass,
 } from "~/components/admin/AdminPage";
+import { validateAutoReissueInput } from "~/logic/afdian-auto-reissue";
 
 const PAGE_SIZE = 100;
 const ORDER_STATUSES: PublicOrderStatus[] = [
@@ -33,8 +37,10 @@ const ORDER_STATUSES: PublicOrderStatus[] = [
 const PLATFORMS: CommercePlatform[] = ["afd", "cdk"];
 const SOURCE_TYPES: EntitlementSourceType[] = ["order", "cdk"];
 const CDK_STATUSES: CdkStatus[] = ["available", "redeemed"];
+const VIP_ORDER_STATUSES = ["Pending", "Processing", "Activated"] as const;
+const VIP_TIERS: VipTier[] = ["Pro", "CreatorPlus", "CreatorPro"];
 
-type TabKey = "orders" | "entitlements" | "configs";
+type TabKey = "membership" | "orders" | "entitlements" | "configs";
 
 function getErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
@@ -82,7 +88,7 @@ function MonoValue({ value }: { value?: string }) {
 
 export default function AdminOrdersPage() {
   const { t } = useCcI18n();
-  const [tab, setTab] = useState<TabKey>("orders");
+  const [tab, setTab] = useState<TabKey>("membership");
   const [search, setSearch] = useState("");
   const [sellerUserId, setSellerUserId] = useState("");
   const [buyerUserId, setBuyerUserId] = useState("");
@@ -92,7 +98,11 @@ export default function AdminOrdersPage() {
   const [status, setStatus] = useState<PublicOrderStatus | "">("");
   const [sourceType, setSourceType] = useState<EntitlementSourceType | "">("");
   const [cdkStatus, setCdkStatus] = useState<CdkStatus | "">("");
+  const [vipOrderStatus, setVipOrderStatus] = useState("");
+  const [vipOrderTier, setVipOrderTier] = useState("");
 
+  const [membershipStatus, setMembershipStatus] = useState<MembershipAutoReissueStatus | null>(null);
+  const [vipOrders, setVipOrders] = useState<VipOrder[]>([]);
   const [orders, setOrders] = useState<AdminPublicOrder[]>([]);
   const [entitlements, setEntitlements] = useState<AdminResourceEntitlement[]>([]);
   const [configs, setConfigs] = useState<AdminResourceCommerceConfigs | null>(null);
@@ -132,7 +142,19 @@ export default function AdminOrdersPage() {
     setLoading(true);
     setError("");
     try {
-      if (tab === "orders") {
+      if (tab === "membership") {
+        const [reissueStatus, vipRes] = await Promise.all([
+          AdminApi.orders.membershipAutoReissueStatus(),
+          AdminApi.orders.vipOrders({
+            search,
+            status: vipOrderStatus || undefined,
+            vipType: vipOrderTier || undefined,
+            limit: PAGE_SIZE,
+          }),
+        ]);
+        setMembershipStatus(reissueStatus);
+        setVipOrders(vipRes.items);
+      } else if (tab === "orders") {
         const res = await AdminApi.orders.publicOrders({
           search,
           sellerUserId,
@@ -235,14 +257,14 @@ export default function AdminOrdersPage() {
   return (
     <AdminPage
       title={t("订单与权益管理")}
-      description={t("跨卖家管理第三方接入订单、付费资源权益、商品/SKU 映射、CDK 和加密文件键。")}
-      loading={loading && orders.length === 0 && entitlements.length === 0 && !configs}
+      description={t("管理 AstroBox 官方会员自动补单与会员订单，以及跨卖家的第三方接入订单、付费资源权益和售卖配置。")}
+      loading={loading && !membershipStatus && orders.length === 0 && entitlements.length === 0 && !configs}
       error={error}
       onRetry={load}
     >
       <Panel title={t("筛选")}>
         <div className="mb-3 flex flex-wrap gap-2">
-          {(["orders", "entitlements", "configs"] as TabKey[]).map((item) => (
+          {(["membership", "orders", "entitlements", "configs"] as TabKey[]).map((item) => (
             <button
               key={item}
               type="button"
@@ -253,12 +275,43 @@ export default function AdminOrdersPage() {
                   : "bg-black/20 text-white/60 hover:bg-white/10"
               }`}
             >
-              {item === "orders" ? t("第三方订单") : item === "entitlements" ? t("资源权益") : t("售卖配置")}
+              {item === "membership"
+                ? t("会员自动补单")
+                : item === "orders"
+                  ? t("第三方订单")
+                  : item === "entitlements"
+                    ? t("资源权益")
+                    : t("售卖配置")}
             </button>
           ))}
         </div>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
-          {tab !== "configs" && (
+          {tab === "membership" && (
+            <>
+              <input
+                className={inputClass}
+                placeholder={t("搜索订单号 / 爱发电 ID / 用户 ID")}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void load();
+                }}
+              />
+              <select className={inputClass} value={vipOrderStatus} onChange={(e) => setVipOrderStatus(e.target.value)}>
+                <option value="">{t("全部订单状态")}</option>
+                {VIP_ORDER_STATUSES.map((item) => (
+                  <option key={item} value={item}>
+                    {item === "Pending" ? t("等待绑定 (Pending)") : item === "Processing" ? t("处理中 (Processing)") : t("已激活 (Activated)")}
+                  </option>
+                ))}
+              </select>
+              <select className={inputClass} value={vipOrderTier} onChange={(e) => setVipOrderTier(e.target.value)}>
+                <option value="">{t("全部会员档位")}</option>
+                {VIP_TIERS.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </>
+          )}
+          {tab !== "configs" && tab !== "membership" && (
             <input
               className={inputClass}
               placeholder={t("搜索订单/用户/资源")}
@@ -269,16 +322,22 @@ export default function AdminOrdersPage() {
               }}
             />
           )}
-          <input className={inputClass} placeholder="sellerUserId" value={sellerUserId} onChange={(e) => setSellerUserId(e.target.value)} />
-          {tab !== "configs" && (
+          {tab !== "membership" && (
+            <input className={inputClass} placeholder="sellerUserId" value={sellerUserId} onChange={(e) => setSellerUserId(e.target.value)} />
+          )}
+          {tab !== "configs" && tab !== "membership" && (
             <input className={inputClass} placeholder="buyerUserId" value={buyerUserId} onChange={(e) => setBuyerUserId(e.target.value)} />
           )}
-          <input className={inputClass} placeholder="resourceId" value={resourceId} onChange={(e) => setResourceId(e.target.value)} />
-          <input className={inputClass} placeholder="deviceId" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
-          <select className={inputClass} value={platform} onChange={(e) => setPlatform(e.target.value as CommercePlatform | "")}>
-            <option value="">{t("全部平台")}</option>
-            {PLATFORMS.map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
+          {tab !== "membership" && (
+            <>
+              <input className={inputClass} placeholder="resourceId" value={resourceId} onChange={(e) => setResourceId(e.target.value)} />
+              <input className={inputClass} placeholder="deviceId" value={deviceId} onChange={(e) => setDeviceId(e.target.value)} />
+              <select className={inputClass} value={platform} onChange={(e) => setPlatform(e.target.value as CommercePlatform | "")}>
+                <option value="">{t("全部平台")}</option>
+                {PLATFORMS.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </>
+          )}
           {tab === "orders" && (
             <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as PublicOrderStatus | "")}>
               <option value="">{t("全部订单状态")}</option>
@@ -302,6 +361,17 @@ export default function AdminOrdersPage() {
           </Button>
         </div>
       </Panel>
+
+      {tab === "membership" && (
+        <MembershipAutoReissueSection
+          status={membershipStatus}
+          vipOrders={vipOrders}
+          onUpdated={(next) => {
+            setMembershipStatus(next);
+            void load();
+          }}
+        />
+      )}
 
       {tab === "orders" && (
         <>
@@ -430,6 +500,301 @@ export default function AdminOrdersPage() {
         </Dialog.Content>
       </Dialog.Root>
     </AdminPage>
+  );
+}
+
+function describeMembershipState(status: MembershipAutoReissueStatus) {
+  if (!status.configured) return { tone: "gray" as const, label: "未开启", detail: "请填写官方爱发电 user_id 与 API token，或在服务端 config.json 配置。" };
+  if (!status.enabled) {
+    const detail = status.lastError.startsWith("credentials_unreadable")
+      ? "已存凭据无法解密，请重新填写"
+      : status.lastError.startsWith("rejected")
+        ? "爱发电多次拒绝了当前凭据，请核对后重新填写"
+        : "已停用，请重新保存凭据以启用";
+    return { tone: "red" as const, label: "已停用", detail };
+  }
+  switch (status.lastStatus) {
+    case "":
+      return { tone: "gray" as const, label: "等待首次同步", detail: "" };
+    case "ok":
+      return { tone: "green" as const, label: "运行正常", detail: "" };
+    case "network":
+      return { tone: "orange" as const, label: "暂时连不上爱发电", detail: status.lastError || "会自动退避重试" };
+    case "rejected":
+      return { tone: "orange" as const, label: "爱发电拒绝了请求", detail: status.lastError || "连续多次失败后将自动停用" };
+    default:
+      return { tone: "orange" as const, label: "本轮执行出错", detail: status.lastError || "会自动稍后重试" };
+  }
+}
+
+function formatMembershipStats(status: MembershipAutoReissueStatus): string {
+  if (status.lastStatus !== "ok") return "";
+  const s = status.lastStats;
+  const parts = [`读取 ${s.fetched} 笔订单`, `命中会员 ${s.matched} 笔`];
+  if (s.granted > 0) parts.push(`新补发 ${s.granted} 笔`);
+  if (s.alreadyActivated > 0) parts.push(`已到账 ${s.alreadyActivated} 笔`);
+  if (s.waitingBinding > 0) parts.push(`${s.waitingBinding} 笔等待买家绑定`);
+  if (s.invalid > 0) parts.push(`${s.invalid} 笔价格/SKU异常已忽略`);
+  if (s.failed > 0) parts.push(`${s.failed} 笔补发失败`);
+  if (s.truncated) parts.push("订单较多，更早的订单未读取");
+  return parts.join("，");
+}
+
+function MembershipAutoReissueSection({
+  status,
+  vipOrders,
+  onUpdated,
+}: {
+  status: MembershipAutoReissueStatus | null;
+  vipOrders: VipOrder[];
+  onUpdated: (next: MembershipAutoReissueStatus) => void;
+}) {
+  const { t } = useCcI18n();
+  const [editing, setEditing] = useState(false);
+  const [afdianUserId, setAfdianUserId] = useState("");
+  const [token, setToken] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  const view = status ? describeMembershipState(status) : null;
+  const active = Boolean(status?.configured && status.enabled);
+  const showForm = !active || editing;
+  const statsLine = status ? formatMembershipStats(status) : "";
+
+  const handleSave = async () => {
+    const problem = validateAutoReissueInput(afdianUserId, token);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    setSaving(true);
+    try {
+      const next = await AdminApi.orders.saveMembershipAutoReissue({
+        afdianUserId: afdianUserId.trim(),
+        token: token.trim(),
+      });
+      setEditing(false);
+      toast.success(t("已开启官方会员自动补单，服务端每 {1} 分钟自动核对漏单", [next.intervalMinutes]));
+      onUpdated(next);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setToken("");
+      setSaving(false);
+    }
+  };
+
+  const handleRunNow = async () => {
+    setRunning(true);
+    try {
+      const next = await AdminApi.orders.runMembershipAutoReissue();
+      const s = next.lastStats;
+      if (next.lastStatus === "ok") {
+        toast.success(
+          s.granted > 0
+            ? t("同步完成：新补发 {1} 笔会员订单（等待绑定 {2} 笔）", [s.granted, s.waitingBinding])
+            : t("同步完成：读取 {1} 笔订单，命中会员 {2} 笔，无漏单需补发", [s.fetched, s.matched]),
+        );
+      } else {
+        toast.error(next.lastError || t("本轮补单未成功，请查看状态说明"));
+      }
+      onUpdated(next);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleRemove = async () => {
+    if (!window.confirm(t("删除控制台保存的官方爱发电凭据并停用自动补单？已发放的会员不受影响。"))) return;
+    setRemoving(true);
+    try {
+      const next = await AdminApi.orders.removeMembershipAutoReissue();
+      setEditing(false);
+      setAfdianUserId("");
+      toast.success(t("已删除控制台保存的凭据"));
+      onUpdated(next);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-4">
+      <Panel title={t("AstroBox 官方会员自动补单")}>
+        <p className="mb-3 text-xs leading-relaxed text-white/60">
+          {t("服务端会按固定间隔主动拉取官方爱发电订单，按与 Webhook 完全一致的会员套餐/SKU/金额/兑换码规则核对漏单。已激活的订单自动幂等跳过、绝不重复发放；尚未绑定爱发电的买家订单会先落库为待激活，待用户绑定账号或下一轮巡检时自动开通。")}
+        </p>
+
+        {status && view && (
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Badge color={view.tone} variant="soft">{view.label}</Badge>
+            {status.credentialSource === "database" && (
+              <Badge color="blue" variant="soft">{t("凭据来源：后台加密存储")}</Badge>
+            )}
+            {status.credentialSource === "config" && (
+              <Badge color="purple" variant="soft">{t("凭据来源：config.json")}</Badge>
+            )}
+            <span className="text-xs text-white/50">
+              {t("巡检间隔：每 {1} 分钟", [status.intervalMinutes])}
+            </span>
+          </div>
+        )}
+
+        {status && active && view && (
+          <div className="mb-3 grid gap-3 rounded-xl border border-white/10 bg-black/20 p-3.5 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-white/45">{t("官方爱发电 user_id")}</span>
+              <MonoValue value={status.afdianUserId} />
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-white/45">{t("上次同步")}</span>
+              <span className="text-white/85">{status.lastRunAt ? formatDateTime(status.lastRunAt) : "—"}</span>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-white/45">{t("下次同步")}</span>
+              <span className="text-white/85">{status.nextRunAt ? formatDateTime(status.nextRunAt) : "—"}</span>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-white/45">{t("状态说明")}</span>
+              <span className="text-white/85">{view.detail || view.label}</span>
+            </div>
+            {statsLine && (
+              <div className="flex flex-col gap-0.5 sm:col-span-2 lg:col-span-4">
+                <span className="text-xs text-white/45">{t("最近一轮结果")}</span>
+                <span className="text-white/85">{statsLine}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {status && !active && view?.detail && (
+          <div className="mb-3 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+            {view.detail}
+          </div>
+        )}
+
+        {status && showForm && (
+          <div className="mb-3 grid gap-2 rounded-xl border border-white/10 bg-black/20 p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
+            <Field label={t("官方爱发电 user_id")}>
+              <input
+                className={inputClass}
+                placeholder={t("爱发电开发者后台的 user_id")}
+                value={afdianUserId}
+                onChange={(e) => setAfdianUserId(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={saving}
+              />
+            </Field>
+            <Field label="API token">
+              <input
+                className={inputClass}
+                type="password"
+                placeholder={t("保存后 AES-256-GCM 加密落库，不再明文显示")}
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={saving}
+              />
+            </Field>
+            <div className="flex items-center gap-2">
+              <Button onClick={handleSave} disabled={saving}>
+                {saving ? <Spinner size="1" /> : active ? t("更新凭据") : t("验证并开启")}
+              </Button>
+              {active && (
+                <Button variant="soft" color="gray" onClick={() => { setEditing(false); setToken(""); }} disabled={saving}>
+                  {t("取消")}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {status && active && !editing && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={handleRunNow} disabled={running}>
+              {running ? <Spinner size="1" /> : <ArrowsClockwiseIcon size={15} />}
+              {running ? t("正在核对漏单...") : t("立即核对补单")}
+            </Button>
+            <Button variant="soft" onClick={() => setEditing(true)}>
+              {status.credentialSource === "config" ? t("改用后台加密凭据") : t("更换凭据")}
+            </Button>
+            {status.credentialSource === "database" && (
+              <Button variant="soft" color="red" onClick={handleRemove} disabled={removing}>
+                <TrashIcon size={15} />
+                {t("停用并删除凭据")}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {status && !active && status.configured && status.credentialSource === "database" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="soft" color="red" onClick={handleRemove} disabled={removing}>
+              <TrashIcon size={15} />
+              {t("删除已存凭据")}
+            </Button>
+          </div>
+        )}
+      </Panel>
+
+      <Panel title={t("官方会员订单记录 ({1})", [vipOrders.length])}>
+        <div className="grid gap-2 xl:grid-cols-2">
+          {vipOrders.map((order) => (
+            <div key={order.id} className="min-w-0 rounded-xl border border-white/10 bg-black/15 p-3">
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded bg-white/10 px-2 py-0.5 text-white/80">
+                  {order.vipType} · {order.month} {t("个月")}
+                </span>
+                <span
+                  className={`rounded px-2 py-0.5 ${
+                    order.status === "Activated"
+                      ? "bg-emerald-500/15 text-emerald-100"
+                      : order.status === "Pending"
+                        ? "bg-amber-500/15 text-amber-100"
+                        : "bg-blue-500/15 text-blue-100"
+                  }`}
+                >
+                  {order.status === "Activated"
+                    ? t("已激活")
+                    : order.status === "Pending"
+                      ? t("等待绑定")
+                      : order.status}
+                </span>
+                <span className="text-white/40">{formatDateTime(order.createdAt)}</span>
+              </div>
+              <p className="truncate text-sm text-white">
+                {t("订单")} <MonoValue value={order.orderId} />
+              </p>
+              <p className="mt-1 truncate text-xs text-white/50">
+                {t("爱发电用户")} <MonoValue value={order.ifdianUserId} />
+                {order.userId ? (
+                  <>
+                    {" · AstroBox "}
+                    <MonoValue value={order.userId} />
+                  </>
+                ) : (
+                  <span className="text-amber-200/80"> · {t("未绑定 AstroBox 账号")}</span>
+                )}
+              </p>
+              {order.activatedAt && (
+                <p className="mt-1 text-xs text-white/40">
+                  {t("激活时间")} {formatDateTime(order.activatedAt)}
+                  {order.expiredAt ? ` · ${t("到期参考")} ${formatDateTime(order.expiredAt)}` : ""}
+                </p>
+              )}
+            </div>
+          ))}
+          {vipOrders.length === 0 && <Empty text={t("没有匹配的会员订单")} />}
+        </div>
+      </Panel>
+    </div>
   );
 }
 
