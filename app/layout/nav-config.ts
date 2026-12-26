@@ -25,6 +25,7 @@ import {
   ReceiptIcon,
   RocketLaunchIcon,
   ShieldCheckIcon,
+  ShieldWarningIcon,
   StackIcon,
   UploadIcon,
   UserListIcon,
@@ -268,6 +269,13 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         label: "热更新管理",
         path: "/admin/hotupdate",
         requireRoles: ["admin"],
+      },
+      {
+        id: "admin-security",
+        icon: ShieldWarningIcon,
+        label: "安全风控",
+        path: "/admin/security",
+        requireRoles: ["admin", "moderator"],
       },
       {
         id: "admin-feed",
