@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import RootLayout from "~/root";
 import RouteErrorFallback from "~/components/RouteErrorFallback";
 import Home from "~/routes/index";
+import CreatorDistributionPage from "~/routes/distribution";
 import Analysis from "~/routes/analysis";
 import Interactions from "~/routes/interactions";
 import FeaturedNotesPage from "~/routes/featured-notes";
@@ -84,6 +85,7 @@ const router = createBrowserRouter([
     errorElement: <RouteErrorFallback />,
     children: [
       { index: true, element: <Home /> },
+      { path: "distribution", element: <CreatorDistributionPage /> },
       { path: "analysis", element: <Analysis /> },
       { path: "interactions", element: <Interactions /> },
       { path: "featured-notes", element: <FeaturedNotesPage /> },

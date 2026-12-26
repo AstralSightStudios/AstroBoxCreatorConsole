@@ -59,6 +59,12 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         path: "/",
       },
       {
+        id: "creator-distribution",
+        icon: SparkleIcon,
+        label: "内容分发",
+        path: "/distribution",
+      },
+      {
         id: "analysis",
         icon: ChartPieSliceIcon,
         label: "数据分析",
@@ -266,9 +272,9 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
       {
         id: "admin-feed",
         icon: SparkleIcon,
-        label: "Feed 管理",
+        label: "Feed 工作台",
         path: "/admin/feed",
-        requireRoles: ["admin"],
+        requireRoles: ["admin", "moderator"],
       },
       {
         id: "admin-community",
