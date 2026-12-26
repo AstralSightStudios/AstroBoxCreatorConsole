@@ -12,6 +12,7 @@ import {
   Button,
   Card,
   Dialog,
+  DropdownMenu,
   Flex,
   Heading,
   Spinner,
@@ -22,6 +23,8 @@ import {
 } from "~/components/ScaleAwareThemes";
 import {
   ArticleIcon,
+  CaretDownIcon,
+  ClockIcon,
   CubeIcon,
   ImageIcon,
   SmileyIcon,
@@ -70,6 +73,7 @@ export default function ArticlesPage() {
   const [upload, setUpload] = useState<ArticleMediaKind | null>(null);
   const [percent, setPercent] = useState(0);
   const editor = useRef<HTMLTextAreaElement>(null);
+  const emojiRangeRef = useRef<{ start: number; end: number } | null>(null);
   const media = useQuery({
     queryKey: ["article-media-capabilities"],
     queryFn: () => sendApiRequest<{ articleMedia: boolean; articleStickers?: boolean }>("/ugc/capabilities", "GET"),
@@ -137,7 +141,7 @@ export default function ArticlesPage() {
       return submitImmediately ? submitMyArticle(editing) : saved;
     },
     onSuccess: (_, submitImmediately) => {
-      toast.success(submitImmediately ? (sandbox ? "已发布到测试环境" : t("专题已提交审核")) : t("已保存为草稿"));
+      toast.success(submitImmediately ? (sandbox ? "已发布到测试环境" : t("专题已提交审核，一般会在 48 小时内审核完毕")) : t("已保存为草稿"));
       setDialogOpen(false);
       setTitle("");
       setSubtitle("");
@@ -154,7 +158,7 @@ export default function ArticlesPage() {
   const submitMutation = useMutation({
     mutationFn: (id: string) => submitMyArticle(id),
     onSuccess: () => {
-      toast.success((sandbox ? "已发布到测试环境" : t("已提交审核")));
+      toast.success((sandbox ? "已发布到测试环境" : t("已提交审核，一般会在 48 小时内审核完毕")));
       void queryClient.invalidateQueries({ queryKey: ["my-articles"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("提交失败")),
@@ -183,13 +187,13 @@ export default function ArticlesPage() {
     setInsertPluginName("");
   };
 
-  const insertMedia = async (kind: ArticleMediaKind) => {
+  const insertMedia = async (kind: ArticleMediaKind, savedRange?: { start: number; end: number } | null) => {
     if (upload || createMutation.isPending) return;
     if (kind === "video" && (bodyMarkdown.match(/::media\{id="ugv:/g)?.length ?? 0) >= 2) {
       return void toast.error(t("最多 2 个视频，每个不超过 12 MiB、2 分钟，限 H.264 MP4 / 1080p"));
     }
-    const at = editor.current?.selectionEnd ?? bodyMarkdown.length;
-    const start = editor.current?.selectionStart ?? at;
+    const at = savedRange?.end ?? editor.current?.selectionEnd ?? bodyMarkdown.length;
+    const start = savedRange?.start ?? editor.current?.selectionStart ?? at;
     const reuse = kind !== "cover" && kind !== "video" ? selectedArticleImage(bodyMarkdown.slice(start, at)) : undefined;
     setUpload(kind);
     setPercent(0);
@@ -229,7 +233,7 @@ export default function ArticlesPage() {
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
           title={t("投稿文章")}
-          description={t("所有登录用户均可投稿社区专题。正文中引用过的作品将自动反向关联到作品详情页「关联专题」中。")}
+          description={t("所有登录用户均可投稿社区专题，投稿需经审核（一般 48 小时内完成）。正文中引用过的作品将自动反向关联到作品详情页「关联专题」中。")}
           icon={<ArticleIcon size={25} className="text-purple-300" />}
           action={
             <Button onClick={() => openEditor()}>
@@ -464,16 +468,38 @@ export default function ArticlesPage() {
                 loading={upload === "image"} onPointerDown={event => event.preventDefault()} onClick={() => void insertMedia("image")}>
                 <ImageIcon />{t("插入图片")}{media.data.articleStickers && " / GIF"}
               </Button>
-              {media.data.articleStickers && <>
-                <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
-                  loading={upload === "emoji"} onPointerDown={event => event.preventDefault()} onClick={() => void insertMedia("emoji")}>
-                  <SmileyIcon />{t("行内表情")}
-                </Button>
-                <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
-                  loading={upload === "sticker"} onPointerDown={event => event.preventDefault()} onClick={() => void insertMedia("sticker")}>
-                  <StickerIcon />{t("单行表情")}
-                </Button>
-              </>}
+              {media.data.articleStickers && (
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger disabled={!!upload || createMutation.isPending}>
+                    <Button
+                      type="button"
+                      variant="soft"
+                      disabled={!!upload || createMutation.isPending}
+                      loading={upload === "emoji" || upload === "sticker"}
+                      onPointerDown={() => {
+                        if (editor.current) {
+                          emojiRangeRef.current = {
+                            start: editor.current.selectionStart,
+                            end: editor.current.selectionEnd,
+                          };
+                        }
+                      }}
+                    >
+                      <SmileyIcon />{t("表情")}<CaretDownIcon size={12} />
+                    </Button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Content align="start">
+                    <DropdownMenu.Item onSelect={() => void insertMedia("emoji", emojiRangeRef.current)}>
+                      <SmileyIcon size={15} />
+                      {t("行内表情")}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item onSelect={() => void insertMedia("sticker", emojiRangeRef.current)}>
+                      <StickerIcon size={15} />
+                      {t("单行表情")}
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Root>
+              )}
               <Button type="button" variant="soft" disabled={!!upload || createMutation.isPending}
                 onClick={() => void insertMedia("video")}>
                 {upload === "video" ? <><Spinner />{percent}%</> : <><VideoCameraIcon />{t("插入视频")}</>}
@@ -491,6 +517,14 @@ export default function ArticlesPage() {
             </Flex>
             {preview && <ArticlePreview article={{ title, subtitle, tag, introduction, translations, bodyMarkdown, textToBlack, coverUrl, accentColor, resourceIds, pluginNames }} />}
             {editing && <Text color="amber" size="1">{sandbox ? "保存为草稿后需重新发布。" : t("保存修改会使原投稿退回草稿，重新审核通过后展示。")}</Text>}
+            {!sandbox && (
+              <Flex align="center" gap="1.5">
+                <ClockIcon size={13} className="shrink-0 opacity-60" />
+                <Text size="1" color="gray">
+                  {t("文章提交后需经人工审核，一般会在 48 小时内审核完毕，通过后将在社区展示。")}
+                </Text>
+              </Flex>
+            )}
             <Flex justify="end" gap="2" mt="2" wrap="wrap">
               <Dialog.Close>
                 <Button variant="soft" color="gray">

@@ -3699,5 +3699,10 @@
   "低": "Low",
   "普通": "Normal",
   "紧急": "Urgent",
-  "(仅附件)": "(Attachments only)"
+  "(仅附件)": "(Attachments only)",
+  "表情": "Emoji",
+  "所有登录用户均可投稿社区专题，投稿需经审核（一般 48 小时内完成）。正文中引用过的作品将自动反向关联到作品详情页「关联专题」中。": "Any signed-in user can submit community articles. Submissions require review (typically within 48 hours). Referenced works are automatically linked back on their detail pages.",
+  "文章提交后需经人工审核，一般会在 48 小时内审核完毕，通过后将在社区展示。": "Submitted articles require review and are typically reviewed within 48 hours before appearing in the community.",
+  "专题已提交审核，一般会在 48 小时内审核完毕": "Article submitted for review (typically within 48 hours)",
+  "已提交审核，一般会在 48 小时内审核完毕": "Submitted for review (typically within 48 hours)"
 }
