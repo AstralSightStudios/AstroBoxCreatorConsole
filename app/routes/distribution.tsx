@@ -14,6 +14,18 @@ import { Panel, formatDateTime } from "~/components/admin/AdminPage";
 import { Dialog } from "~/components/ScaleAwareThemes";
 import { useCcI18n } from "~/i18n/core";
 import { useAccountState } from "~/logic/account/store";
+import {
+  CASE_SEVERITY_LABELS,
+  CASE_STATUS_LABELS,
+  CONTENT_KIND_LABELS,
+  CONTENT_STATE_LABELS,
+  HINT_SEVERITY_LABELS,
+  LANE_LABELS,
+  RECOMMENDATION_LABELS,
+  RISK_LEVEL_LABELS,
+  SURFACE_LABELS,
+  labelOf,
+} from "~/logic/feed-labels";
 
 function fmtNum(value: number | undefined) {
   return new Intl.NumberFormat("zh-CN").format(value ?? 0);
@@ -69,10 +81,10 @@ function ContentDetailDialog({
         ) : detail ? (
           <div className="mt-4 grid max-h-[70vh] gap-4 overflow-y-auto pr-1">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <StatBox label={t("分发状态")} value={detail.eligibility.state} />
+              <StatBox label={t("可见状态")} value={labelOf(CONTENT_STATE_LABELS, detail.eligibility.state)} />
               <StatBox
                 label={t("推荐资格")}
-                value={detail.eligibility.recommendation}
+                value={labelOf(RECOMMENDATION_LABELS, detail.eligibility.recommendation)}
                 tone={
                   detail.eligibility.recommendation === "eligible"
                     ? "text-emerald-300"
@@ -81,15 +93,15 @@ function ContentDetailDialog({
                       : "text-red-300"
                 }
               />
-              <StatBox label={t("风险等级")} value={detail.eligibility.riskLevel} />
+              <StatBox label={t("风险等级")} value={labelOf(RISK_LEVEL_LABELS, detail.eligibility.riskLevel)} />
               <StatBox label={t("30天安装")} value={fmtNum(detail.funnel30d.installs)} hint={`${t("曝光")} ${fmtNum(detail.funnel30d.impressions)}`} />
             </div>
 
-            <Panel title={t("可见性矩阵与原因")}>
+            <Panel title={t("各场景可见性与原因")}>
               <div className="flex flex-wrap gap-2">
                 {Object.entries(detail.eligibility.surfaces ?? {}).map(([surface, ok]) => (
                   <Badge key={surface} color={ok ? "green" : "gray"}>
-                    {surface}: {ok ? t("可见") : t("不可见")}
+                    {labelOf(SURFACE_LABELS, surface)}：{ok ? t("可见") : t("不可见")}
                   </Badge>
                 ))}
               </div>
@@ -112,7 +124,7 @@ function ContentDetailDialog({
                 <div className="mt-3 flex flex-wrap gap-2">
                   {detail.laneMix.map((lane) => (
                     <Badge key={lane.lane} color="indigo">
-                      {lane.lane} · {fmtPct(lane.ratio)} ({fmtNum(lane.count)})
+                      {labelOf(LANE_LABELS, lane.lane)} · {fmtPct(lane.ratio)} ({fmtNum(lane.count)})
                     </Badge>
                   ))}
                 </div>
@@ -128,7 +140,7 @@ function ContentDetailDialog({
                     <div key={hint.code} className="rounded-xl border border-white/10 bg-black/20 p-3 text-xs">
                       <div className="flex items-center gap-2 font-medium text-white">
                         <Badge color={hint.severity === "high" ? "red" : hint.severity === "warn" ? "amber" : "blue"}>
-                          {hint.severity}
+                          {labelOf(HINT_SEVERITY_LABELS, hint.severity)}
                         </Badge>
                         <span>{hint.title}</span>
                       </div>
@@ -147,10 +159,9 @@ function ContentDetailDialog({
                   {detail.recentDecisions.slice(0, 10).map((d) => (
                     <div key={d.decisionId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/20 px-3 py-2 text-xs">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Code variant="ghost">{d.decisionId}</Code>
-                        <Badge color="gray">{d.surface}</Badge>
-                        {d.lane ? <Badge color="indigo">{d.lane}</Badge> : null}
-                        {d.position ? <span className="text-white/65">#{d.position}</span> : null}
+                        <Badge color="gray">{labelOf(SURFACE_LABELS, d.surface)}</Badge>
+                        {d.lane ? <Badge color="indigo">{labelOf(LANE_LABELS, d.lane)}</Badge> : null}
+                        {d.position ? <span className="text-white/65">第 {d.position} 位</span> : null}
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 text-white/60">
                         {d.reasons.map((r) => (
@@ -362,7 +373,7 @@ export default function CreatorDistributionPage() {
                       <div className="grid gap-2">
                         {ov.laneMix.map((lane) => (
                           <div key={lane.lane} className="flex items-center justify-between rounded-xl bg-black/15 px-3 py-2 text-sm">
-                            <span className="font-medium text-white/85">{lane.lane}</span>
+                            <span className="font-medium text-white/85">{labelOf(LANE_LABELS, lane.lane)}</span>
                             <span className="text-white/65">{fmtPct(lane.ratio)} ({fmtNum(lane.count)})</span>
                           </div>
                         ))}
@@ -440,12 +451,12 @@ export default function CreatorDistributionPage() {
                             <div className="truncate font-medium text-white">{row.title}</div>
                             <Code variant="ghost" className="text-xs">{row.contentKey}</Code>
                           </td>
-                          <td className="px-2 py-3"><Badge color="gray">{row.kind}</Badge></td>
+                          <td className="px-2 py-3"><Badge color="gray">{labelOf(CONTENT_KIND_LABELS, row.kind)}</Badge></td>
                           <td className="px-2 py-3">
                             <div className="flex flex-wrap gap-1.5">
-                              <Badge color="blue">{row.state}</Badge>
-                              <Badge color={recColor(row.recommendation)}>{row.recommendation}</Badge>
-                              {row.riskLevel !== "R0" ? <Badge color="red">{row.riskLevel}</Badge> : null}
+                              <Badge color="blue">{labelOf(CONTENT_STATE_LABELS, row.state)}</Badge>
+                              <Badge color={recColor(row.recommendation)}>{labelOf(RECOMMENDATION_LABELS, row.recommendation)}</Badge>
+                              {row.riskLevel !== "R0" ? <Badge color="red">{labelOf(RISK_LEVEL_LABELS, row.riskLevel)}</Badge> : null}
                             </div>
                           </td>
                           <td className="px-2 py-3 text-xs text-white/75">
@@ -485,8 +496,10 @@ export default function CreatorDistributionPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <Code variant="ghost">{c.caseId}</Code>
                           <span className="font-medium text-white">{c.target.title || c.target.contentKey}</span>
-                          <Badge color={c.severity === "critical" || c.severity === "high" ? "red" : "amber"}>{c.severity}</Badge>
-                          <Badge color="blue">{c.status}</Badge>
+                          <Badge color={c.severity === "critical" || c.severity === "high" ? "red" : "amber"}>
+                            {t("严重度：")}{labelOf(CASE_SEVERITY_LABELS, c.severity)}
+                          </Badge>
+                          <Badge color="blue">{labelOf(CASE_STATUS_LABELS, c.status)}</Badge>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-white/50">{t("预计响应：")}{formatDateTime(c.dueAt)}</span>
