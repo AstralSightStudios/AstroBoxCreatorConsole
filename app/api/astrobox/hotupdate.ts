@@ -47,11 +47,13 @@ export interface HotUpdateEncodingStats {
   zstBytes: number;
 }
 
-/** 热更新逻辑层（Rust 命令层编成的 WASM 组件，与前端同包同版本）。 */
+/** 热更新逻辑层（Rust 命令层编成的 WASM / ABLG3 组件，与前端同包同版本）。 */
 export interface HotUpdateLogic {
   /** 要求的最低宿主接口级别：只下发给级别够得着的新原生壳，老原生壳永远拿不到。 */
   minHostLevel: number;
   buildId: string;
+  protectedMinBuild?: number;
+  protectedChannel?: string;
   files: HotUpdateFile[];
   fileCount?: number;
   totalSize?: number;
@@ -143,7 +145,13 @@ export interface CreateReleaseBody {
   maxNativeVersion?: string;
   filesBaseUrl: string;
   files: HotUpdateFile[];
-  logic?: { minHostLevel: number; buildId?: string; files: HotUpdateFile[] };
+  logic?: {
+    minHostLevel: number;
+    buildId?: string;
+    protectedMinBuild?: number;
+    protectedChannel?: string;
+    files: HotUpdateFile[];
+  };
   rollout?: number;
   notes?: string;
   enabled?: boolean;
@@ -264,7 +272,13 @@ export interface ParsedReleaseJson {
   mandatory: boolean;
   files: HotUpdateFile[];
   /** --logic 打进来的逻辑层（可选）。 */
-  logic?: { minHostLevel: number; buildId: string; files: HotUpdateFile[] };
+  logic?: {
+    minHostLevel: number;
+    buildId: string;
+    protectedMinBuild?: number;
+    protectedChannel?: string;
+    files: HotUpdateFile[];
+  };
 }
 
 const HEX64 = /^[0-9a-fA-F]{64}$/;
@@ -357,14 +371,31 @@ export function parseReleaseJson(text: string): ParsedReleaseJson {
     const logicFiles: HotUpdateFile[] = raw.logic.files.map(parseFileEntry);
     if (logicFiles.some((f) => !f.path.startsWith("__logic__/")))
       throw new Error("release.json 的 logic 文件必须在 __logic__/ 下");
-    if (!logicFiles.some((f) => f.path === "__logic__/applogic.wasm"))
-      throw new Error("release.json 的 logic 缺少 __logic__/applogic.wasm");
+    if (
+      !logicFiles.some(
+        (f) =>
+          f.path === "__logic__/applogic.wasm" ||
+          f.path === "__logic__/applogic.ablg3",
+      )
+    )
+      throw new Error(
+        "release.json 的 logic 缺少 __logic__/applogic.ablg3 或 __logic__/applogic.wasm",
+      );
     const level = Number(raw.logic.minHostLevel);
     if (!Number.isInteger(level) || level < 1)
       throw new Error("release.json 的 logic.minHostLevel 非法");
+    const protectedMinBuild = Number(raw.logic.protectedMinBuild ?? 0);
+    const protectedChannel =
+      typeof raw.logic.protectedChannel === "string"
+        ? raw.logic.protectedChannel.trim()
+        : "";
     logic = {
       minHostLevel: level,
       buildId: typeof raw.logic.buildId === "string" ? raw.logic.buildId : "",
+      ...(Number.isInteger(protectedMinBuild) && protectedMinBuild > 0
+        ? { protectedMinBuild }
+        : {}),
+      ...(protectedChannel ? { protectedChannel } : {}),
       files: logicFiles,
     };
   }
