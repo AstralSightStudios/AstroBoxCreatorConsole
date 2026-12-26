@@ -12,7 +12,6 @@ export type FeedStatus = {
   workerEnabled: boolean;
   aiEnabled: boolean;
   aiDailyLimit: number;
-  bandbbsConfigured: boolean;
   algorithmVersion: string;
   sources: Array<{ _id: { source: string; status: string }; count: number }>;
   jobs: Array<{ _id: { kind: string; state: string }; count: number }>;
@@ -28,7 +27,7 @@ export type FeedStatus = {
 
 export type FeedItem = {
   key: string;
-  source: "astrobox" | "bandbbs";
+  source: "astrobox";
   sourceId: string;
   provider: string;
   title: string;
@@ -416,14 +415,14 @@ export const FeedAdminApi = {
   setWeight: (key: string, percent: number) =>
     sendApiRequest<{ ok: boolean }>("/admin/feed/weights", "POST", undefined, { key, percent }),
   status: () => sendApiRequest<FeedStatus>("/admin/feed/status", "GET"),
-  items: (params: { source?: string; status?: string; after?: string; limit?: number } = {}) =>
-    sendApiRequest<{ items: FeedItem[]; nextCursor: string | null }>(`/admin/feed/items${query(params)}`, "GET"),
+  items: (params: { source?: string; status?: string; q?: string; page?: number; after?: string; limit?: number } = {}) =>
+    sendApiRequest<{ items: FeedItem[]; total?: number; page?: number; more?: boolean; nextCursor: string | null }>(`/admin/feed/items${query(params)}`, "GET"),
   item: (key: string) => sendApiRequest<FeedItem>(`/admin/feed/items/${encodeURIComponent(key)}`, "GET"),
   patchItem: (key: string, body: Partial<Pick<FeedItem, "hidden" | "canonicalGroupId" | "manualFeatures" | "manualCompatibility">>) =>
     sendApiRequest<FeedItem>(`/admin/feed/items/${encodeURIComponent(key)}`, "PATCH", undefined, body),
   enrich: (key: string) => sendApiRequest<{ queued: boolean }>(`/admin/feed/items/${encodeURIComponent(key)}/enrich`, "POST", undefined, {}),
   jobs: () => sendApiRequest<{ items: FeedJob[] }>("/admin/feed/jobs", "GET"),
   retryJob: (jobId: string) => sendApiRequest<{ queued: boolean }>("/admin/feed/jobs/retry", "POST", undefined, { jobId }),
-  run: (task: "official" | "devices" | "bandbbs" | "enrichment" | "stats" | "profiles") =>
+  run: (task: "official" | "devices" | "enrichment" | "stats" | "profiles") =>
     sendApiRequest<{ queued: boolean }>("/admin/feed/run", "POST", undefined, { task }),
 };

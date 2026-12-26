@@ -304,6 +304,12 @@ export default function CreatorDistributionPage() {
         </div>
 
         <Tabs.Root defaultValue="overview">
+          <div className="mb-3 rounded-2xl border border-cyan-400/20 bg-cyan-500/8 px-4 py-3 text-xs leading-relaxed text-white/75">
+            <div className="font-semibold text-cyan-100">{t("使用说明：如何看懂内容分发数据")}</div>
+            <p className="mt-1 text-white/70">
+              {t("「可推荐 (eligible)」表示正常参与首页个性化与新品/探索推荐；「限量 (limited)」表示存在待改进的质量或轻微风险提示，仅在主路限量展示；「未进入推荐池 (blocked)」表示已被限流或下架。点击任意内容的「分发详情」可查看改进建议与近期推荐原因；若收到处置结论，可在「反馈与申诉」修改后按版本号发起申诉。")}
+            </p>
+          </div>
           <Tabs.List>
             <Tabs.Trigger value="overview">{t("分发总览")}</Tabs.Trigger>
             <Tabs.Trigger value="content">{t("内容池")} ({contentQuery.data?.total ?? 0})</Tabs.Trigger>

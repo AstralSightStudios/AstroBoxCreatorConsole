@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Button, Code, Select, Spinner, Tabs, TextArea, TextField } from "@radix-ui/themes";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   FeedAdminApi,
@@ -18,6 +18,7 @@ import {
 import { AdminPage, Panel, formatDateTime } from "~/components/admin/AdminPage";
 import { Dialog } from "~/components/ScaleAwareThemes";
 import { ccT, useCcI18n } from "~/i18n/core";
+import { useDebouncedValue } from "~/logic/use-debounced-value";
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
@@ -63,6 +64,28 @@ function StatCard({ label, value, hint, tone = "text-white" }: { label: string; 
   );
 }
 
+function GuideCard({
+  title,
+  summary,
+  bullets,
+}: {
+  title: string;
+  summary: string;
+  bullets: string[];
+}) {
+  return (
+    <div className="rounded-2xl border border-cyan-400/20 bg-cyan-500/8 px-4 py-3 text-xs leading-relaxed text-white/75">
+      <div className="font-semibold text-cyan-100">{title}</div>
+      <p className="mt-1 text-white/70">{summary}</p>
+      <ul className="mt-2 grid gap-1 pl-4 list-disc text-white/65">
+        {bullets.map((line, idx) => (
+          <li key={idx}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function StateTransitionDialog({
   row,
   onClose,
@@ -104,6 +127,9 @@ function StateTransitionDialog({
       <Dialog.Content maxWidth="560px">
         <Dialog.Title className="break-all">{t("分级治理处置")} · {row.title}</Dialog.Title>
         <Dialog.Description className="text-white/50">{row.id}</Dialog.Description>
+        <div className="mt-3 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs leading-relaxed text-white/65">
+          {t("效果说明：保存后 15 秒内全站生效并写入审计日志。状态设为 removed/unlisted/pending_review 或风险设为 R3/R4 时，系统会自动强制推荐资格为 blocked，任何作者推流或编辑加权都无法绕过；设为 limited 或 R1/R2 时，内容仅在主路限量展示且不享受加权与新品/探索位。")}
+        </div>
         <div className="mt-4 grid gap-3">
           <div className="grid grid-cols-3 gap-2">
             <label className="grid gap-1 text-xs text-white/70">
@@ -215,6 +241,9 @@ function CaseResolveDialog({
         <Dialog.Description className="text-white/50">
           {policyCase.target.contentKey} · {policyCase.category} · {t("合并反馈")} {policyCase.reportCount}
         </Dialog.Description>
+        <div className="mt-3 rounded-xl border border-white/10 bg-black/20 px-3 py-2 text-xs leading-relaxed text-white/65">
+          {t("效果说明：选择「联动内容状态」后，结案会同步更新该内容的分发资格并记录审计；选择「确认处置」后，创作者可在自己的「内容分发 → 反馈与申诉」看到结案说明并提交带版本号的申诉。")}
+        </div>
         <div className="mt-4 grid gap-3">
           <div className="grid grid-cols-3 gap-2">
             <label className="grid gap-1 text-xs text-white/70">
@@ -311,9 +340,12 @@ function ItemDetail({ item, onClose, onRefresh }: { item: FeedItem; onClose: () 
             <div className="mt-3 text-xs text-white/40">{t("模型：")}{item.ai?.model || "--"}　{t("标注时间：")}{formatDateTime(item.ai?.generatedAt)}</div>
           </Panel>
           <Panel title={t("管理员修订")}>
+            <p className="mb-3 text-xs leading-relaxed text-white/55">
+              {t("「隐藏此资源」会将其从推荐池与探索流移除并同步治理状态；「作品去重分组 ID」用于把同款多版本或多条目作品归为一组，避免在推荐流中重复出现；「重新标注」会让 AI 后台重新提取该资源的兴趣标签与详情。")}
+            </p>
             <div className="grid gap-3">
               <label className="flex items-center gap-2 text-sm text-white/75"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> {t("隐藏此资源")}</label>
-              <label className="grid gap-1 text-sm text-white/70">{t("跨来源作品分组 ID")}<TextField.Root value={canonical} onChange={(e) => setCanonical(e.target.value)} placeholder={t("可选，例如 work:2048")} /></label>
+              <label className="grid gap-1 text-sm text-white/70">{t("作品去重分组 ID")}<TextField.Root value={canonical} onChange={(e) => setCanonical(e.target.value)} placeholder={t("可选，例如 work:2048")} /></label>
             </div>
           </Panel>
           <div className="flex flex-wrap justify-end gap-2">
@@ -351,6 +383,15 @@ function ObservatoryTab() {
   const ov = overviewQuery.data;
   return (
     <div className="grid gap-4">
+      <GuideCard
+        title={t("使用说明：Feed 观察台（只读监控与排查，不影响线上流量）")}
+        summary={t("用于实时观察全站推荐是否健康，以及回答「某条内容为什么排在这里 / 某位用户最近看到了什么」。")}
+        bullets={[
+          t("上方统计卡：展示当前生效的算法与策略版本、24 小时推荐决策总量、待处理/逾期案件数，以及近 7 天全站曝光→安装与隐藏/举报趋势。"),
+          t("端到端延迟与快照观测：重点关注 P95 延迟和「反馈失效」次数；若接口延迟突然飙升或事件丢弃增多，可先检查策略/实验变动。"),
+          t("决策样本追踪：在下方输入内容 key（如 astrobox:neomusic）或用户 ID，即可查看最近每次推荐中该内容落在哪一路（main/fresh/community/explore）、排第几位以及命中的推荐理由码。"),
+        ]}
+      />
       {ov ? (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -442,13 +483,14 @@ function GovernanceTab({ canManageCatalog }: { canManageCatalog: boolean }) {
   const [kind, setKind] = useState("all");
   const [state, setState] = useState("all");
   const [q, setQ] = useState("");
+  const debouncedQ = useDebouncedValue(q, 350);
   const [caseStatus, setCaseStatus] = useState("active");
   const [editingRow, setEditingRow] = useState<AdminContentRow | null>(null);
   const [resolvingCase, setResolvingCase] = useState<PolicyCaseRow | null>(null);
 
   const contentQuery = useQuery({
-    queryKey: ["admin-feed-content", kind, state, q],
-    queryFn: () => FeedAdminApi.content({ kind, state, q: q || undefined, limit: 80 }),
+    queryKey: ["admin-feed-content", kind, state, debouncedQ],
+    queryFn: () => FeedAdminApi.content({ kind, state, q: debouncedQ.trim() || undefined, limit: 80 }),
   });
   const casesQuery = useQuery({
     queryKey: ["admin-feed-cases", caseStatus],
@@ -475,8 +517,17 @@ function GovernanceTab({ canManageCatalog }: { canManageCatalog: boolean }) {
 
   return (
     <div className="grid gap-4">
+      <GuideCard
+        title={t("使用说明：内容治理台（分级控制可见性与推荐资格，15 秒内全站生效）")}
+        summary={t("将「内容是否存在」与「是否进入推荐池」拆开管理，避免轻微质量问题只能一刀切下架。所有处置均自动写入审计日志。")}
+        bullets={[
+          t("同步内容投影（仅 admin）：把资源、插件、文章、活动、笔记全量汇总到此列表；重复同步不会覆盖已手工设置的限流或封禁状态。"),
+          t("分级效果：active+eligible=全场景正常分发；limited / R1 / R2=仅主路限量展示，屏蔽加权且不进新品/探索槽；unlisted=不进推荐/关注/搜索，仅直链详情可见；removed / R3 / R4=全端移出。任何 blocked 内容都无法靠作者推流或编辑加权重新上推荐。"),
+          t("统一案件队列：多名用户举报同一内容同一类别会自动合并到同一案件（不按数量盲目加重处罚）。点击「结案处置」可一步联动修改内容状态并向创作者开放版本锁定申诉。"),
+        ]}
+      />
       <Panel
-        title={t("统一内容池与推荐资格")}
+        title={`${t("统一内容池与推荐资格")}${contentQuery.data ? `（共匹配 ${formatCount(contentQuery.data.total)} 条，当前展示前 ${contentQuery.data.items.length} 条）` : ""}`}
         action={
           <div className="flex flex-wrap gap-2">
             <TextField.Root value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("搜索标题或 contentKey")} />
@@ -712,6 +763,17 @@ function PolicyExperimentTab({ canManage }: { canManage: boolean }) {
 
   return (
     <div className="grid gap-4">
+      <GuideCard
+        title={t("使用说明：策略与实验台（调节首页混排节奏与 A/B 灰度，支持无损预演和一键回滚）")}
+        summary={t("建议严格遵循「先 Dry-Run 预估 → 再灰度实验或发布 → 异常时一键回滚/止损」的流程操作。")}
+        bullets={[
+          t("混排槽位序列（slots）：按循环顺序决定推荐流每个位置从哪个候选池取内容。可选值：main/personalized（个性化主路）、fresh（近30天新品）、community（高社区健康度/讨论活跃）、explore（低疲劳探索位）、editorial（编辑精选/推广位）。例如 main,fresh,community,explore 表示每 4 张卡依次出现 1 张主路、1 张新品、1 张社区高质、1 张探索。"),
+          t("单作者频控上限：限制同一位作者在推荐头部最多占用的卡片数，数值越小多样性越强（防止单一高产作者刷屏）。"),
+          t("Dry-Run 影响预估：纯离线模拟，不会影响任何线上用户；会计算当前线上 Top20 的换手率并检测规则冲突（如编辑权重过高、与在跑实验重叠）。"),
+          t("发布与回滚（仅 admin）：发布后约 15 秒全站生效；若指标异常，可在下方「历史版本」点击任意旧版本的「回滚至此版本」立即恢复。"),
+          t("灰度实验与紧急止损：按用户 ID 稳定分流到对照组/实验组，流量比例控制影响范围；点「紧急止损」会立即终止分流并在 15 秒内切回默认策略。"),
+        ]}
+      />
       <Panel title={t("策略编辑、影响预估与发布")}>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="grid gap-1 text-xs text-white/70">
@@ -832,119 +894,154 @@ function AuditTab() {
   });
 
   return (
-    <Panel
-      title={t("统一运营与治理审计时间线")}
-      action={<TextField.Root value={targetId} onChange={(e) => setTargetId(e.target.value)} placeholder={t("按目标 ID 筛选")} />}
-    >
-      {auditQuery.isPending ? (
-        <Spinner />
-      ) : (
-        <div className="grid gap-2">
-          {(auditQuery.data?.items ?? []).map((entry, idx) => (
-            <div key={`${entry.requestId}-${idx}`} className="rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge color="indigo">{entry.action}</Badge>
-                  <Code variant="ghost">{entry.target.kind}:{entry.target.id}</Code>
-                  <span className="text-white/65">{entry.actorId} ({entry.actorRole})</span>
+    <div className="grid gap-4">
+      <GuideCard
+        title={t("使用说明：运营追溯台（全链路操作审计，只读不可篡改）")}
+        summary={t("记录每一次内容状态变更、举报与案件结案、创作者申诉、策略发布/回滚、实验启停以及推广记录。") }
+        bullets={[
+          t("输入目标 ID（例如 astrobox:neomusic、default-home 或案件编号 pc_...）即可还原该对象的完整变更时间线。"),
+          t("每条记录均保留操作人、角色、变更前后状态及填写的处置原因，便于复盘误伤或响应创作者申诉。"),
+        ]}
+      />
+      <Panel
+        title={t("统一运营与治理审计时间线")}
+        action={<TextField.Root value={targetId} onChange={(e) => setTargetId(e.target.value)} placeholder={t("按目标 ID 筛选")} />}
+      >
+        {auditQuery.isPending ? (
+          <Spinner />
+        ) : (
+          <div className="grid gap-2">
+            {(auditQuery.data?.items ?? []).map((entry, idx) => (
+              <div key={`${entry.requestId}-${idx}`} className="rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge color="indigo">{entry.action}</Badge>
+                    <Code variant="ghost">{entry.target.kind}:{entry.target.id}</Code>
+                    <span className="text-white/65">{entry.actorId} ({entry.actorRole})</span>
+                  </div>
+                  <span className="text-white/45">{formatDateTime(entry.createdAt)}</span>
                 </div>
-                <span className="text-white/45">{formatDateTime(entry.createdAt)}</span>
+                {entry.reason ? <div className="mt-1 text-white/65">{t("原因：")}{entry.reason}</div> : null}
               </div>
-              {entry.reason ? <div className="mt-1 text-white/65">{t("原因：")}{entry.reason}</div> : null}
-            </div>
-          ))}
-          {!(auditQuery.data?.items.length) ? (
-            <div className="py-8 text-center text-sm text-white/45">{t("暂无审计日志")}</div>
-          ) : null}
-        </div>
-      )}
-    </Panel>
+            ))}
+            {!(auditQuery.data?.items.length) ? (
+              <div className="py-8 text-center text-sm text-white/45">{t("暂无审计日志")}</div>
+            ) : null}
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }
 
 function CatalogAndWeightTab() {
   const { t } = useCcI18n();
   const [status, setStatus] = useState<FeedStatus | null>(null);
-  const [items, setItems] = useState<FeedItem[]>([]);
   const [jobs, setJobs] = useState<FeedJob[]>([]);
   const [selected, setSelected] = useState<FeedItem | null>(null);
-  const [source, setSource] = useState("");
   const [itemStatus, setItemStatus] = useState("");
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 350);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState("");
 
-  const load = useCallback(async () => {
+  const loadMeta = useCallback(async () => {
     setLoading(true);
     try {
-      const [nextStatus, nextItems, nextJobs] = await Promise.all([
+      const [nextStatus, nextJobs] = await Promise.all([
         FeedAdminApi.status(),
-        FeedAdminApi.items({ source: source || undefined, status: itemStatus || undefined, limit: 100 }),
         FeedAdminApi.jobs(),
       ]);
       setStatus(nextStatus);
-      setItems(nextItems.items);
       setJobs(nextJobs.items);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [source, itemStatus]);
+  }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void loadMeta(); }, [loadMeta]);
 
-  const filteredItems = useMemo(() => {
-    const value = search.trim().toLowerCase();
-    return value ? items.filter((item) => `${item.key} ${item.title} ${item.sourceTags?.join(" ")}`.toLowerCase().includes(value)) : items;
-  }, [items, search]);
+  useEffect(() => {
+    setPage(1);
+  }, [itemStatus, debouncedSearch]);
+
+  const itemsQuery = useQuery({
+    queryKey: ["admin-feed-catalog-items", itemStatus, debouncedSearch.trim(), page],
+    queryFn: () =>
+      FeedAdminApi.items({
+        source: "astrobox",
+        status: itemStatus || undefined,
+        q: debouncedSearch.trim() || undefined,
+        page,
+        limit: 50,
+      }),
+  });
 
   const aiUsed = status?.states.find((state) => state._id.startsWith("ai-budget:"))?.data?.used as number | undefined;
   const aiPending = stateCount(status, "enrich", "pending") + stateCount(status, "reviews", "pending");
 
-  const run = async (task: "official" | "devices" | "bandbbs" | "enrichment" | "stats" | "profiles") => {
+  const run = async (task: "official" | "devices" | "enrichment" | "stats" | "profiles") => {
     setAction(task);
-    try { await FeedAdminApi.run(task); toast.success(t("任务已加入队列")); await load(); }
+    try { await FeedAdminApi.run(task); toast.success(t("任务已加入队列")); await loadMeta(); }
     catch (err) { toast.error(errorMessage(err)); }
     finally { setAction(""); }
   };
 
   const retry = async (job: FeedJob) => {
     setAction(job._id);
-    try { await FeedAdminApi.retryJob(job._id); toast.success(t("任务已重新排队")); await load(); }
+    try { await FeedAdminApi.retryJob(job._id); toast.success(t("任务已重新排队")); await loadMeta(); }
     catch (err) { toast.error(errorMessage(err)); }
     finally { setAction(""); }
   };
 
   if (loading && !status) return <div className="grid min-h-[200px] place-items-center"><Spinner /></div>;
 
+  const catalogItems = itemsQuery.data?.items ?? [];
+  const catalogTotal = itemsQuery.data?.total ?? catalogItems.length;
+  const hasMoreItems = Boolean(itemsQuery.data?.more);
+
   return (
     <div className="grid gap-4">
+      <GuideCard
+        title={t("使用说明：目录、后台任务与编辑权重（仅 admin 可操作）")}
+        summary={t("管理 AstroBox 官方资源索引、AI 标签标注、用户画像重建和单项内容运营加权。")}
+        bullets={[
+          t("后台操作：「同步官方目录」拉取最新上架/改名资源；「扫描 AI 标注」给未标注资源打标签；「刷新统计」更新热度趋势分；「重建画像」触发待更新用户兴趣画像计算。均为异步入队，不影响线上请求。"),
+          t("推荐权重：可对单条资源/插件/文章/活动施加 -30% ~ +30% 的编辑调权（填 0 清除）。与创作者推流叠加后上限仍锁定在 ±30%，且对治理状态为 blocked 的内容不生效。"),
+          t("资源目录：已接入 AstroBox 官方库全量实时搜索（支持按资源 key、标题、作者名、来源标签、AI 标签检索并分页浏览），点「详情」可隐藏、设置去重分组或强制重新 AI 标注。"),
+        ]}
+      />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label={t("目录资源")} value={formatCount(status ? sourceCount(status, "astrobox") + sourceCount(status, "bandbbs") : 0)} hint={t("官方 {1} · BandBBS {2}", [formatCount(sourceCount(status, "astrobox")), formatCount(sourceCount(status, "bandbbs"))])} />
+        <StatCard label={t("官方目录资源")} value={formatCount(status ? sourceCount(status, "astrobox") : 0)} hint={t("仅统计 AstroBox 官方源")} />
         <StatCard label={t("AI 标注")} value={formatCount(stateCount(status, "enrich", "done"))} hint={t("今日 {1} / {2}", [formatCount(aiUsed), formatCount(status?.aiDailyLimit)])} tone="text-cyan-200" />
         <StatCard label={t("AI 待处理")} value={formatCount(aiPending)} hint={t("失败 {1}", [formatCount(stateCount(status, "enrich", "failed") + stateCount(status, "reviews", "failed"))])} tone={aiPending ? "text-amber-200" : "text-emerald-200"} />
         <StatCard label={t("待重建画像")} value={formatCount(status?.pendingProfiles)} hint={t("事件失败 {1}", [formatCount(status?.tracking.failedSinceStart)])} />
       </div>
-      <Panel title={t("后台操作")} action={<Button size="1" variant="soft" onClick={() => void load()}>{t("刷新")}</Button>}>
+      <Panel title={t("后台操作")} action={<Button size="1" variant="soft" onClick={() => { void loadMeta(); void itemsQuery.refetch(); }}>{t("刷新")}</Button>}>
         <div className="flex flex-wrap gap-2">
-          {([["bandbbs", t("继续 BandBBS 同步")], ["enrichment", t("扫描 AI 标注")], ["official", t("同步官方目录")], ["stats", t("刷新统计")], ["profiles", t("重建画像")]] as const).map(([task, label]) => (
+          {([["official", t("同步官方目录")], ["enrichment", t("扫描 AI 标注")], ["stats", t("刷新统计")], ["profiles", t("重建画像")]] as const).map(([task, label]) => (
             <Button key={task} size="2" variant="soft" onClick={() => void run(task)} disabled={!!action}>
               {action === task ? <Spinner /> : label}
             </Button>
           ))}
         </div>
+        <div className="mt-3 text-xs text-white/45">
+          {t("内容源：AstroBox 官方")} · worker：{status?.workerEnabled ? t("运行中") : t("关闭")} {t("· 算法：")}{status?.algorithmVersion}
+        </div>
       </Panel>
       <WeightPanel />
       <Panel
-        title={t("资源目录")}
+        title={`${t("资源目录")}（${t("共匹配")} ${formatCount(catalogTotal)} ${t("条")} · ${t("第")} ${page} ${t("页")}）`}
         action={
           <div className="flex flex-wrap gap-2">
-            <TextField.Root placeholder={t("搜索 key / 标题 / 标签")} value={search} onChange={(e) => setSearch(e.target.value)} />
-            <Select.Root value={source || "all"} onValueChange={(v) => setSource(v === "all" ? "" : v)}>
-              <Select.Trigger />
-              <Select.Content><Select.Item value="all">{t("全部来源")}</Select.Item><Select.Item value="astrobox">{t("官方")}</Select.Item><Select.Item value="bandbbs">BandBBS</Select.Item></Select.Content>
-            </Select.Root>
+            <TextField.Root
+              placeholder={t("全库搜索 key / 标题 / 作者 / 标签")}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
             <Select.Root value={itemStatus || "all"} onValueChange={(v) => setItemStatus(v === "all" ? "" : v)}>
               <Select.Trigger />
               <Select.Content><Select.Item value="all">{t("全部状态")}</Select.Item><Select.Item value="active">active</Select.Item><Select.Item value="stale">stale</Select.Item><Select.Item value="unavailable">unavailable</Select.Item></Select.Content>
@@ -952,26 +1049,41 @@ function CatalogAndWeightTab() {
           </div>
         }
       >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="text-xs text-white/45">
-              <tr><th className="px-2 py-2">{t("资源")}</th><th className="px-2 py-2">{t("来源")}</th><th className="px-2 py-2">{t("AI 标签")}</th><th className="px-2 py-2">{t("状态")}</th><th /></tr>
-            </thead>
-            <tbody>
-              {filteredItems.map((item) => (
-                <tr key={item.key} className="border-t border-white/5">
-                  <td className="max-w-[280px] px-2 py-3"><div className="truncate text-white">{item.title || item.key}</div><Code variant="ghost" className="max-w-full truncate">{item.key}</Code></td>
-                  <td className="px-2 py-3"><Badge color={item.source === "bandbbs" ? "orange" : "blue"}>{item.source}</Badge></td>
-                  <td className="max-w-[260px] px-2 py-3"><FeatureList features={item.aiFeatures} /></td>
-                  <td className="px-2 py-3 text-xs text-white/60">{item.hidden ? "hidden" : item.status}</td>
-                  <td className="px-2 py-3 text-right">
-                    <Button size="1" variant="soft" onClick={async () => { try { setSelected(await FeedAdminApi.item(item.key)); } catch (err) { toast.error(errorMessage(err)); } }}>{t("详情")}</Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {itemsQuery.isPending ? (
+          <div className="grid min-h-[180px] place-items-center"><Spinner /></div>
+        ) : itemsQuery.isError ? (
+          <div className="py-6 text-center text-sm text-red-300">{errorMessage(itemsQuery.error)}</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="text-xs text-white/45">
+                <tr><th className="px-2 py-2">{t("资源")}</th><th className="px-2 py-2">{t("类型")}</th><th className="px-2 py-2">{t("AI 标签")}</th><th className="px-2 py-2">{t("状态")}</th><th /></tr>
+              </thead>
+              <tbody>
+                {catalogItems.map((item) => (
+                  <tr key={item.key} className="border-t border-white/5">
+                    <td className="max-w-[280px] px-2 py-3"><div className="truncate text-white">{item.title || item.key}</div><Code variant="ghost" className="max-w-full truncate">{item.key}</Code></td>
+                    <td className="px-2 py-3"><Badge color="blue">{item.resourceType || "resource"}</Badge></td>
+                    <td className="max-w-[260px] px-2 py-3"><FeatureList features={item.aiFeatures} /></td>
+                    <td className="px-2 py-3 text-xs text-white/60">{item.hidden ? "hidden" : item.status}</td>
+                    <td className="px-2 py-3 text-right">
+                      <Button size="1" variant="soft" onClick={async () => { try { setSelected(await FeedAdminApi.item(item.key)); } catch (err) { toast.error(errorMessage(err)); } }}>{t("详情")}</Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!catalogItems.length && <div className="py-10 text-center text-sm text-white/45">{t("没有匹配资源，请尝试更换关键词或清除来源/状态筛选")}</div>}
+            <div className="mt-3 flex items-center justify-between text-xs text-white/55">
+              <span>{itemsQuery.isFetching ? t("正在全库检索…") : `${t("本页展示")} ${catalogItems.length} ${t("条")}`}</span>
+              <div className="flex items-center gap-2">
+                <Button size="1" variant="soft" disabled={page <= 1 || itemsQuery.isFetching} onClick={() => setPage((p) => Math.max(1, p - 1))}>{t("上一页")}</Button>
+                <span>{t("第")} {page} {t("页")}</span>
+                <Button size="1" variant="soft" disabled={!hasMoreItems || itemsQuery.isFetching} onClick={() => setPage((p) => p + 1)}>{t("下一页")}</Button>
+              </div>
+            </div>
+          </div>
+        )}
       </Panel>
       <Panel title={t("失败 / 待处理任务")}>
         <div className="grid gap-2">
@@ -981,9 +1093,12 @@ function CatalogAndWeightTab() {
               {job.state === "failed" && <Button size="1" variant="soft" onClick={() => void retry(job)} disabled={!!action}>{action === job._id ? <Spinner /> : t("重试")}</Button>}
             </div>
           ))}
+          {!jobs.some((job) => job.state === "failed" || job.kind === "enrich") && (
+            <div className="py-4 text-center text-xs text-white/45">{t("暂无异常或待处理任务")}</div>
+          )}
         </div>
       </Panel>
-      {selected && <ItemDetail item={selected} onClose={() => setSelected(null)} onRefresh={async () => { await load(); setSelected(await FeedAdminApi.item(selected.key)); }} />}
+      {selected && <ItemDetail item={selected} onClose={() => setSelected(null)} onRefresh={async () => { await loadMeta(); await itemsQuery.refetch(); setSelected(await FeedAdminApi.item(selected.key)); }} />}
     </div>
   );
 }
@@ -1023,6 +1138,9 @@ function WeightPanel() {
         </form>
         <label className="flex gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => { setActive(e.target.checked); setPage(1); }} />{t("只看有权重调整的内容")}</label>
       </div>
+      <p className="mb-3 text-xs text-white/55">
+        {t("说明：创作者推流与编辑调整相加后封顶 ±30%。编辑调整可填负值进行降权、填 0 清除；若内容在「内容治理台」被设为 blocked/removed，加权不会使其重新进入推荐流。")}
+      </p>
       {rows.isPending ? <Spinner /> : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[580px] text-left text-sm">
