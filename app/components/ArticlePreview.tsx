@@ -94,15 +94,15 @@ export function ArticlePreview({ article }: { article: CreateArticlePayload }) {
       ))}
     </div>
     {mode === "detail" ? <article className="max-h-[65vh] min-w-0 overflow-auto break-words rounded-xl bg-[var(--color-panel-solid)] p-3">
-      <div className="relative mb-6 h-80 w-full overflow-hidden rounded-[20px] bg-black/15 text-white">
+      <div className="relative mb-6 aspect-[16/9] w-full overflow-hidden rounded-[20px] bg-black/15 text-white">
         {cover && <img src={cover} alt={article.title} referrerPolicy="no-referrer"
           className="absolute -inset-2 h-[calc(100%+16px)] w-[calc(100%+16px)] min-w-[calc(100%+16px)] object-cover" />}
         <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-        <BlurEffect position="bottom" intensity={72} className="pointer-events-none absolute inset-x-0 bottom-0 h-40" />
-        <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col p-5">
+        <BlurEffect position="bottom" intensity={72} className="pointer-events-none absolute inset-x-0 bottom-0 h-32 sm:h-40" />
+        <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col p-4 sm:p-5">
           <span className="mb-px text-xs text-white/50">{article.tag}</span>
-          <h1 className="mb-1 text-2xl font-bold leading-tight">{article.title}</h1>
-          <p className="text-xs text-white/75">{article.subtitle || article.introduction}</p>
+          <h1 className="mb-1 text-xl sm:text-2xl font-bold leading-tight">{article.title}</h1>
+          <p className="text-xs text-white/75 line-clamp-2">{article.subtitle || article.introduction}</p>
         </div>
       </div>
       {Object.keys(article.translations ?? {}).some(lang => article.translations?.[lang]?.bodyMarkdown) && (
