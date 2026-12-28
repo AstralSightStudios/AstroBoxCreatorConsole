@@ -23,8 +23,10 @@ import PageHeader from "~/components/page-header";
 import Page from "~/layout/page";
 import { listAdminEvents, reviewAdminEvent } from "~/api/astrobox/events";
 import {
+  listAdminArticleBoosts,
   listAdminArticles,
   reviewAdminArticle,
+  reviewAdminArticleBoost,
   setAdminArticleRecommendBlocked,
 } from "~/api/astrobox/articles";
 import {
@@ -37,11 +39,14 @@ export default function AdminCommunityPage() {
   const queryClient = useQueryClient();
   const [eventStatus, setEventStatus] = useState("pending");
   const [articleStatus, setArticleStatus] = useState("pending");
+  const [boostStatus, setBoostStatus] = useState("pending_review");
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [articleRejectReasons, setArticleRejectReasons] = useState<Record<string, string>>({});
+  const [boostRejectReasons, setBoostRejectReasons] = useState<Record<string, string>>({});
   const [notesPage, setNotesPage] = useState(1);
   const [eventsPage, setEventsPage] = useState(1);
   const [articlesPage, setArticlesPage] = useState(1);
+  const [boostsPage, setBoostsPage] = useState(1);
   const [blockedFilter, setBlockedFilter] = useState<"all" | "0" | "1">("all");
 
   const eventsQuery = useQuery({
@@ -52,6 +57,11 @@ export default function AdminCommunityPage() {
   const articlesQuery = useQuery({
     queryKey: ["admin-articles", articleStatus, articlesPage],
     queryFn: () => listAdminArticles(articleStatus, articlesPage),
+  });
+
+  const articleBoostsQuery = useQuery({
+    queryKey: ["admin-article-boosts", boostStatus, boostsPage],
+    queryFn: () => listAdminArticleBoosts(boostStatus, boostsPage),
   });
 
   const notesQuery = useQuery({
@@ -74,6 +84,29 @@ export default function AdminCommunityPage() {
     onSuccess: (_, vars) => {
       toast.success(vars.decision === "approved" ? t("已通过该专题投稿") : t("已驳回该专题投稿"));
       void queryClient.invalidateQueries({ queryKey: ["admin-articles"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("审核失败")),
+  });
+
+  const reviewArticleBoostMutation = useMutation({
+    mutationFn: ({
+      authorId,
+      boostId,
+      decision,
+      reason,
+    }: {
+      authorId: string;
+      boostId: string;
+      decision: "approved" | "rejected";
+      reason?: string;
+    }) => reviewAdminArticleBoost(authorId, boostId, { decision, reason }),
+    onSuccess: (_, vars) => {
+      toast.success(
+        vars.decision === "approved"
+          ? t("已通过该文章推流申请，推流已开始生效")
+          : t("已驳回该文章推流申请，额度已退回"),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["admin-article-boosts"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("审核失败")),
   });
@@ -119,6 +152,7 @@ export default function AdminCommunityPage() {
 
   const events = eventsQuery.data?.items ?? [];
   const articles = articlesQuery.data?.items ?? [];
+  const articleBoosts = articleBoostsQuery.data?.items ?? [];
   const notes = notesQuery.data?.items ?? [];
 
   return (
@@ -133,7 +167,8 @@ export default function AdminCommunityPage() {
       <Tabs.Root defaultValue="events">
         <Tabs.List>
           <Tabs.Trigger value="events">{t("Event 审核")}</Tabs.Trigger>
-          <Tabs.Trigger value="articles">{t("专题投稿审核")}</Tabs.Trigger>
+          <Tabs.Trigger value="article-boosts">{t("文章推流审核")}</Tabs.Trigger>
+          <Tabs.Trigger value="articles">{t("专题文章治理")}</Tabs.Trigger>
           <Tabs.Trigger value="notes">{t("笔记推荐池治理")}</Tabs.Trigger>
         </Tabs.List>
 
@@ -249,6 +284,155 @@ export default function AdminCommunityPage() {
           </Flex>
         </Tabs.Content>
 
+        <Tabs.Content value="article-boosts">
+          <Flex direction="column" gap="3" mt="4">
+            <Flex justify="between" align="center" gap="2" wrap="wrap">
+              <Text size="2" color="gray">
+                {t("专题文章经 AI 初审可直接发布，但能否上推流（Boost）需人工审核。通过后从通过时刻起开始计时。")}
+              </Text>
+              <Select.Root
+                value={boostStatus}
+                onValueChange={(value) => {
+                  setBoostStatus(value);
+                  setBoostsPage(1);
+                }}
+              >
+                <Select.Trigger />
+                <Select.Content>
+                  <Select.Item value="pending_review">{t("待审核")}</Select.Item>
+                  <Select.Item value="active">{t("推流中")}</Select.Item>
+                  <Select.Item value="rejected">{t("已驳回")}</Select.Item>
+                  <Select.Item value="ended">{t("已结束")}</Select.Item>
+                  <Select.Item value="all">{t("全部状态")}</Select.Item>
+                </Select.Content>
+              </Select.Root>
+            </Flex>
+
+            <Flex align="center" gap="2">
+              <Button disabled={boostsPage === 1} onClick={() => setBoostsPage(boostsPage - 1)}>{t("上一页")}</Button>
+              {boostsPage}
+              <Button disabled={!articleBoostsQuery.data?.more} onClick={() => setBoostsPage(boostsPage + 1)}>{t("下一页")}</Button>
+            </Flex>
+
+            {articleBoostsQuery.isLoading ? (
+              <Flex justify="center" py="8">
+                <Spinner size="3" />
+              </Flex>
+            ) : articleBoosts.length === 0 ? (
+              <Card size="3">
+                <Text size="2" color="gray">{t("当前筛选下暂无文章推流申请。")}</Text>
+              </Card>
+            ) : (
+              articleBoosts.map((boost) => (
+                <Card key={boost.id} size="2">
+                  <Flex direction="column" gap="3">
+                    <Flex gap="4" wrap="wrap" align="start">
+                      {boost.article?.coverUrl && (
+                        <img
+                          src={boost.article.coverUrl}
+                          alt={boost.article.title}
+                          className="size-24 shrink-0 rounded-xl bg-white/5 object-contain"
+                        />
+                      )}
+                      <Flex direction="column" gap="1.5" className="min-w-0 flex-1">
+                        <Flex gap="2" align="center" wrap="wrap">
+                          <Badge
+                            color={
+                              boost.status === "pending_review"
+                                ? "amber"
+                                : boost.status === "active"
+                                  ? "green"
+                                  : boost.status === "rejected"
+                                    ? "red"
+                                    : "gray"
+                            }
+                          >
+                            {boost.status === "pending_review"
+                              ? t("待审核")
+                              : boost.status === "active"
+                                ? t("推流中")
+                                : boost.status === "rejected"
+                                  ? t("已驳回")
+                                  : t("已结束")}
+                          </Badge>
+                          <Badge color="indigo" variant="soft">
+                            +{Math.round(boost.weight * 100)}% · {boost.durationDays} {t("天")}
+                          </Badge>
+                          {boost.article?.tag && <Badge color="gray">{boost.article.tag}</Badge>}
+                          <Text size="1" color="gray">
+                            {t("申请人：")}{boost.authorName}
+                          </Text>
+                        </Flex>
+                        <Heading size="4">{boost.article?.title ?? boost.articleId ?? boost.id}</Heading>
+                        {boost.article?.introduction && (
+                          <Text size="2" color="gray">{boost.article.introduction}</Text>
+                        )}
+                        {boost.note && (
+                          <Text size="1" color="gray">{t("备注：")}{boost.note}</Text>
+                        )}
+                        {boost.reviewReason && (
+                          <Text size="1" color="red">{t("审核意见：")}{boost.reviewReason}</Text>
+                        )}
+                      </Flex>
+                    </Flex>
+                    {boost.article && (
+                      <details>
+                        <summary className="cursor-pointer text-sm">{t("展开查看专题正文")}</summary>
+                        <Text size="2" className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg bg-white/4 p-3">
+                          {boost.article.bodyMarkdown}
+                        </Text>
+                      </details>
+                    )}
+                    {boost.status === "pending_review" && (
+                      <Flex gap="2" align="center" wrap="wrap">
+                        <TextField.Root
+                          className="min-w-[200px] flex-1"
+                          placeholder={t("驳回原因（可选）")}
+                          value={boostRejectReasons[boost.id] ?? ""}
+                          onChange={(e) =>
+                            setBoostRejectReasons((prev) => ({
+                              ...prev,
+                              [boost.id]: e.target.value,
+                            }))
+                          }
+                        />
+                        <Button
+                          color="green"
+                          disabled={reviewArticleBoostMutation.isPending}
+                          onClick={() =>
+                            reviewArticleBoostMutation.mutate({
+                              authorId: boost.authorId,
+                              boostId: boost.id,
+                              decision: "approved",
+                            })
+                          }
+                        >
+                          <CheckIcon size={14} weight="bold" /> {t("通过并生效")}
+                        </Button>
+                        <Button
+                          color="red"
+                          variant="soft"
+                          disabled={reviewArticleBoostMutation.isPending}
+                          onClick={() =>
+                            reviewArticleBoostMutation.mutate({
+                              authorId: boost.authorId,
+                              boostId: boost.id,
+                              decision: "rejected",
+                              reason: boostRejectReasons[boost.id],
+                            })
+                          }
+                        >
+                          <XIcon size={14} weight="bold" /> {t("驳回")}
+                        </Button>
+                      </Flex>
+                    )}
+                  </Flex>
+                </Card>
+              ))
+            )}
+          </Flex>
+        </Tabs.Content>
+
         <Tabs.Content value="articles">
           <Flex direction="column" gap="3" mt="4">
             <Flex justify="end">
@@ -330,7 +514,7 @@ export default function AdminCommunityPage() {
                       />
                       <Button
                         color="green"
-                        disabled={reviewArticleMutation.isPending || article.status !== "pending"}
+                        disabled={reviewArticleMutation.isPending || article.status === "approved"}
                         onClick={() =>
                           reviewArticleMutation.mutate({
                             updatedAt: article.updatedAt,
@@ -339,11 +523,11 @@ export default function AdminCommunityPage() {
                           })
                         }
                       >
-                        <CheckIcon size={14} weight="bold" /> {t("通过")}</Button>
+                        <CheckIcon size={14} weight="bold" /> {article.status === "rejected" ? t("恢复发布") : t("通过")}</Button>
                       <Button
                         color="red"
                         variant="soft"
-                        disabled={reviewArticleMutation.isPending || article.status !== "pending"}
+                        disabled={reviewArticleMutation.isPending || article.status === "rejected"}
                         onClick={() =>
                           reviewArticleMutation.mutate({
                             updatedAt: article.updatedAt,
@@ -353,7 +537,7 @@ export default function AdminCommunityPage() {
                           })
                         }
                       >
-                        <XIcon size={14} weight="bold" /> {t("驳回")}</Button>
+                        <XIcon size={14} weight="bold" /> {article.status === "approved" ? t("下架驳回") : t("驳回")}</Button>
                       {article.status === "approved" && (
                         <Button
                           color={article.recommendBlocked ? "green" : "amber"}

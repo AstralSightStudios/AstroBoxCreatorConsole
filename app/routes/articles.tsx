@@ -140,8 +140,18 @@ export default function ArticlesPage() {
       const saved = await updateMyArticle(editing, payload);
       return submitImmediately ? submitMyArticle(editing) : saved;
     },
-    onSuccess: (_, submitImmediately) => {
-      toast.success(submitImmediately ? (sandbox ? "已发布到测试环境" : t("专题已提交审核，一般会在 48 小时内审核完毕")) : t("已保存为草稿"));
+    onSuccess: (res, submitImmediately) => {
+      if (!submitImmediately) {
+        toast.success(t("已保存为草稿"));
+      } else if (res.item.status === "approved") {
+        toast.success(sandbox ? "已发布到测试环境" : t("文章已通过 AI 初审并发布，如需推流可在「内容推流」提交审核"));
+      } else if (res.item.status === "rejected") {
+        toast.error(res.item.reviewReason || t("文章未通过 AI 安全初审，请修改后重试"));
+        void queryClient.invalidateQueries({ queryKey: ["my-articles"] });
+        return;
+      } else {
+        toast.success(t("文章已转入人工审核，请耐心等待"));
+      }
       setDialogOpen(false);
       setTitle("");
       setSubtitle("");
@@ -157,8 +167,14 @@ export default function ArticlesPage() {
 
   const submitMutation = useMutation({
     mutationFn: (id: string) => submitMyArticle(id),
-    onSuccess: () => {
-      toast.success((sandbox ? "已发布到测试环境" : t("已提交审核，一般会在 48 小时内审核完毕")));
+    onSuccess: (res) => {
+      if (res.item.status === "approved") {
+        toast.success(sandbox ? "已发布到测试环境" : t("文章已通过 AI 初审并发布"));
+      } else if (res.item.status === "rejected") {
+        toast.error(res.item.reviewReason || t("文章未通过 AI 安全初审，请修改后重试"));
+      } else {
+        toast.success(t("文章已转入人工审核，请耐心等待"));
+      }
       void queryClient.invalidateQueries({ queryKey: ["my-articles"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("提交失败")),
@@ -233,7 +249,7 @@ export default function ArticlesPage() {
       <div className="flex flex-col gap-4 px-3 pb-8 pt-3 sm:px-5">
         <PageHeader
           title={t("投稿文章")}
-          description={t("所有登录用户均可投稿社区专题，投稿需经审核（一般 48 小时内完成）。正文中引用过的作品将自动反向关联到作品详情页「关联专题」中。")}
+          description={t("所有登录用户均可发布社区专题：文章经 AI 基础安全初审通过后直接发布；如需推流（Boost）则需经人工审核。正文中引用过的作品将自动反向关联到作品详情页「关联专题」中。")}
           icon={<ArticleIcon size={25} className="text-purple-300" />}
           action={
             <Button onClick={() => openEditor()}>
@@ -299,7 +315,7 @@ export default function ArticlesPage() {
                         onClick={() => submitMutation.mutate(article.id)}
                       >
                         <PaperPlaneTiltIcon size={14} />
-                        {(sandbox ? "发布到测试环境" : t("提交审核"))}</Button>
+                        {(sandbox ? "发布到测试环境" : t("发布文章"))}</Button>
                     )}
                     <Button
                       size="2"
@@ -516,12 +532,12 @@ export default function ArticlesPage() {
               <Button variant="soft" onClick={() => setPreview(!preview)}>{preview ? t("收起预览") : t("预览")}</Button>
             </Flex>
             {preview && <ArticlePreview article={{ title, subtitle, tag, introduction, translations, bodyMarkdown, textToBlack, coverUrl, accentColor, resourceIds, pluginNames }} />}
-            {editing && <Text color="amber" size="1">{sandbox ? "保存为草稿后需重新发布。" : t("保存修改会使原投稿退回草稿，重新审核通过后展示。")}</Text>}
+            {editing && <Text color="amber" size="1">{sandbox ? "保存为草稿后需重新发布。" : t("保存修改会使原文章退回草稿，重新通过 AI 初审后发布。")}</Text>}
             {!sandbox && (
               <Flex align="center" gap="1.5">
                 <ClockIcon size={13} className="shrink-0 opacity-60" />
                 <Text size="1" color="gray">
-                  {t("文章提交后需经人工审核，一般会在 48 小时内审核完毕，通过后将在社区展示。")}
+                  {t("文章经 AI 安全初审通过后直接发布；如需使用推流（Boost）功能，需在「内容推流」提交人工审核。")}
                 </Text>
               </Flex>
             )}
@@ -540,7 +556,7 @@ export default function ArticlesPage() {
                 disabled={!canSubmit || createMutation.isPending}
                 onClick={() => createMutation.mutate(true)}
               >
-                {sandbox ? "发布到测试环境" : t("直接提交审核")}</Button>
+                {sandbox ? "发布到测试环境" : t("立即发布")}</Button>
             </Flex>
           </Flex>
         </Dialog.Content>

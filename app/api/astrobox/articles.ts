@@ -24,6 +24,8 @@ export interface CommunityArticleItem {
     pluginNames: string[];
     status?: ArticleStatus;
     reviewReason?: string | null;
+    aiReviewStatus?: "passed" | "rejected" | "manual" | "skipped" | null;
+    aiReviewReason?: string | null;
     recommendBlocked?: boolean;
     publishedAt: string;
     createdAt: string;
@@ -112,5 +114,67 @@ export function setAdminArticleRecommendBlocked(articleId: string, blocked: bool
         "POST",
         undefined,
         { blocked },
+    );
+}
+
+export interface AdminArticleBoostItem {
+    id: string;
+    targetType: "article";
+    authorId: string;
+    authorName: string;
+    authorAvatar?: string;
+    articleId: string | null;
+    weight: number;
+    durationDays: number;
+    creditUnits: number;
+    startsAt: string;
+    endsAt: string;
+    status: "pending_review" | "active" | "rejected" | "ended";
+    effectiveActive: boolean;
+    note: string;
+    reviewReason?: string | null;
+    reviewedBy?: string | null;
+    reviewedAt?: string | null;
+    createdAt: string;
+    updatedAt: string;
+    article: {
+        id: string;
+        title: string;
+        subtitle?: string;
+        tag: string;
+        introduction: string;
+        coverUrl: string;
+        status: ArticleStatus;
+        recommendBlocked?: boolean;
+        resourceIds: string[];
+        pluginNames: string[];
+        bodyMarkdown: string;
+    } | null;
+}
+
+export function listAdminArticleBoosts(statusFilter = "pending_review", page = 1) {
+    return sendApiRequest<{ items: AdminArticleBoostItem[]; more: boolean }>(
+        `/admin/articles/boosts?status=${encodeURIComponent(statusFilter)}&page=${page}`,
+        "GET",
+    );
+}
+
+export function reviewAdminArticleBoost(
+    authorId: string,
+    boostId: string,
+    payload: { decision: "approved" | "rejected"; reason?: string },
+) {
+    return sendApiRequest<{
+        id: string;
+        status: string;
+        startsAt: string;
+        endsAt: string;
+        reviewReason: string | null;
+        reviewedAt: string | null;
+    }>(
+        `/admin/articles/boosts/${encodeURIComponent(authorId)}/${encodeURIComponent(boostId)}/review`,
+        "POST",
+        undefined,
+        payload,
     );
 }

@@ -11,10 +11,12 @@ export interface ResourceBoostItem {
     weight: number;
     startsAt: string;
     endsAt: string;
-    status: "active" | "ended";
+    status: "pending_review" | "active" | "rejected" | "ended";
     effectiveActive: boolean;
     paused?: boolean;
     note: string;
+    reviewReason?: string | null;
+    reviewedAt?: string | null;
     createdAt: string;
     durationDays?: number;
     creditUnits?: number;

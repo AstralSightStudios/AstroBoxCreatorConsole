@@ -114,9 +114,13 @@ function BoostContent({ account }: { account: string }) {
     mutationFn: createResourceBoost,
     onSuccess: async ({ item }) => {
       updateRecord(item);
-      toast.success(t("已开启推流"), item.canCancel ? {
-        action: { label: t("撤销推流"), onClick: () => setCancelId(item.id) },
-      } : undefined);
+      if (item.status === "pending_review") {
+        toast.success(t("已提交推流审核，审核通过后开始计时并生效"));
+      } else {
+        toast.success(t("已开启推流"), item.canCancel ? {
+          action: { label: t("撤销推流"), onClick: () => setCancelId(item.id) },
+        } : undefined);
+      }
       setNote("");
       requestAnimationFrame(() => activeSection.current?.scrollIntoView({ block: "start" }));
       await refreshBoosts();
@@ -143,8 +147,8 @@ function BoostContent({ account }: { account: string }) {
 
   const targets = targetsQuery.data?.items ?? [];
   const items = data?.items ?? [];
-  const active = items.filter(item => item.effectiveActive);
-  const history = items.filter(item => !item.effectiveActive);
+  const active = items.filter(item => item.effectiveActive || item.status === "pending_review");
+  const history = items.filter(item => !item.effectiveActive && item.status !== "pending_review");
   const cancelling = active.find(item => item.id === cancelId && item.canCancel);
   const targetLabel = targetType === "event" ? t("活动") : targetType === "article" ? t("专题文章") : targetType === "plugin" ? t("插件") : t("作品");
   const selectedDuration = quota?.durationOptions.find((option) => String(option.days) === durationDays);
@@ -159,8 +163,12 @@ function BoostContent({ account }: { account: string }) {
     const unlock = item.reuseAt ?? data?.blockedTargets?.[
       item.targetType === "event" ? `event:${item.eventId}` : item.targetType === "article" ? `article:${item.articleId}` : `${item.targetType ?? "resource"}:${item.resourceId}`
     ];
+    const isPending = item.status === "pending_review";
+    const isRejected = item.status === "rejected";
     const reason = item.cancelUnavailableReason;
-    const withdrawal = item.canCancel && item.cancelDeadlineAt
+    const withdrawal = isPending
+      ? t("待人工审核，审核通过后从通过时刻起开始计时；审核前可随时撤回，不消耗本月撤销次数")
+      : item.canCancel && item.cancelDeadlineAt
       ? t("可在 {1} 前撤销", [dateTime(item.cancelDeadlineAt)])
       : reason === "expired" ? t("已超过撤销时限")
       : reason === "membership" || !eligible ? t("撤销需要有效的创作者会员")
@@ -179,25 +187,40 @@ function BoostContent({ account }: { account: string }) {
               <Flex align="center" gap="2" wrap="wrap">
                 <Text weight="medium" className="break-all">{item.resourceName}</Text>
                 <Badge color="gray" variant="outline">{item.targetType === "event" ? t("活动") : item.targetType === "article" ? t("专题") : item.targetType === "plugin" ? t("插件") : t("作品")}</Badge>
-                <Badge color={item.effectiveActive ? "green" : "gray"}>
-                  {item.cancelledAt ? t("已撤销") : item.paused ? t("暂停展示，仍计时") : item.effectiveActive ? t("生效中") : t("已结束")}
+                <Badge color={isPending ? "amber" : isRejected ? "red" : item.effectiveActive ? "green" : "gray"}>
+                  {isPending
+                    ? t("待审核")
+                    : isRejected
+                      ? t("已驳回")
+                      : item.cancelledAt
+                        ? t("已撤销")
+                        : item.paused
+                          ? t("暂停展示，仍计时")
+                          : item.effectiveActive
+                            ? t("生效中")
+                            : t("已结束")}
                 </Badge>
               </Flex>
               <Text size="1" color="gray">
-                {dateTime(item.startsAt)} – {dateTime(item.endsAt)} · +{Math.round(item.weight * 100)}%
-                {item.creditUnits != null ? ` · ${item.cancelledAt ? t("已退回") : t("消耗")} ${credits(item.creditUnits)} ${t("额度")}` : ""}
+                {isPending
+                  ? `${item.durationDays ?? 7} ${t("天")} · +${Math.round(item.weight * 100)}%`
+                  : `${dateTime(item.startsAt)} – ${dateTime(item.endsAt)} · +${Math.round(item.weight * 100)}%`}
+                {item.creditUnits != null ? ` · ${item.cancelledAt || isRejected ? t("已退回") : isPending ? t("预占") : t("消耗")} ${credits(item.creditUnits)} ${t("额度")}` : ""}
               </Text>
-              {item.effectiveActive && <Text size="2" color={item.canCancel ? "amber" : "gray"}>{withdrawal}</Text>}
-              {unlock && Date.parse(unlock) > Date.now() && (
+              {(item.effectiveActive || isPending) && <Text size="2" color={item.canCancel ? "amber" : "gray"}>{withdrawal}</Text>}
+              {isRejected && item.reviewReason && (
+                <Text size="1" color="red">{t("驳回原因：")}{item.reviewReason}</Text>
+              )}
+              {!isRejected && unlock && Date.parse(unlock) > Date.now() && (
                 <Text size="1" color="gray">{t("下次可推流时间为 {1}", [dateTime(unlock)])}</Text>
               )}
               {item.note && <Text size="1" color="gray" className="break-all">{item.note}</Text>}
             </Flex>
           </Flex>
-          {item.effectiveActive && (
+          {(item.effectiveActive || isPending) && (
             <Button size="2" variant="soft" color="amber" disabled={!item.canCancel || mutationPending}
               onClick={() => setCancelId(item.id)}>
-              <StopCircleIcon size={16} />{t("撤销推流")}
+              <StopCircleIcon size={16} />{isPending ? t("撤回申请") : t("撤销推流")}
             </Button>
           )}
         </Flex>
@@ -254,7 +277,7 @@ function BoostContent({ account }: { account: string }) {
               <div className="mt-2 grid gap-2 leading-relaxed text-white/70">
                 <p>{t("四类内容共享近 30 天的次数和额度。额度按天数 × 加权比例计算，到期仍计入用量。同一账号对同一内容从发起时起 30 天内只能推流一次，提前撤销也不会缩短间隔。作品推流也会提高精选笔记的推荐机会。")}</p>
                 <p>{t("3、7 天方案可在 24 小时内直接撤销，14、30 天方案为 48 小时，无需审批。退还次数与额度，撤销次数按 UTC 自然月重置。30 天标准档需 4.5 点，强力档需 6.6 点，超过 CreatorPlus 上限。")}</p>
-                <p>{t("多人推流与编辑调整合计最多加权 30%，不保证曝光量。")}</p>
+                <p>{t("推流内容在推荐流中将优先于普通推送展示。专题文章的推流申请需经管理员或版主审核后才会开始计时生效，若被驳回将自动退回次数与额度。")}</p>
               </div>
             </details>
             <SegmentedControl.Root
@@ -344,6 +367,9 @@ function BoostContent({ account }: { account: string }) {
             </Flex>
             <Flex gap="3" wrap="wrap" aria-live="polite">
               <Text size="2" color={cost > quota.credits.remaining ? "red" : "gray"}>{t("本次消耗")} {credits(cost)} {t("额度")}</Text>
+              {targetType === "article" && (
+                <Text size="2" color="amber">{t("专题文章推流需经人工审核，通过后才会开始计时生效；驳回自动退回额度。")}</Text>
+              )}
               <Text size="1" color="gray">{t("内容下架、修改待审或停止推荐期间仍计时，不补偿。")}</Text>
               {selectedDuration && <Text size="2" color={quota.cancellations.remaining ? "gray" : "amber"}>
                 {quota.cancellations.remaining ? t("发起后 {1} 小时内可撤销", [selectedDuration.cancelWithinDays * 24]) : t("本月撤销次数已用完")}
