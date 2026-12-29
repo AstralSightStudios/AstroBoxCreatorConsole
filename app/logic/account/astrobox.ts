@@ -202,6 +202,20 @@ export function persistAstroboxAccount(
     token: string,
     refreshToken?: string,
 ) {
+    const additionalProps = (profile?.additionalProperties ?? {}) as Record<string, unknown>;
+    const rawGithub =
+        typeof profile?.github === "string"
+            ? profile.github.trim()
+            : typeof additionalProps.oauth_GitHub_id === "string"
+              ? additionalProps.oauth_GitHub_id.trim()
+              : "";
+    const rawGithubUsername =
+        typeof additionalProps.oauth_GitHub_username === "string"
+            ? additionalProps.oauth_GitHub_username.trim()
+            : rawGithub && !/^\d+$/.test(rawGithub)
+              ? rawGithub
+              : "";
+
     const account: AstroboxAccount = {
         avatar: profile?.avatar ?? "",
         name:
@@ -220,6 +234,8 @@ export function persistAstroboxAccount(
         roles: Array.isArray(profile?.roles)
             ? profile.roles.filter((role: unknown): role is string => typeof role === "string")
             : [],
+        github: rawGithub,
+        githubUsername: rawGithubUsername,
         activeSocialBan: profile?.activeSocialBan ?? null,
     };
 

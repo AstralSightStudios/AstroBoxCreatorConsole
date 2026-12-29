@@ -11,6 +11,10 @@ export interface AstroboxAccount {
     token: string;
     refreshToken: string;
     roles: string[];
+    /** AstroBox 账号在服务端绑定的 GitHub 标识（通常为数字 userId；"" 表示确认未绑定，undefined 表示尚未同步） */
+    github?: string;
+    /** AstroBox 账号在服务端绑定的 GitHub 用户名（若 Casdoor 扩展字段返回） */
+    githubUsername?: string;
     activeSocialBan?: {
         id: string;
         reason: string;
@@ -19,6 +23,8 @@ export interface AstroboxAccount {
 }
 
 export interface GithubAccount {
+    /** GitHub 数字用户 ID（用于与 AstroBox 绑定的 GitHub 精确比对，改名也不失效） */
+    id?: string;
     avatar: string;
     username: string;
     name?: string;
@@ -186,12 +192,21 @@ function normalizeState(state: AccountState | undefined): AccountState {
               roles: Array.isArray(state.astrobox.roles)
                   ? state.astrobox.roles.filter((role): role is string => typeof role === "string")
                   : [],
+              ...(state.astrobox.github !== undefined
+                  ? { github: state.astrobox.github.trim() }
+                  : {}),
+              ...(state.astrobox.githubUsername !== undefined
+                  ? { githubUsername: state.astrobox.githubUsername.trim() }
+                  : {}),
               activeSocialBan: state.astrobox.activeSocialBan ?? null,
           }
         : undefined;
 
     const github = state.github
         ? {
+              ...(state.github.id !== undefined && String(state.github.id).trim()
+                  ? { id: String(state.github.id).trim() }
+                  : {}),
               avatar: state.github.avatar?.trim() || "",
               username: state.github.username?.trim() || "",
               name: state.github.name?.trim() || state.github.username,
@@ -390,26 +405,123 @@ export function getAstroboxToken(): string | undefined {
     return loadAccountState().astrobox?.token || undefined;
 }
 
-function detectEmbeddedRuntimeForGate(): boolean {
-    if (typeof window === "undefined") return false;
-    try {
-        const params = new URLSearchParams(window.location.search);
-        if (params.get("ab_embed") === "1") return true;
-        return window.parent !== window;
-    } catch {
-        return false;
+export type GithubBindingStatus =
+    | "matched"
+    | "missing_astrobox"
+    | "missing_github"
+    | "astrobox_unbound"
+    | "pending_verification"
+    | "mismatch";
+
+export interface GithubBindingCheckResult {
+    status: GithubBindingStatus;
+    boundGithub?: string;
+    boundGithubUsername?: string;
+    loggedInGithubId?: string;
+    loggedInGithubUsername?: string;
+}
+
+/**
+ * 校验登录的 GitHub 主账号是否与 AstroBox 账号绑定的 GitHub 一致。
+ * AstroBox 的 `github` 字段在 Casdoor 侧通常是数字 ID，也可能存在历史用户名；
+ * 优先按数字 ID 精确比对，其次按用户名忽略大小写比对。
+ */
+export function checkGithubAccountMatchesAstrobox(
+    astrobox: Pick<AstroboxAccount, "token" | "github" | "githubUsername"> | undefined,
+    github: Pick<GithubAccount, "token" | "id" | "username"> | undefined,
+): GithubBindingCheckResult {
+    if (!astrobox?.token?.trim()) {
+        return { status: "missing_astrobox" };
     }
+    if (!github?.token?.trim()) {
+        return { status: "missing_github" };
+    }
+
+    const loggedInGithubId = github.id?.trim() || undefined;
+    const loggedInGithubUsername = github.username?.trim() || undefined;
+    const boundGithub = astrobox.github?.trim();
+    const boundGithubUsername = astrobox.githubUsername?.trim() || undefined;
+
+    // 尚未同步 AstroBox 绑定信息（例如刚从旧本地存储加载，待刷新）
+    if (astrobox.github === undefined && !boundGithubUsername) {
+        return {
+            status: "pending_verification",
+            loggedInGithubId,
+            loggedInGithubUsername,
+        };
+    }
+
+    if (!boundGithub && !boundGithubUsername) {
+        return {
+            status: "astrobox_unbound",
+            loggedInGithubId,
+            loggedInGithubUsername,
+        };
+    }
+
+    // 1. 若绑定的是数字 ID，优先与 GitHub 数字 ID 精确比对
+    if (boundGithub && /^\d+$/.test(boundGithub)) {
+        if (loggedInGithubId) {
+            return {
+                status: loggedInGithubId === boundGithub ? "matched" : "mismatch",
+                boundGithub,
+                boundGithubUsername,
+                loggedInGithubId,
+                loggedInGithubUsername,
+            };
+        }
+        // 旧缓存的 GitHub 账号尚未存 id：若同时有绑定用户名先比对用户名，否则等待补拉 /user
+        if (boundGithubUsername && loggedInGithubUsername) {
+            return {
+                status:
+                    boundGithubUsername.toLowerCase() === loggedInGithubUsername.toLowerCase()
+                        ? "matched"
+                        : "mismatch",
+                boundGithub,
+                boundGithubUsername,
+                loggedInGithubId,
+                loggedInGithubUsername,
+            };
+        }
+        return {
+            status: "pending_verification",
+            boundGithub,
+            boundGithubUsername,
+            loggedInGithubId,
+            loggedInGithubUsername,
+        };
+    }
+
+    // 2. 绑定的是用户名，按用户名忽略大小写比对
+    const targetUsername = boundGithubUsername || boundGithub;
+    if (targetUsername && loggedInGithubUsername) {
+        return {
+            status:
+                targetUsername.toLowerCase() === loggedInGithubUsername.toLowerCase()
+                    ? "matched"
+                    : "mismatch",
+            boundGithub,
+            boundGithubUsername: targetUsername,
+            loggedInGithubId,
+            loggedInGithubUsername,
+        };
+    }
+
+    return {
+        status: "mismatch",
+        boundGithub,
+        boundGithubUsername,
+        loggedInGithubId,
+        loggedInGithubUsername,
+    };
+}
+
+export function getGithubBindingStatus(state: AccountState): GithubBindingCheckResult {
+    return checkGithubAccountMatchesAstrobox(state.astrobox, state.github);
 }
 
 export function hasRequiredAccounts(state: AccountState): boolean {
-    const hasAstrobox = Boolean(state.astrobox?.token?.trim());
-    if (!hasAstrobox) return false;
-    // 嵌入 AstroBox 客户端时复用宿主 AstroBox 账号即可进入控制台，
-    // GitHub 仅在涉及仓库 PR/审核操作时按需授权，不阻断社区/分析/测试分发等能力。
-    if (detectEmbeddedRuntimeForGate()) {
-        return true;
-    }
-    return Boolean(state.github?.token?.trim());
+    return getGithubBindingStatus(state).status === "matched";
 }
 
 export function upsertAstroboxAccountFromHost(session: {
@@ -419,11 +531,23 @@ export function upsertAstroboxAccountFromHost(session: {
     email?: string | null;
     avatar?: string | null;
     plan?: string | null;
+    githubId?: string | null;
+    githubUsername?: string | null;
 }) {
     const token = session.token.trim();
     if (!token) return false;
     const state = loadAccountState();
     const prev = state.astrobox;
+    const resolvedGithub =
+        session.githubId !== undefined
+            ? (session.githubId?.trim() ?? "")
+            : session.githubUsername !== undefined
+              ? (session.githubUsername?.trim() ?? "")
+              : prev?.github;
+    const resolvedGithubUsername =
+        session.githubUsername !== undefined
+            ? (session.githubUsername?.trim() ?? "")
+            : prev?.githubUsername;
     const next: AccountState = {
         ...state,
         activeProvider: state.activeProvider ?? "astrobox",
@@ -436,6 +560,10 @@ export function upsertAstroboxAccountFromHost(session: {
             token,
             refreshToken: prev?.refreshToken || "",
             roles: prev?.roles ?? [],
+            ...(resolvedGithub !== undefined ? { github: resolvedGithub } : {}),
+            ...(resolvedGithubUsername !== undefined
+                ? { githubUsername: resolvedGithubUsername }
+                : {}),
             activeSocialBan: prev?.activeSocialBan ?? null,
         },
     };

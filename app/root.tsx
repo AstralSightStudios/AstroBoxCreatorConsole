@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router";
-import { Button, Flex, Heading, Theme } from "@radix-ui/themes";
+import { Button, Flex, Heading, Spinner, Theme } from "@radix-ui/themes";
 import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { CONSOLE_THEME_PROPS } from "./components/ConsoleTheme";
 import UiScaleShell from "./components/UiScaleShell";
@@ -35,6 +35,7 @@ import BroadcastDialogHost from "./components/announcement/BroadcastDialogHost";
 import AfdianMessageNotificationHost from "./components/afdian/AfdianMessageNotificationHost";
 import AfdianAiAutoReplyHost from "./components/afdian/AfdianAiAutoReplyHost";
 import { refreshAstroboxAccount } from "./logic/account/astrobox";
+import { ensurePrimaryGithubIdentity } from "./logic/account/github";
 import { loadStartupPage } from "./config/startupPage";
 import {
     markStartupRedirectApplied,
@@ -47,7 +48,11 @@ import InboxDrawer from "./components/inbox/InboxDrawer";
 import { Toaster } from "sonner";
 import { useUiScaleViewport } from "./components/UiScaleContext";
 import SessionExpiredPrompt from "./components/session-expired-prompt";
-import { hasRequiredAccounts, useAccountState } from "./logic/account/store";
+import {
+    getGithubBindingStatus,
+    hasRequiredAccounts,
+    useAccountState,
+} from "./logic/account/store";
 
 function InboxDrawerHost() {
   const { open, closeInbox, reuseHistoryEntry } = useInboxDrawer();
@@ -135,12 +140,18 @@ export default function RootLayout() {
     const location = useLocation();
     const frozenOutlet = useFrozenOutlet();
     const accounts = useAccountState();
+    const bindingCheck = getGithubBindingStatus(accounts);
     const canUseConsole = hasRequiredAccounts(accounts);
     const isWelcome = location.pathname === "/welcome";
+    const embedState = useAbEmbedState();
+    // 嵌入模式等待宿主水合存储与会话，或旧缓存正在补拉绑定/GitHub ID 时先展示加载态，避免误踢回 /welcome。
+    const awaitingSessionHydration =
+        (embedState.embedded && !embedState.sessionReady) ||
+        bindingCheck.status === "pending_verification";
     // 未登录时只保留欢迎页与内置登录页；设置（含退出登录后）一律回到欢迎页，
     // 设置内容改由欢迎页的设置抽屉承载。
     const isSetupPage = isWelcome || location.pathname === "/login";
-    const needsLogin = !canUseConsole && !isSetupPage;
+    const needsLogin = !awaitingSessionHydration && !canUseConsole && !isSetupPage;
     // 启动页：仅在本次启动首次落到概览页时跳转一次（登录完成后落地也走这里）。
     const startupRedirectPath = resolveStartupRedirectPath({
         pathname: location.pathname,
@@ -149,8 +160,13 @@ export default function RootLayout() {
     });
 
     const navigate = useNavigate();
-    const embedState = useAbEmbedState();
     const hideAfdian = shouldHideAfdianInEmbed(embedState);
+
+    useEffect(() => {
+        if (accounts.github?.token?.trim() && !accounts.github.id) {
+            void ensurePrimaryGithubIdentity();
+        }
+    }, [accounts.github?.token, accounts.github?.id]);
     const [verifiedToken, setVerifiedToken] = useState("");
     const token = accounts.astrobox?.token;
     useEffect(() => {
@@ -264,7 +280,16 @@ export default function RootLayout() {
                         {!hideAfdian && <AfdianAiAutoReplyHost />}
                     </>
                 )}
-                {needsLogin ? (
+                {awaitingSessionHydration ? (
+                    <Flex
+                        align="center"
+                        justify="center"
+                        height="100%"
+                        width="100%"
+                    >
+                        <Spinner size="3" />
+                    </Flex>
+                ) : needsLogin ? (
                     <Navigate to="/welcome" replace />
                 ) : isBlockedAfdianRoute || !sandboxPage(location.pathname) ? (
                     <Navigate to="/" replace />

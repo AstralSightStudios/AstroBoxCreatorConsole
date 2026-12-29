@@ -2,21 +2,21 @@ import { useSyncExternalStore } from "react";
 import { GITHUB_OAUTH_CONFIG } from "~/config/github";
 import {
     buildGithubAccountFromToken,
-    finalizeGithubLogin,
     pollGithubDeviceSession,
     startGithubDeviceSession,
     type GithubDeviceSession,
 } from "./github";
 import {
     addGithubReader,
+    checkGithubAccountMatchesAstrobox,
     loadAccountState,
+    setGithubAccount,
     type GithubReaderAccount,
 } from "./store";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { refreshAstroboxAccount } from "./astrobox";
 import {
     flushAbHostStorage,
     isAbEmbeddedRuntime,
-    openExternalUrlViaAbHost,
 } from "~/logic/ab-embed-bridge";
 
 export type { GithubDeviceSession };
@@ -113,23 +113,8 @@ export async function startGithubLogin(
             status: "waiting",
             target,
             session,
-            statusMessage: "等待授权...",
+            statusMessage: "请先复制授权码，再前往 GitHub 完成授权。",
         });
-
-        const linkToOpen = session.verificationUriComplete || session.verificationUri;
-        if (linkToOpen) {
-            const openedViaHost = isAbEmbeddedRuntime()
-                ? await openExternalUrlViaAbHost(linkToOpen)
-                : false;
-            if (!openedViaHost) {
-                try {
-                    await openUrl(linkToOpen);
-                } catch (e) {
-                    console.warn("Failed to open URL via Tauri opener, trying window.open", e);
-                    window.open(linkToOpen, "_blank", "noopener,noreferrer");
-                }
-            }
-        }
 
         abortController?.abort();
         abortController = new AbortController();
@@ -176,7 +161,35 @@ export async function startGithubLogin(
         }
 
         updateState({ statusMessage: "Loading GitHub Account Info..." });
-        await finalizeGithubLogin(token);
+        const account = await buildGithubAccountFromToken(token, {
+            includeEmail: true,
+        });
+
+        // 若 AstroBox 已登录，强制校验主 GitHub 账号与 AstroBox 绑定账号一致；
+        // 若本地尚未同步 AstroBox 绑定字段，先向服务端刷新一次再比对。
+        let astrobox = loadAccountState().astrobox;
+        if (astrobox?.token?.trim() && astrobox.github === undefined && !astrobox.githubUsername) {
+            await refreshAstroboxAccount({ throttleMs: 0 });
+            astrobox = loadAccountState().astrobox;
+        }
+        if (astrobox?.token?.trim()) {
+            const binding = checkGithubAccountMatchesAstrobox(astrobox, account);
+            if (binding.status === "astrobox_unbound") {
+                throw new Error(
+                    "当前 AstroBox 账号尚未绑定 GitHub，请先在 AstroBox 账号设置中绑定 GitHub。",
+                );
+            }
+            if (binding.status === "mismatch") {
+                const expectedHint = binding.boundGithubUsername
+                    ? `（已绑定 @${binding.boundGithubUsername}）`
+                    : "";
+                throw new Error(
+                    `登录的 GitHub 账号（@${account.username}）与 AstroBox 绑定的 GitHub 不一致${expectedHint}，请切换账号后重试。`,
+                );
+            }
+        }
+
+        setGithubAccount(account);
 
         updateState({
             status: "success",

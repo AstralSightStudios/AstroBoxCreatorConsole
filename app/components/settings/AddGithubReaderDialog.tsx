@@ -146,12 +146,6 @@ export default function AddGithubReaderDialog({
       setDeviceSession(session);
       setDeviceStatus("waiting");
 
-      const link = session.verificationUriComplete || session.verificationUri;
-      if (link) {
-        // 不阻塞轮询：自动打开失败时，对话框里的手动按钮仍然可用。
-        openExternal(link);
-      }
-
       const payload = await pollGithubDeviceSession(session, {
         signal: controller.signal,
       });
@@ -257,9 +251,9 @@ export default function AddGithubReaderDialog({
                 ) : deviceStatus === "waiting" && deviceSession ? (
                   <div className="flex flex-col gap-3">
                     <p className="text-sm text-white/60">
-                      {t("在浏览器中输入下面的代码完成 GitHub 授权：")}</p>
+                      {t("请先复制下方授权码，再前往 GitHub 粘贴完成授权：")}</p>
                     <div className="flex items-center gap-2">
-                      <code className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2 text-center text-lg font-semibold tracking-[0.18em] text-white">
+                      <code className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2 text-center text-lg font-semibold tracking-[0.18em] text-white select-all">
                         {deviceSession.userCode}
                       </code>
                       <Button
@@ -277,10 +271,19 @@ export default function AddGithubReaderDialog({
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button
-                        onClick={() => authLink && openExternal(authLink)}
+                        onClick={() => {
+                          void handleCopy(
+                            deviceSession.userCode,
+                            t("已复制授权码，请在新页面粘贴完成授权"),
+                          ).then(() => {
+                            if (authLink) openExternal(authLink);
+                          });
+                        }}
                       >
+                        <CopyIcon size={14} />
+                        {t("复制授权码并前往 GitHub")}
                         <ArrowSquareOutIcon size={14} />
-                        {t("打开授权页面")}</Button>
+                      </Button>
                       <Button
                         variant="soft"
                         onClick={() =>

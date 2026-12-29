@@ -40,6 +40,7 @@ export interface AbHostSessionPayload {
   username?: string | null;
   email?: string | null;
   plan?: string | null;
+  githubId?: string | null;
   githubUsername?: string | null;
   avatar?: string | null;
   token: string | null;
@@ -50,6 +51,8 @@ export interface AbHostSessionPayload {
 export interface AbEmbedState {
   embedded: boolean;
   connected: boolean;
+  /** 宿主持久化存储与账号会话是否已完成首次水合（防止重启首帧被误踢到 /welcome） */
+  sessionReady: boolean;
   hostContext: AbHostContext | null;
   hostGithubUsername: string | null;
 }
@@ -65,9 +68,11 @@ export function isAbEmbeddedRuntime(): boolean {
   }
 }
 
+const initialEmbedded = isAbEmbeddedRuntime();
 let state: AbEmbedState = {
-  embedded: isAbEmbeddedRuntime(),
+  embedded: initialEmbedded,
   connected: false,
+  sessionReady: !initialEmbedded,
   hostContext: null,
   hostGithubUsername: null,
 };
@@ -447,7 +452,10 @@ export async function syncSessionFromAbHost(forceRefresh = false): Promise<boole
       setAstroboxServerUrl(session.apiBaseUrl, { persist: false });
     }
     setState({
-      hostGithubUsername: session?.githubUsername?.trim() || null,
+      hostGithubUsername:
+        session?.githubUsername?.trim() ||
+        session?.githubId?.trim() ||
+        null,
     });
     if (session?.authenticated && session.token) {
       upsertAstroboxAccountFromHost({
@@ -457,6 +465,8 @@ export async function syncSessionFromAbHost(forceRefresh = false): Promise<boole
         email: session.email,
         avatar: session.avatar,
         plan: session.plan,
+        githubId: session.githubId,
+        githubUsername: session.githubUsername,
       });
       void import("~/logic/account/astrobox").then(({ refreshAstroboxAccount }) =>
         refreshAstroboxAccount({ throttleMs: 0 }),
@@ -527,7 +537,14 @@ export function installAbEmbedBridge() {
           connected: true,
           hostContext,
         });
-        void syncSessionFromAbHost(false);
+        void syncSessionFromAbHost(false).finally(() => {
+          void import("~/logic/account/github")
+            .then(({ ensurePrimaryGithubIdentity }) => ensurePrimaryGithubIdentity())
+            .catch(() => undefined)
+            .finally(() => {
+              setState({ sessionReady: true });
+            });
+        });
         return;
       }
       if (name === "host:back_pressed") {
@@ -567,6 +584,13 @@ export function installAbEmbedBridge() {
     kind: "event",
     event: "cc:ready",
   });
+
+  // 兜底超时：若宿主异常未发 host:ready，最多等待 3 秒后放行页面渲染，避免无限白屏
+  setTimeout(() => {
+    if (!state.sessionReady) {
+      setState({ sessionReady: true });
+    }
+  }, 3000);
 }
 
 function subscribe(listener: () => void) {

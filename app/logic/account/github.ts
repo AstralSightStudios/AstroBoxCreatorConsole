@@ -5,7 +5,7 @@ import {
     isAbEmbeddedRuntime,
     requestHttpViaAbHost,
 } from "~/logic/ab-embed-bridge";
-import { setGithubAccount, type GithubAccount } from "./store";
+import { loadAccountState, setGithubAccount, type GithubAccount } from "./store";
 
 const DIRECT_DEVICE_CODE_URL = "https://github.com/login/device/code";
 const DIRECT_TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -415,6 +415,7 @@ export async function buildGithubAccountFromToken(
     );
 
     return {
+        id: profile?.id != null ? String(profile.id) : undefined,
         avatar: profile?.avatar_url ?? "",
         username: profile?.login ?? "",
         name: profile?.name ?? profile?.login ?? "",
@@ -423,6 +424,39 @@ export async function buildGithubAccountFromToken(
         scopes: payload.scopes,
         profileUrl: profile?.html_url,
     };
+}
+
+let primaryIdentityBackfillPromise: Promise<void> | null = null;
+
+/** 为旧版已缓存且缺少数字 id 的 GitHub 主账号补齐 id，确保与 AstroBox 绑定比对可靠。 */
+export function ensurePrimaryGithubIdentity(): Promise<void> {
+    const current = loadAccountState().github;
+    if (!current?.token?.trim() || current.id) {
+        return Promise.resolve();
+    }
+    if (!primaryIdentityBackfillPromise) {
+        primaryIdentityBackfillPromise = fetchGithubProfile(current.token, {
+            includeEmail: false,
+        })
+            .then(({ profile }) => {
+                const latest = loadAccountState().github;
+                if (!latest || latest.token !== current.token) return;
+                if (profile?.id != null) {
+                    setGithubAccount({
+                        ...latest,
+                        id: String(profile.id),
+                        username: profile?.login || latest.username,
+                        name: profile?.name || latest.name,
+                        avatar: profile?.avatar_url || latest.avatar,
+                    });
+                }
+            })
+            .catch(() => undefined)
+            .finally(() => {
+                primaryIdentityBackfillPromise = null;
+            });
+    }
+    return primaryIdentityBackfillPromise;
 }
 
 export async function finalizeGithubLogin(
@@ -466,6 +500,7 @@ export async function validateGithubReaderToken(
     }
 
     return {
+        id: profile?.id != null ? String(profile.id) : undefined,
         avatar: profile?.avatar_url ?? "",
         username: profile.login,
         name: profile?.name ?? profile.login,

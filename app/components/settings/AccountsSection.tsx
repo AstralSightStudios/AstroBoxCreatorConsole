@@ -12,6 +12,7 @@ import {
 } from "@radix-ui/themes";
 import {
   ArrowSquareOutIcon,
+  CopyIcon,
   GithubLogoIcon,
   SignOutIcon,
   WarningIcon,
@@ -31,12 +32,14 @@ import {
   useGithubLoginState,
 } from "~/logic/account/github-login-state";
 import {
+  getGithubBindingStatus,
   logoutAccount,
   removeGithubReader,
   useAccountState,
   type AccountProvider,
   type GithubReaderAccount,
 } from "~/logic/account/store";
+import { refreshAstroboxAccount } from "~/logic/account/astrobox";
 import { useCommunityRepoManageAccess } from "~/logic/account/repo-permission";
 import {
   copyTextViaAbHost,
@@ -63,10 +66,12 @@ import {
 export default function AccountsSection({
   hideCardTitle = false,
   hideNotificationSwitch = false,
+  hideServerNode = false,
   cardClassName = "bg-[var(--gray-a3)]! border-[var(--gray-a5)]!",
 }: {
   hideCardTitle?: boolean;
   hideNotificationSwitch?: boolean;
+  hideServerNode?: boolean;
   cardClassName?: string;
 }) {
   const { t } = useCcI18n();
@@ -91,6 +96,8 @@ export default function AccountsSection({
   const [readerToRemove, setReaderToRemove] =
     useState<GithubReaderAccount | null>(null);
   const [refreshingQuota, setRefreshingQuota] = useState(false);
+  const [refreshingBinding, setRefreshingBinding] = useState(false);
+  const binding = getGithubBindingStatus(accounts);
 
   const githubBusy =
     githubLogin.status === "requesting" || githubLogin.status === "waiting";
@@ -163,18 +170,44 @@ export default function AccountsSection({
     }
   };
 
-  const handleCopyUserCode = async () => {
+  const handleCopyUserCode = async (silent = false): Promise<boolean> => {
     const code = githubSession?.userCode;
-    if (!code) return;
+    if (!code) return false;
     if (embedState.embedded && (await copyTextViaAbHost(code))) {
-      toast.success(t("已复制设备授权码"));
-      return;
+      if (!silent) toast.success(t("已复制授权码"));
+      return true;
     }
     try {
       await navigator.clipboard.writeText(code);
-      toast.success(t("已复制设备授权码"));
+      if (!silent) toast.success(t("已复制授权码"));
+      return true;
     } catch {
-      toast.error(ccT("复制失败，请手动复制"));
+      if (!silent) toast.error(ccT("复制失败，请手动复制"));
+      return false;
+    }
+  };
+
+  const handleCopyAndOpenAuthorization = async () => {
+    const copied = await handleCopyUserCode(true);
+    if (copied) {
+      toast.success(t("已复制授权码，请在新页面粘贴完成授权"));
+    }
+    await handleOpenAuthorization();
+  };
+
+  const handleSwitchMismatchedGithub = () => {
+    cancelGithubLogin();
+    clearGithubQuotas();
+    logoutAccount("github");
+    void startGithubLogin();
+  };
+
+  const handleRefreshBinding = async () => {
+    setRefreshingBinding(true);
+    try {
+      await refreshAstroboxAccount({ throttleMs: 0 });
+    } finally {
+      setRefreshingBinding(false);
     }
   };
 
@@ -191,13 +224,6 @@ export default function AccountsSection({
             <Text color="gray" highContrast>
               {t("账号")}</Text>
           )
-        }
-        description={
-          <Text color="gray">
-            {embedState.embedded
-              ? `已自动复用 AstroBox 客户端账号与服务节点（${activeNodeMeta.label}）。GitHub 仅在提审/管理仓库 PR 时按需授权${embedState.hostGithubUsername ? t("（已绑定 @{1}）", [embedState.hostGithubUsername]) : ""}。`
-              : t("AstroBox 和 GitHub 主账号必须登录；读取账号仅对具备社区仓库审核权限的主账号开放，用于审核者绕过 API 速率限制。")}
-          </Text>
         }
         className={cardClassName}
       >
@@ -218,17 +244,19 @@ export default function AccountsSection({
                   ? accounts.astrobox?.name ||
                     accounts.astrobox?.username ||
                     "AstroBox"
-                  : t("登录后使用数据分析与创作者服务")}
+                  : t("未登录")}
               </p>
             </div>
             {accounts.astrobox?.token?.trim() ? (
-              <Button
-                variant="soft"
-                color="red"
-                onClick={() => setLogoutProvider("astrobox")}
-              >
-                <SignOutIcon size={15} />
-                {t("退出登录")}</Button>
+              !embedState.embedded && (
+                <Button
+                  variant="soft"
+                  color="red"
+                  onClick={() => setLogoutProvider("astrobox")}
+                >
+                  <SignOutIcon size={15} />
+                  {t("退出登录")}</Button>
+              )
             ) : (
               <Button asChild>
                 <Link to="/login">{t("登录 AstroBox")}</Link>
@@ -247,8 +275,18 @@ export default function AccountsSection({
               </p>
               <p className="truncate text-xs text-[var(--gray-11)]">
                 {accounts.github?.token?.trim()
-                  ? t("@{1} · 主账号负责审核/合并；读取账号分摊内容浏览额度", [accounts.github.username])
-                  : t("登录后发布和管理资源；审核者可以添加读取账号分摊额度")}
+                  ? `@${accounts.github.username}`
+                  : (() => {
+                      const hint =
+                        binding.boundGithubUsername ||
+                        (embedState.hostGithubUsername &&
+                        !/^\d+$/.test(embedState.hostGithubUsername)
+                          ? embedState.hostGithubUsername
+                          : "");
+                      return hint
+                        ? t("请登录已绑定的 GitHub 账号 @{1}", [hint])
+                        : t("未登录");
+                    })()}
               </p>
             </div>
             {accounts.github?.token?.trim() ? (
@@ -272,30 +310,98 @@ export default function AccountsSection({
           </div>
 
           {githubSession && (
-            <Flex direction="column" gap="3" px="2" py="3" aria-live="polite">
-              <Text size="2">
-                {t("在浏览器中输入以下代码，完成 GitHub 授权。")}</Text>
-              <Text size="5" weight="bold" asChild>
-                <code>{githubSession.userCode}</code>
+            <Flex
+              direction="column"
+              gap="3"
+              px="3"
+              py="3"
+              my="2"
+              className="rounded-lg border border-white/10 bg-white/[0.04]"
+              aria-live="polite"
+            >
+              <Text size="2" color="gray" highContrast>
+                {t("请先复制下方授权码，再前往 GitHub 粘贴完成授权：")}
               </Text>
-              <Flex gap="3" wrap="wrap">
-                <Button
-                  variant="soft"
-                  onClick={() => void handleOpenAuthorization()}
-                >
-                  <ArrowSquareOutIcon />
-                  {t("打开授权页面")}</Button>
+              <Flex align="center" gap="2">
+                <code className="min-w-0 flex-1 rounded-md border border-white/10 bg-black/30 px-3 py-2 text-center text-lg font-semibold tracking-[0.18em] text-white select-all">
+                  {githubSession.userCode}
+                </code>
                 <Button
                   variant="soft"
                   color="gray"
+                  aria-label={t("复制授权码")}
                   onClick={() => void handleCopyUserCode()}
                 >
-                  {t("复制授权码")}</Button>
+                  <CopyIcon size={15} />
+                  {t("复制")}
+                </Button>
+              </Flex>
+              <Flex gap="2" wrap="wrap">
+                <Button onClick={() => void handleCopyAndOpenAuthorization()}>
+                  <CopyIcon size={15} />
+                  {t("复制授权码并前往 GitHub")}
+                  <ArrowSquareOutIcon size={15} />
+                </Button>
+                <Button
+                  variant="soft"
+                  color="gray"
+                  onClick={() => cancelGithubLogin()}
+                >
+                  {t("取消")}
+                </Button>
               </Flex>
             </Flex>
           )}
+          {binding.status === "mismatch" && (
+            <Callout.Root color="red" role="alert" my="2">
+              <Callout.Icon>
+                <WarningIcon />
+              </Callout.Icon>
+              <Callout.Text>
+                <Flex direction="column" gap="2" align="start">
+                  <Text size="2">
+                    {binding.boundGithubUsername
+                      ? t("当前登录的 GitHub（@{1}）与 AstroBox 绑定的账号（@{2}）不一致，请切换账号后继续。", [
+                          binding.loggedInGithubUsername || "",
+                          binding.boundGithubUsername,
+                        ])
+                      : t("当前登录的 GitHub（@{1}）与 AstroBox 绑定的 GitHub 账号不一致，请切换账号后继续。", [
+                          binding.loggedInGithubUsername || "",
+                        ])}
+                  </Text>
+                  <Button size="1" color="red" variant="soft" onClick={handleSwitchMismatchedGithub}>
+                    {t("退出并切换 GitHub")}
+                  </Button>
+                </Flex>
+              </Callout.Text>
+            </Callout.Root>
+          )}
+          {binding.status === "astrobox_unbound" && (
+            <Callout.Root color="amber" role="alert" my="2">
+              <Callout.Icon>
+                <WarningIcon />
+              </Callout.Icon>
+              <Callout.Text>
+                <Flex direction="column" gap="2" align="start">
+                  <Text size="2">
+                    {t("当前 AstroBox 账号尚未绑定 GitHub，请先在 AstroBox 账号设置中绑定后再登录。")}
+                  </Text>
+                  <Button
+                    size="1"
+                    color="amber"
+                    variant="soft"
+                    disabled={refreshingBinding}
+                    onClick={() => void handleRefreshBinding()}
+                  >
+                    {refreshingBinding && <Spinner size="1" />}
+                    {t("刷新绑定状态")}
+                  </Button>
+                </Flex>
+              </Callout.Text>
+            </Callout.Root>
+          )}
           {primaryLoginError && (
-            <Callout.Root color="red" role="alert">
+            <Callout.Root color="red" role="alert" my="2">
               <Callout.Icon>
                 <WarningIcon />
               </Callout.Icon>
@@ -305,42 +411,37 @@ export default function AccountsSection({
             </Callout.Root>
           )}
 
-          <div className="border-t border-[var(--gray-a5)] pt-3">
-            <Flex justify="between" align="center" gap="3" wrap="wrap">
-              <div className="flex flex-col gap-0.5">
+          {!hideServerNode && (
+            <div className="border-t border-[var(--gray-a5)] px-2 pt-3">
+              <Flex justify="between" align="center" gap="3" wrap="wrap">
                 <Text size="2" weight="medium">
                   {t("账号系统服务节点")}</Text>
-                <Text size="1" color="gray">
-                  {embedState.embedded
-                    ? t("跟随 AstroBox 客户端节点：{1}", [activeNodeMeta.label])
-                    : t("切换 AstroBox 账号与社区接口节点，切换后立即生效")}
-                </Text>
-              </div>
-              {embedState.embedded ? (
-                <Badge color="indigo" variant="soft">
-                  {activeNodeMeta.label}
-                </Badge>
-              ) : (
-                <Flex gap="2" wrap="wrap">
-                  {ASTROBOX_SERVER_NODES.map((node) => (
-                    <Button
-                      key={node.id}
-                      size="1"
-                      variant={effectiveNodeId === node.id ? "solid" : "soft"}
-                      color={effectiveNodeId === node.id ? "indigo" : "gray"}
-                      onClick={() => {
-                        setAstroboxServerNode(node.id);
-                        setServerNode(node.id);
-                        toast.success(t("已切换至 {1}", [node.label]));
-                      }}
-                    >
-                      {node.label}
-                    </Button>
-                  ))}
-                </Flex>
-              )}
-            </Flex>
-          </div>
+                {embedState.embedded ? (
+                  <Badge color="indigo" variant="soft">
+                    {activeNodeMeta.label}
+                  </Badge>
+                ) : (
+                  <Flex gap="2" wrap="wrap">
+                    {ASTROBOX_SERVER_NODES.map((node) => (
+                      <Button
+                        key={node.id}
+                        size="1"
+                        variant={effectiveNodeId === node.id ? "solid" : "soft"}
+                        color={effectiveNodeId === node.id ? "indigo" : "gray"}
+                        onClick={() => {
+                          setAstroboxServerNode(node.id);
+                          setServerNode(node.id);
+                          toast.success(t("已切换至 {1}", [node.label]));
+                        }}
+                      >
+                        {node.label}
+                      </Button>
+                    ))}
+                  </Flex>
+                )}
+              </Flex>
+            </div>
+          )}
 
           {!hideAfdian && (
             <div id="afdian-account" className="border-t border-[var(--gray-a5)]">
