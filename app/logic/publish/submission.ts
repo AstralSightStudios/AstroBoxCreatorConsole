@@ -30,6 +30,12 @@ import type {
   ManifestBuildResult,
 } from "./manifest";
 import { prepareProtectedUploads } from "./protected-upload";
+import {
+  clamp01,
+  createPublishProgressEmitter,
+  createSpeedTracker,
+  type PublishTransferProgress,
+} from "./transfer-progress";
 import { encryptFileWithAes256Ecb } from "./encryption";
 import { submitResourceCryptoInfo } from "~/api/astrobox/resource";
 import { upsertExternalAuthorization } from "~/api/astrobox/order";
@@ -55,6 +61,7 @@ interface UploadManifestRequest {
   token: string;
   repoNameOverride?: string;
   onProgress?: (message: string) => void;
+  onTransferProgress?: (progress: PublishTransferProgress) => void;
 }
 
 // Draft previews can be incomplete. Enforce the installer contract at both upload boundaries.
@@ -320,6 +327,15 @@ async function appendWallpaperAssets(
   );
 }
 
+interface BatchUploadProgressHooks {
+  emit: (progress: PublishTransferProgress, force?: boolean) => void;
+  range: [number, number];
+}
+
+function lerpRange(range: [number, number], fraction: number): number {
+  return range[0] + (range[1] - range[0]) * clamp01(fraction);
+}
+
 /**
  * Resolve all assets to base64, handle encryption pre-processing,
  * then upload everything in a single Git Data API commit.
@@ -331,13 +347,26 @@ async function batchUpload(
   token: string,
   localizedPaths: string[],
   onProgress?: (msg: string) => void,
+  transfer?: BatchUploadProgressHooks,
 ): Promise<string> {
   const validAssets = allAssets.filter(Boolean) as PreparedAsset[];
   if (validAssets.length === 0) return "";
+  const totalBytesAll = validAssets.reduce((sum, asset) => sum + asset.size, 0);
 
   // 1. Get current branch head — MUST happen before blob creation
   //    because GitHub Git Data API requires at least one commit to exist.
   onProgress?.("获取仓库状态...");
+  transfer?.emit({
+    phase: "github-upload",
+    phaseProgress: 0.02,
+    overallProgress: lerpRange(transfer.range, 0.02),
+    label: "正在连接 GitHub 仓库",
+    detail: `${repo.owner}/${repo.name}`,
+    loadedBytes: 0,
+    totalBytes: totalBytesAll,
+    currentItem: 0,
+    totalItems: validAssets.length,
+  });
   let parentCommitSha: string;
   let baseTreeSha: string;
   let isEmptyRepo = false;
@@ -374,6 +403,9 @@ async function batchUpload(
     onProgress?.("仓库为空，使用 Contents API 初始化...");
     const firstAsset = validAssets[0];
     const remainingAssets = validAssets.slice(1);
+    const firstWeight =
+      totalBytesAll > 0 ? (firstAsset.size / totalBytesAll) * 0.88 : 0.2;
+    const initSpeed = createSpeedTracker();
 
     // Upload first file via Contents API (creates initial commit automatically)
     await uploadFileToRepo({
@@ -382,9 +414,36 @@ async function batchUpload(
       path: firstAsset.path,
       content: firstAsset.base64Content,
       message: `init: initialize repository with ${firstAsset.path}`,
+      onUploadProgress: (loaded, total) => {
+        if (!transfer) return;
+        const fileRatio = total > 0 ? Math.min(0.95, clamp01(loaded / total)) : 0;
+        const uploadedBytes = Math.round(firstAsset.size * fileRatio);
+        transfer.emit({
+          phase: "github-upload",
+          phaseProgress: 0.03 + firstWeight * fileRatio,
+          overallProgress: lerpRange(transfer.range, 0.03 + firstWeight * fileRatio),
+          label: `正在初始化仓库并上传文件 (1/${validAssets.length})`,
+          detail: firstAsset.path,
+          loadedBytes: uploadedBytes,
+          totalBytes: totalBytesAll,
+          bytesPerSecond: initSpeed.sample(uploadedBytes),
+          currentItem: 1,
+          totalItems: validAssets.length,
+        });
+      },
     });
 
     if (remainingAssets.length === 0) {
+      transfer?.emit({
+        phase: "github-upload",
+        phaseProgress: 1,
+        overallProgress: transfer.range[1],
+        label: "仓库文件上传完成",
+        loadedBytes: totalBytesAll,
+        totalBytes: totalBytesAll,
+        currentItem: 1,
+        totalItems: 1,
+      }, true);
       return ""; // Only one file, done
     }
 
@@ -405,6 +464,19 @@ async function batchUpload(
       parentCommitSha,
       baseTreeSha,
       onProgress,
+      transfer
+        ? {
+            emit: transfer.emit,
+            range: [
+              lerpRange(transfer.range, 0.03 + firstWeight),
+              transfer.range[1],
+            ],
+            initialUploadedBytes: firstAsset.size,
+            grandTotalBytes: totalBytesAll,
+            initialCompletedCount: 1,
+            grandTotalCount: validAssets.length,
+          }
+        : undefined,
     );
   }
 
@@ -418,6 +490,16 @@ async function batchUpload(
     parentCommitSha,
     baseTreeSha,
     onProgress,
+    transfer
+      ? {
+          emit: transfer.emit,
+          range: transfer.range,
+          initialUploadedBytes: 0,
+          grandTotalBytes: totalBytesAll,
+          initialCompletedCount: 0,
+          grandTotalCount: validAssets.length,
+        }
+      : undefined,
   );
 }
 
@@ -433,32 +515,112 @@ async function batchUploadGitData(
   parentCommitSha: string,
   baseTreeSha: string,
   onProgress?: (msg: string) => void,
+  transfer?: BatchUploadProgressHooks & {
+    initialUploadedBytes: number;
+    grandTotalBytes: number;
+    initialCompletedCount: number;
+    grandTotalCount: number;
+  },
 ): Promise<string> {
   // 1. Create blobs with low concurrency. GitHub 明确要求写请求避免并发，
   //    高并发 POST /git/blobs 会触发二级速率限制（secondary rate limit）。
   const totalBytes = assets.reduce((sum, asset) => sum + asset.size, 0);
+  const grandTotalBytes = Math.max(1, transfer?.grandTotalBytes ?? totalBytes);
+  const grandTotalCount = transfer?.grandTotalCount ?? assets.length;
   onProgress?.(
     `创建 ${assets.length} 个文件的 blob（共 ${formatBytes(totalBytes)}）...`,
   );
   const BLOB_CONCURRENCY = 2;
   const blobRefs: GitBlobRef[] = new Array(assets.length);
+  const inFlightBytes = new Map<number, number>();
+  const uploadSpeed = createSpeedTracker();
+  let completedBytes = transfer?.initialUploadedBytes ?? 0;
   let nextIndex = 0;
   let completed = 0;
+  let activePath = assets[0]?.path ?? "";
+
+  const emitBlobTransfer = (force = false) => {
+    if (!transfer) return;
+    let inFlight = 0;
+    for (const value of inFlightBytes.values()) inFlight += value;
+    const aggregateLoaded = Math.min(grandTotalBytes, completedBytes + inFlight);
+    const localLoaded = Math.max(0, aggregateLoaded - transfer.initialUploadedBytes);
+    const localRatio = totalBytes > 0 ? clamp01(localLoaded / totalBytes) : 1;
+    // 0 ~ 0.90 给 blob 上传，0.90 ~ 1.0 给 tree / commit / ref
+    const phaseProgress = 0.02 + localRatio * 0.88;
+    const doneCount = transfer.initialCompletedCount + completed;
+    const displayCount = Math.min(grandTotalCount, doneCount + (inFlightBytes.size > 0 ? 1 : 0));
+    transfer.emit(
+      {
+        phase: "github-upload",
+        phaseProgress,
+        overallProgress: lerpRange(transfer.range, phaseProgress),
+        label: `正在上传文件至 GitHub 仓库 (${displayCount}/${grandTotalCount})`,
+        detail: activePath,
+        loadedBytes: aggregateLoaded,
+        totalBytes: grandTotalBytes,
+        bytesPerSecond: uploadSpeed.sample(aggregateLoaded),
+        currentItem: displayCount,
+        totalItems: grandTotalCount,
+      },
+      force,
+    );
+  };
+
+  emitBlobTransfer(true);
+
   const worker = async () => {
     while (true) {
       const i = nextIndex++;
       if (i >= assets.length) return;
-      const sha = await createBlob(repo, assets[i].base64Content, token);
+      const current = assets[i]!;
+      activePath = current.path;
+      inFlightBytes.set(i, 0);
+      emitBlobTransfer();
+      let receivedXhrProgress = false;
+      const startedAt = Date.now();
+      // 嵌入 AstroBox 模式走宿主代理时无 XHR 字节事件；超过 600ms 未收到事件则启用平滑渐进估算（封顶单片 85%），避免进度条静止
+      const fallbackTimer = transfer
+        ? setInterval(() => {
+            if (receivedXhrProgress) return;
+            const elapsedSec = (Date.now() - startedAt) / 1000;
+            if (elapsedSec < 0.6) return;
+            const estRatio = 0.85 * (1 - Math.exp(-(elapsedSec - 0.5) / 6));
+            inFlightBytes.set(i, Math.round(current.size * estRatio));
+            activePath = current.path;
+            emitBlobTransfer();
+          }, 250)
+        : null;
+      let sha: string;
+      try {
+        sha = await createBlob(
+          repo,
+          current.base64Content,
+          token,
+          (loaded, total) => {
+            receivedXhrProgress = true;
+            const ratio = total > 0 ? Math.min(0.95, clamp01(loaded / total)) : 0;
+            inFlightBytes.set(i, Math.round(current.size * ratio));
+            activePath = current.path;
+            emitBlobTransfer();
+          },
+        );
+      } finally {
+        if (fallbackTimer) clearInterval(fallbackTimer);
+      }
+      inFlightBytes.delete(i);
+      completedBytes += current.size;
       blobRefs[i] = {
         sha,
-        path: assets[i].path,
+        path: current.path,
         mode: "100644",
         type: "blob",
       };
       completed++;
       onProgress?.(
-        `已上传 blob ${completed}/${assets.length}（${assets[i].path}，${formatBytes(assets[i].size)}，${sha.slice(0, 7)}）`,
+        `已上传 blob ${completed}/${assets.length}（${current.path}，${formatBytes(current.size)}，${sha.slice(0, 7)}）`,
       );
+      emitBlobTransfer(true);
     }
   };
   await Promise.all(
@@ -470,10 +632,40 @@ async function batchUploadGitData(
 
   // 2. Create tree
   onProgress?.("创建 tree...");
+  transfer?.emit(
+    {
+      phase: "github-upload",
+      phaseProgress: 0.92,
+      overallProgress: lerpRange(transfer.range, 0.92),
+      label: "正在提交仓库文件树...",
+      detail: `${assets.length} 个文件`,
+      loadedBytes: grandTotalBytes,
+      totalBytes: grandTotalBytes,
+      currentItem: grandTotalCount,
+      totalItems: grandTotalCount,
+      indeterminatePulse: true,
+    },
+    true,
+  );
   const treeSha = await createTree(repo, baseTreeSha, blobRefs, token);
 
   // 3. Create commit
   onProgress?.("创建 commit...");
+  transfer?.emit(
+    {
+      phase: "github-upload",
+      phaseProgress: 0.96,
+      overallProgress: lerpRange(transfer.range, 0.96),
+      label: "正在创建提交记录...",
+      detail: `${repo.owner}/${repo.name}`,
+      loadedBytes: grandTotalBytes,
+      totalBytes: grandTotalBytes,
+      currentItem: grandTotalCount,
+      totalItems: grandTotalCount,
+      indeterminatePulse: true,
+    },
+    true,
+  );
   const commitSha = await createCommit(
     repo,
     message,
@@ -484,9 +676,38 @@ async function batchUploadGitData(
 
   // 4. Update ref
   onProgress?.("更新分支引用...");
+  transfer?.emit(
+    {
+      phase: "github-upload",
+      phaseProgress: 0.99,
+      overallProgress: lerpRange(transfer.range, 0.99),
+      label: "正在更新分支引用...",
+      detail: commitSha.slice(0, 7),
+      loadedBytes: grandTotalBytes,
+      totalBytes: grandTotalBytes,
+      currentItem: grandTotalCount,
+      totalItems: grandTotalCount,
+      indeterminatePulse: true,
+    },
+    true,
+  );
   await updateRef(repo, commitSha, token);
   onProgress?.(
     `提交完成：${commitSha.slice(0, 7)}（${assets.length} 个文件，共 ${formatBytes(totalBytes)}）`,
+  );
+  transfer?.emit(
+    {
+      phase: "github-upload",
+      phaseProgress: 1,
+      overallProgress: transfer.range[1],
+      label: "仓库文件提交完成",
+      detail: `${commitSha.slice(0, 7)} · ${formatBytes(totalBytes)}`,
+      loadedBytes: grandTotalBytes,
+      totalBytes: grandTotalBytes,
+      currentItem: grandTotalCount,
+      totalItems: grandTotalCount,
+    },
+    true,
   );
 
   return commitSha;
@@ -506,7 +727,9 @@ export async function uploadManifestAndAssets({
   token,
   repoNameOverride,
   onProgress,
+  onTransferProgress,
 }: UploadManifestRequest): Promise<RepoInfo & { commitSha: string }> {
+  const emitter = createPublishProgressEmitter(onTransferProgress);
   const parsedManifest = JSON.parse(manifest.manifestJson) as {
     item?: { id?: string; restype?: string };
     ext?: { i18n?: unknown };
@@ -524,6 +747,23 @@ export async function uploadManifestAndAssets({
     }
   }
 
+  const hasV2Uploads = manifest.downloadAssets.some(
+    (asset) => asset.encryptOnUpload && asset.cryptoVersion === 2 && !asset.skipUpload,
+  );
+  const protectRange: [number, number] = hasV2Uploads ? [0.06, 0.56] : [0.06, 0.06];
+  const githubRange: [number, number] = hasV2Uploads ? [0.58, 0.92] : [0.1, 0.94];
+  const registerRange: [number, number] = hasV2Uploads ? [0.92, 0.99] : [0.94, 0.99];
+
+  emitter.emit(
+    {
+      phase: "preparing",
+      phaseProgress: 0.2,
+      overallProgress: 0.02,
+      label: `正在创建发布仓库 ${repoName}`,
+      indeterminatePulse: true,
+    },
+    true,
+  );
   onProgress?.(`创建仓库 ${repoName}`);
   const repo = await createUserRepo(
     repoName,
@@ -581,11 +821,31 @@ export async function uploadManifestAndAssets({
     await applyResPackThemeId(downloadAssets, themeId, onProgress);
     await applyResPackThemeId(trialDownloadAssets, themeId, onProgress);
   }
-  const protectedUploads = await prepareProtectedUploads(manifest.manifestJson, downloadAssets, onProgress, trialDownloadAssets);
+  const protectedUploads = await prepareProtectedUploads(
+    manifest.manifestJson,
+    downloadAssets,
+    onProgress,
+    trialDownloadAssets,
+    {
+      protectRange,
+      registerRange,
+      onTransferProgress: (p) => emitter.emit(p),
+    },
+  );
   const encryptionInfoMap = await encryptDownloadAssets(downloadAssets, onProgress);
 
   // --- Prepare all assets as base64 ---
   onProgress?.("准备文件...");
+  emitter.emit(
+    {
+      phase: "preparing",
+      phaseProgress: 0.85,
+      overallProgress: hasV2Uploads ? 0.57 : 0.08,
+      label: "正在打包并校验待上传文件...",
+      indeterminatePulse: true,
+    },
+    true,
+  );
   const allAssets: PreparedAsset[] = [];
   const takenPaths = new Set<string>();
 
@@ -628,6 +888,10 @@ export async function uploadManifestAndAssets({
     token,
     localizedPaths,
     onProgress,
+    {
+      emit: (p, force) => emitter.emit(p, force),
+      range: githubRange,
+    },
   );
 
   // --- Submit encryption keys (after commit exists) ---
@@ -662,6 +926,17 @@ export async function uploadManifestAndAssets({
   await protectedUploads.register(normalizedRepo, commitSha);
   await registerExternalAuthorizationDrafts(itemId, normalizedRepo, commitSha, onProgress);
 
+  emitter.emit(
+    {
+      phase: "done",
+      phaseProgress: 1,
+      overallProgress: 1,
+      label: "全部文件上传并登记完成",
+      detail: `${normalizedRepo.owner}/${normalizedRepo.name} @ ${commitSha.slice(0, 7)}`,
+    },
+    true,
+  );
+
   return { ...normalizedRepo, commitSha };
 }
 
@@ -670,12 +945,15 @@ export async function upsertManifestAndAssets({
   repo,
   token,
   onProgress,
+  onTransferProgress,
 }: {
   manifest: ManifestBuildResult;
   repo: RepoInfo;
   token: string;
   onProgress?: (message: string) => void;
+  onTransferProgress?: (progress: PublishTransferProgress) => void;
 }): Promise<RepoInfo & { commitSha: string }> {
+  const emitter = createPublishProgressEmitter(onTransferProgress);
   const parsedManifest = JSON.parse(manifest.manifestJson) as {
     item?: { id?: string; name?: string; restype?: string };
     ext?: { i18n?: unknown };
@@ -688,6 +966,23 @@ export async function upsertManifestAndAssets({
     throw new Error("缺少资源 ID，无法保存加密文件密钥。");
   }
   checkResourceTarget(repo.name);
+  const hasV2Uploads = manifest.downloadAssets.some(
+    (asset) => asset.encryptOnUpload && asset.cryptoVersion === 2 && !asset.skipUpload,
+  );
+  const protectRange: [number, number] = hasV2Uploads ? [0.06, 0.56] : [0.06, 0.06];
+  const githubRange: [number, number] = hasV2Uploads ? [0.58, 0.92] : [0.1, 0.94];
+  const registerRange: [number, number] = hasV2Uploads ? [0.92, 0.99] : [0.94, 0.99];
+
+  emitter.emit(
+    {
+      phase: "preparing",
+      phaseProgress: 0.2,
+      overallProgress: 0.02,
+      label: `正在检查发布仓库 ${repo.owner}/${repo.name}`,
+      indeterminatePulse: true,
+    },
+    true,
+  );
   const targetRepo: RepoInfo = toMainResourceRepo({
     ...repo,
     branch: repo.branch || MAIN_RESOURCE_BRANCH,
@@ -735,11 +1030,31 @@ export async function upsertManifestAndAssets({
     await applyResPackThemeId(downloadAssets, themeId, onProgress);
     await applyResPackThemeId(trialDownloadAssets, themeId, onProgress);
   }
-  const protectedUploads = await prepareProtectedUploads(manifest.manifestJson, downloadAssets, onProgress, trialDownloadAssets);
+  const protectedUploads = await prepareProtectedUploads(
+    manifest.manifestJson,
+    downloadAssets,
+    onProgress,
+    trialDownloadAssets,
+    {
+      protectRange,
+      registerRange,
+      onTransferProgress: (p) => emitter.emit(p),
+    },
+  );
   const encryptionInfoMap = await encryptDownloadAssets(downloadAssets, onProgress);
 
   // --- Prepare all assets ---
   onProgress?.("准备文件...");
+  emitter.emit(
+    {
+      phase: "preparing",
+      phaseProgress: 0.85,
+      overallProgress: hasV2Uploads ? 0.57 : 0.08,
+      label: "正在打包并校验待上传文件...",
+      indeterminatePulse: true,
+    },
+    true,
+  );
   const allAssets: PreparedAsset[] = [];
 
   for (const asset of manifest.previewAssets) {
@@ -795,6 +1110,10 @@ export async function upsertManifestAndAssets({
     token,
     localizedPaths,
     onProgress,
+    {
+      emit: (p, force) => emitter.emit(p, force),
+      range: githubRange,
+    },
   );
 
   // --- Submit encryption keys ---
@@ -828,6 +1147,17 @@ export async function upsertManifestAndAssets({
 
   await protectedUploads.register(targetRepo, commitSha);
   await registerExternalAuthorizationDrafts(itemId, targetRepo, commitSha, onProgress);
+
+  emitter.emit(
+    {
+      phase: "done",
+      phaseProgress: 1,
+      overallProgress: 1,
+      label: "仓库更新与登记完成",
+      detail: `${targetRepo.owner}/${targetRepo.name} @ ${commitSha.slice(0, 7)}`,
+    },
+    true,
+  );
 
   return { ...targetRepo, commitSha };
 }

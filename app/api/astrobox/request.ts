@@ -1,5 +1,10 @@
 import { sandbox, sandboxUser } from "~/config/sandbox";
-import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
+import axios, {
+    AxiosError,
+    type AxiosProgressEvent,
+    type InternalAxiosRequestConfig,
+    type ResponseType,
+} from "axios";
 import {
     ASTROBOX_SERVER_CONFIG,
     subscribeAstroboxServerUrl,
@@ -323,14 +328,26 @@ astroboxApi.interceptors.response.use(
     },
 );
 
+export interface SendApiRequestOptions {
+    headers?: Record<string, string>;
+    responseType?: ResponseType;
+    timeout?: number;
+    signal?: AbortSignal;
+    onUploadProgress?: (event: AxiosProgressEvent) => void;
+    onDownloadProgress?: (event: AxiosProgressEvent) => void;
+}
+
 export async function sendApiRequest<T>(
     url: string,
     method: string,
     token?: string,
     data?: any,
+    options?: SendApiRequestOptions,
 ): Promise<T> {
     const authToken = token || getAstroboxToken();
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = {
+        ...(options?.headers ?? {}),
+    };
     if (authToken) {
         headers["X-ASTROBOX-TOKEN"] = authToken;
     }
@@ -341,6 +358,11 @@ export async function sendApiRequest<T>(
             method,
             data,
             headers,
+            ...(options?.responseType ? { responseType: options.responseType } : {}),
+            ...(options?.timeout !== undefined ? { timeout: options.timeout } : {}),
+            ...(options?.signal ? { signal: options.signal } : {}),
+            ...(options?.onUploadProgress ? { onUploadProgress: options.onUploadProgress } : {}),
+            ...(options?.onDownloadProgress ? { onDownloadProgress: options.onDownloadProgress } : {}),
             ...(!sandbox && shouldUseNativeReviewTransport(url) ? { adapter: nativeReviewAdapter } : {}),
             _autoRefresh: token === undefined,
         } as RetryableAxiosRequestConfig);

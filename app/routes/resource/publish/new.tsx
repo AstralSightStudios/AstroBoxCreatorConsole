@@ -166,6 +166,7 @@ import {
   formatOccupiedResourceLabel,
   type ExistingRepoOption,
 } from "./components/RepoStepSection";
+import type { PublishTransferProgress } from "~/logic/publish/transfer-progress";
 import { isAstroBoxResourceRepo } from "~/logic/publish/repo-options";
 import {
   getRepoFile,
@@ -992,6 +993,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const [userReposLoading, setUserReposLoading] = useState(false);
   const userReposFetchIdRef = useRef(0);
   const [uploadLogs, setUploadLogs] = useState<string[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<PublishTransferProgress | null>(null);
   const [editContext, setEditContext] = useState<ResourceEditContext | null>(
     () => {
       if (!isEditMode) {
@@ -1327,6 +1329,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     (reason: string) => {
       if (repoStatus !== "success") return;
       setRepoStatus("idle");
+      setUploadProgress(null);
       setRepoMessage(t("{1}，请重新执行步骤 2 上传仓库文件后再提交 PR。", [reason]));
       setRepoOccupiedResource(null);
       setLastManifest(null);
@@ -1494,6 +1497,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
       setEditLoading(true);
       setEditError("");
       setUploadLogs([]);
+      setUploadProgress(null);
       setRepoStatus("idle");
       setPrStatus("idle");
       setLastManifest(null);
@@ -2370,6 +2374,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     }
     if (target === 1) {
       setRepoStatus("idle");
+      setUploadProgress(null);
       setRepoMessage("");
       setRepoOccupiedResource(null);
       setUploadLogs([]);
@@ -2721,6 +2726,13 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     );
     setRepoOccupiedResource(null);
     setUploadLogs([]);
+    setUploadProgress({
+      phase: "preparing",
+      phaseProgress: 0.05,
+      overallProgress: 0.01,
+      label: mode === "new" ? t("正在校验发布信息...") : t("正在准备更新仓库..."),
+      indeterminatePulse: true,
+    });
     log.info("upload/repo", `开始${mode === "new" ? "创建仓库并上传" : "更新仓库文件"}`, {
       data: { itemId, itemName, resourceType },
     });
@@ -2775,6 +2787,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           setUnpaidEncryptionWarning(unpaid);
           setRepoStatus("idle");
           setRepoMessage("");
+          setUploadProgress(null);
           return;
         }
       }
@@ -2804,6 +2817,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           setPaidTypeWarning(paidCheck);
           setRepoStatus("idle");
           setRepoMessage("");
+          setUploadProgress(null);
           return;
         }
         if (paidCheck.status === "unknown") {
@@ -2879,6 +2893,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
             token,
             repoNameOverride: repoNameInput.trim() || undefined,
             onProgress: addLog,
+            onTransferProgress: setUploadProgress,
           }),
         );
         setRepoInfo(repo);
@@ -2914,6 +2929,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
           repo: targetRepo,
           token,
           onProgress: addLog,
+          onTransferProgress: setUploadProgress,
         }),
       );
       setRepoInfo(repo);
@@ -4707,6 +4723,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
               repoOccupiedResource={repoOccupiedResource}
               repoInfo={repoInfo}
               uploadLogs={uploadLogs}
+              uploadProgress={uploadProgress}
               existingRepos={userRepos}
               existingReposLoading={userReposLoading}
               onRepoNameChange={setRepoNameInput}

@@ -117,6 +117,85 @@ export interface GithubFetchOptions {
      * 不传时保持调用方自己的 Authorization 头，兼容发布流程等显式传 token 的调用。
      */
     auth?: GithubAuthPurpose;
+    /** 上传体发送进度（浏览器/WebView 直连时由 XHR 提供实时字节进度） */
+    onUploadProgress?: (loaded: number, total: number) => void;
+}
+
+function sendGithubXhr(
+    url: string,
+    method: string,
+    headers: Headers,
+    body: string,
+    signal: AbortSignal,
+    onUploadProgress: (loaded: number, total: number) => void,
+): Promise<Response> {
+    return new Promise<Response>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        const estimatedTotal = new TextEncoder().encode(body).byteLength;
+
+        const onAbort = () => {
+            xhr.abort();
+        };
+        if (signal.aborted) {
+            const err = new Error("Aborted");
+            err.name = "AbortError";
+            reject(err);
+            return;
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+
+        const cleanup = () => {
+            signal.removeEventListener("abort", onAbort);
+        };
+
+        xhr.open(method, url, true);
+        headers.forEach((value, key) => {
+            xhr.setRequestHeader(key, value);
+        });
+
+        xhr.upload.onprogress = (event) => {
+            const total = event.lengthComputable && event.total > 0 ? event.total : estimatedTotal;
+            onUploadProgress(Math.min(event.loaded, total), total);
+        };
+
+        xhr.onload = () => {
+            cleanup();
+            const responseHeaders = new Headers();
+            const rawHeaders = xhr.getAllResponseHeaders();
+            if (rawHeaders) {
+                for (const line of rawHeaders.trim().split(/\r?\n/)) {
+                    const sep = line.indexOf(":");
+                    if (sep <= 0) continue;
+                    responseHeaders.append(
+                        line.slice(0, sep).trim(),
+                        line.slice(sep + 1).trim(),
+                    );
+                }
+            }
+            const noBodyStatus =
+                xhr.status === 204 || xhr.status === 205 || xhr.status === 304;
+            resolve(
+                new Response(noBodyStatus ? null : xhr.responseText, {
+                    status: xhr.status || 500,
+                    headers: responseHeaders,
+                }),
+            );
+        };
+
+        xhr.onerror = () => {
+            cleanup();
+            reject(new Error("Network error"));
+        };
+
+        xhr.onabort = () => {
+            cleanup();
+            const err = new Error("Aborted");
+            err.name = "AbortError";
+            reject(err);
+        };
+
+        xhr.send(body);
+    });
 }
 
 export class GithubApiError extends Error {
@@ -386,6 +465,19 @@ export async function githubFetch<T>(
                             ? { "content-type": hostRes.contentType }
                             : undefined,
                     },
+                );
+            } else if (
+                options?.onUploadProgress &&
+                typeof XMLHttpRequest !== "undefined" &&
+                typeof init.body === "string"
+            ) {
+                response = await sendGithubXhr(
+                    proxyGithubUrl(url),
+                    method,
+                    headers,
+                    init.body,
+                    controller.signal,
+                    options.onUploadProgress,
                 );
             } else {
                 response = await fetch(proxyGithubUrl(url), {
@@ -953,8 +1045,12 @@ export async function getRepoFile(params: {
     );
 }
 
-export async function uploadFileToRepo(params: UploadParams) {
-    const { token, repo, path, content, message, sha, branch } = params;
+export async function uploadFileToRepo(
+    params: UploadParams & {
+        onUploadProgress?: (loaded: number, total: number) => void;
+    },
+) {
+    const { token, repo, path, content, message, sha, branch, onUploadProgress } = params;
     return githubFetch<any>(
         `https://api.github.com/repos/${repo.owner}/${repo.name}/contents/${encodeURIComponent(path)}`,
         {
@@ -970,7 +1066,7 @@ export async function uploadFileToRepo(params: UploadParams) {
                 "Content-Type": "application/json",
             },
         },
-        { timeoutMs: UPLOAD_TIMEOUT_MS },
+        { timeoutMs: UPLOAD_TIMEOUT_MS, onUploadProgress },
     );
 }
 
@@ -1039,6 +1135,7 @@ export async function createBlob(
     repo: RepoInfo,
     base64Content: string,
     token: string,
+    onUploadProgress?: (loaded: number, total: number) => void,
 ): Promise<string> {
     try {
         const data = await githubFetch<{ sha: string }>(
@@ -1051,7 +1148,7 @@ export async function createBlob(
                     "Content-Type": "application/json",
                 },
             },
-            { timeoutMs: UPLOAD_TIMEOUT_MS },
+            { timeoutMs: UPLOAD_TIMEOUT_MS, onUploadProgress },
         );
         return data.sha;
     } catch (error) {

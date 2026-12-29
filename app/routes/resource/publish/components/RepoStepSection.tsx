@@ -4,6 +4,11 @@ import { Button, Spinner, TextField } from "@radix-ui/themes";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RepoInfo } from "~/logic/publish/submission";
+import {
+  formatTransferBytes,
+  formatTransferSpeed,
+  type PublishTransferProgress,
+} from "~/logic/publish/transfer-progress";
 import { matchesRepoOption } from "~/logic/publish/repo-options";
 import { Field, SectionCard } from "./shared";
 
@@ -81,6 +86,7 @@ interface RepoStepSectionProps {
   repoOccupiedResource?: RepoOccupiedResource | null;
   repoInfo: RepoInfo | null;
   uploadLogs: string[];
+  uploadProgress?: PublishTransferProgress | null;
   existingRepos: ExistingRepoOption[];
   existingReposLoading: boolean;
   onRepoNameChange: (value: string) => void;
@@ -120,6 +126,7 @@ export function RepoStepSection({
   repoOccupiedResource,
   repoInfo,
   uploadLogs,
+  uploadProgress,
   existingRepos,
   existingReposLoading,
   onRepoNameChange,
@@ -315,6 +322,67 @@ export function RepoStepSection({
         </div>
       </div>
       <div>
+        {(repoStatus === "loading" || uploadProgress) && (
+          <div className="flex flex-col gap-1.5 border-t border-white/10 bg-black/30 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="flex min-w-0 items-center gap-2 font-medium text-white/90">
+                {repoStatus === "loading" && <Spinner size="1" />}
+                <span className="truncate">
+                  {uploadProgress?.label || repoMessage || t("处理中...")}
+                </span>
+              </span>
+              <span className="shrink-0 tabular-nums font-medium text-sky-300">
+                {Math.round(
+                  Math.max(
+                    0,
+                    Math.min(
+                      100,
+                      (uploadProgress?.overallProgress ??
+                        (repoStatus === "success" ? 1 : 0)) * 100,
+                    ),
+                  ),
+                )}
+                %
+              </span>
+            </div>
+            <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className={`h-full rounded-full transition-[width] duration-150 ease-out ${
+                  repoStatus === "error"
+                    ? "bg-amber-400"
+                    : repoStatus === "success"
+                      ? "bg-emerald-400"
+                      : "bg-sky-400"
+                } ${uploadProgress?.indeterminatePulse && repoStatus === "loading" ? "animate-pulse" : ""}`}
+                style={{
+                  width: `${Math.max(
+                    repoStatus === "loading" ? 2 : 0,
+                    Math.min(
+                      100,
+                      (uploadProgress?.overallProgress ??
+                        (repoStatus === "success" ? 1 : 0)) * 100,
+                    ),
+                  ).toFixed(1)}%`,
+                }}
+              />
+            </div>
+            {(uploadProgress?.detail ||
+              (uploadProgress?.totalBytes && uploadProgress.totalBytes > 0)) && (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-white/55">
+                <span className="min-w-0 truncate">{uploadProgress?.detail ?? ""}</span>
+                {uploadProgress?.totalBytes && uploadProgress.totalBytes > 0 ? (
+                  <span className="shrink-0 tabular-nums">
+                    {formatTransferBytes(uploadProgress.loadedBytes ?? 0)} /{" "}
+                    {formatTransferBytes(uploadProgress.totalBytes)}
+                    {formatTransferSpeed(uploadProgress.bytesPerSecond)
+                      ? ` · ${formatTransferSpeed(uploadProgress.bytesPerSecond)}`
+                      : ""}
+                  </span>
+                ) : null}
+              </div>
+            )}
+          </div>
+        )}
         <div
           ref={logRef}
           className="max-h-48 overflow-auto bg-black/25 border-t border-white/10 p-2.5 text-xs text-white/70"
