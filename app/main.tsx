@@ -11,7 +11,6 @@ import Analysis from "~/routes/analysis";
 import Interactions from "~/routes/interactions";
 import FeaturedNotesPage from "~/routes/featured-notes";
 import CreatorEventsPage from "~/routes/events";
-import ArticlesPage from "~/routes/articles";
 import ResourceBoostPage from "~/routes/boost";
 import OrganizationsPage from "~/routes/orgs";
 import AdminCommunityPage from "~/routes/admin/community";
@@ -91,7 +90,6 @@ const router = createBrowserRouter([
       { path: "interactions", element: <Interactions /> },
       { path: "featured-notes", element: <FeaturedNotesPage /> },
       { path: "events", element: <CreatorEventsPage /> },
-      { path: "articles", element: <ArticlesPage /> },
       { path: "boost", element: <ResourceBoostPage /> },
       { path: "orgs", element: <OrganizationsPage /> },
       { path: "afdian-income", element: <AfdianIncomePage /> },

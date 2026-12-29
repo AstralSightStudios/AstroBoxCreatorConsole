@@ -48,5 +48,5 @@ export async function checkSandbox() {
 
 // Hide tools that invoke live services or operate on the public review queues.
 export function sandboxPage(path: string) {
-    return !sandbox || /^\/(?:analysis|boost|interactions|featured-notes|events|articles|manage|manage\/edit|new-resource|profile|settings|publish\/wallpaper|login|welcome)?\/?$/.test(path.split("?")[0]);
+    return !sandbox || /^\/(?:analysis|boost|interactions|featured-notes|events|manage|manage\/edit|new-resource|profile|settings|publish\/wallpaper|login|welcome)?\/?$/.test(path.split("?")[0]);
 }

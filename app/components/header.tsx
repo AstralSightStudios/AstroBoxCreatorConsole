@@ -70,7 +70,6 @@ const PAGE_NAME_MAP: Record<string, string> = {
   interactions: "互动管理",
   "featured-notes": "精选笔记",
   events: "活动 Event",
-  articles: "投稿文章",
   boost: "内容推流",
   orgs: "组织共创",
   "manage-resources": "资源管理",
