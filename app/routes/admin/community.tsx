@@ -17,16 +17,18 @@ import {
   Text,
   TextField,
 } from "~/components/ScaleAwareThemes";
-import { CheckIcon, ProhibitIcon, ShieldCheckIcon, XIcon } from "@phosphor-icons/react";
+import { CheckIcon, ProhibitIcon, ShieldCheckIcon, StarIcon, XIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import PageHeader from "~/components/page-header";
 import Page from "~/layout/page";
+import { useAccountState } from "~/logic/account/store";
 import { listAdminEvents, reviewAdminEvent } from "~/api/astrobox/events";
 import {
   listAdminArticleBoosts,
   listAdminArticles,
   reviewAdminArticle,
   reviewAdminArticleBoost,
+  setAdminArticleFeatured,
   setAdminArticleRecommendBlocked,
 } from "~/api/astrobox/articles";
 import {
@@ -37,8 +39,11 @@ import {
 export default function AdminCommunityPage() {
   const { t } = useCcI18n();
   const queryClient = useQueryClient();
+  const accountState = useAccountState();
+  const isAdmin = (accountState.astrobox?.roles ?? []).includes("admin");
   const [eventStatus, setEventStatus] = useState("pending");
-  const [articleStatus, setArticleStatus] = useState("pending");
+  const [articleStatus, setArticleStatus] = useState("all");
+  const [articleFeaturedFilter, setArticleFeaturedFilter] = useState<"all" | "true" | "false">("all");
   const [boostStatus, setBoostStatus] = useState("pending_review");
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [articleRejectReasons, setArticleRejectReasons] = useState<Record<string, string>>({});
@@ -55,8 +60,8 @@ export default function AdminCommunityPage() {
   });
 
   const articlesQuery = useQuery({
-    queryKey: ["admin-articles", articleStatus, articlesPage],
-    queryFn: () => listAdminArticles(articleStatus, articlesPage),
+    queryKey: ["admin-articles", articleStatus, articleFeaturedFilter, articlesPage],
+    queryFn: () => listAdminArticles(articleStatus, articlesPage, articleFeaturedFilter),
   });
 
   const articleBoostsQuery = useQuery({
@@ -135,6 +140,16 @@ export default function AdminCommunityPage() {
       setAdminArticleRecommendBlocked(articleId, blocked),
     onSuccess: (_, vars) => {
       toast.success(vars.blocked ? t("已移出探索页专题推荐池") : t("已恢复专题进入推荐池"));
+      void queryClient.invalidateQueries({ queryKey: ["admin-articles"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("操作失败")),
+  });
+
+  const featureArticleMutation = useMutation({
+    mutationFn: ({ articleId, featured }: { articleId: string; featured: boolean }) =>
+      setAdminArticleFeatured(articleId, featured),
+    onSuccess: (_, vars) => {
+      toast.success(vars.featured ? t("已设为管理员精选，可进入靠前推荐位") : t("已取消管理员精选"));
       void queryClient.invalidateQueries({ queryKey: ["admin-articles"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("操作失败")),
@@ -435,16 +450,35 @@ export default function AdminCommunityPage() {
 
         <Tabs.Content value="articles">
           <Flex direction="column" gap="3" mt="4">
-            <Flex justify="end">
-              <Select.Root value={articleStatus} onValueChange={value => { setArticleStatus(value); setArticlesPage(1); }}>
-                <Select.Trigger />
-                <Select.Content>
-                  <Select.Item value="pending">{t("待审核")}</Select.Item>
-                  <Select.Item value="approved">{t("已通过")}</Select.Item>
-                  <Select.Item value="rejected">{t("已驳回")}</Select.Item>
-                  <Select.Item value="all">{t("全部状态")}</Select.Item>
-                </Select.Content>
-              </Select.Root>
+            <Flex justify="between" align="center" gap="3" wrap="wrap">
+              <Text size="2" color="gray">
+                {t("普通已发布文章会正常进入探索推荐流；经管理员精选的文章可与活动同权进入靠前推荐位。")}
+              </Text>
+              <Flex gap="2" align="center">
+                <Select.Root
+                  value={articleFeaturedFilter}
+                  onValueChange={(value) => {
+                    setArticleFeaturedFilter(value as "all" | "true" | "false");
+                    setArticlesPage(1);
+                  }}
+                >
+                  <Select.Trigger />
+                  <Select.Content>
+                    <Select.Item value="all">{t("全部推荐层级")}</Select.Item>
+                    <Select.Item value="true">{t("仅看管理员精选")}</Select.Item>
+                    <Select.Item value="false">{t("仅看未精选")}</Select.Item>
+                  </Select.Content>
+                </Select.Root>
+                <Select.Root value={articleStatus} onValueChange={value => { setArticleStatus(value); setArticlesPage(1); }}>
+                  <Select.Trigger />
+                  <Select.Content>
+                    <Select.Item value="all">{t("全部状态")}</Select.Item>
+                    <Select.Item value="approved">{t("已通过")}</Select.Item>
+                    <Select.Item value="pending">{t("待审核")}</Select.Item>
+                    <Select.Item value="rejected">{t("已驳回")}</Select.Item>
+                  </Select.Content>
+                </Select.Root>
+              </Flex>
             </Flex>
 
             <Flex align="center" gap="2">
@@ -474,6 +508,12 @@ export default function AdminCommunityPage() {
                       <Flex direction="column" gap="1.5" className="min-w-0 flex-1">
                         <Flex gap="2" align="center" wrap="wrap">
                           <Badge color="indigo">{article.tag}</Badge>
+                          {article.isAnnouncement && (
+                            <Badge color="blue">{t("官方公告")}</Badge>
+                          )}
+                          {article.featured && (
+                            <Badge color="amber">{t("管理员精选")}</Badge>
+                          )}
                           {article.recommendBlocked && (
                             <Badge color="red">{t("已屏蔽推流")}</Badge>
                           )}
@@ -538,6 +578,22 @@ export default function AdminCommunityPage() {
                         }
                       >
                         <XIcon size={14} weight="bold" /> {article.status === "approved" ? t("下架驳回") : t("驳回")}</Button>
+                      {article.status === "approved" && isAdmin && !article.isAnnouncement && (
+                        <Button
+                          color={article.featured ? "gray" : "amber"}
+                          variant={article.featured ? "soft" : "solid"}
+                          disabled={featureArticleMutation.isPending}
+                          onClick={() =>
+                            featureArticleMutation.mutate({
+                              articleId: article.id,
+                              featured: !article.featured,
+                            })
+                          }
+                        >
+                          <StarIcon size={14} weight={article.featured ? "fill" : "regular"} />
+                          {article.featured ? t("取消精选") : t("精选上靠前位")}
+                        </Button>
+                      )}
                       {article.status === "approved" && (
                         <Button
                           color={article.recommendBlocked ? "green" : "amber"}

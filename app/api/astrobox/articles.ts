@@ -27,6 +27,9 @@ export interface CommunityArticleItem {
     aiReviewStatus?: "passed" | "rejected" | "manual" | "skipped" | null;
     aiReviewReason?: string | null;
     recommendBlocked?: boolean;
+    isAnnouncement?: boolean;
+    featured?: boolean;
+    featuredAt?: string | null;
     publishedAt: string;
     createdAt: string;
     updatedAt: string;
@@ -89,9 +92,20 @@ export function deleteMyArticle(id: string) {
     );
 }
 
-export function listAdminArticles(statusFilter = "pending", page = 1) {
+export function listAdminArticles(
+    statusFilter = "pending",
+    page = 1,
+    featuredFilter: "all" | "true" | "false" = "all",
+) {
+    const params = new URLSearchParams({
+        status: statusFilter,
+        page: String(page),
+    });
+    if (featuredFilter === "true" || featuredFilter === "false") {
+        params.set("featured", featuredFilter);
+    }
     return sendApiRequest<{ items: CommunityArticleItem[]; more: boolean }>(
-        `/admin/articles?status=${encodeURIComponent(statusFilter)}&page=${page}`,
+        `/admin/articles?${params.toString()}`,
         "GET",
     );
 }
@@ -114,6 +128,15 @@ export function setAdminArticleRecommendBlocked(articleId: string, blocked: bool
         "POST",
         undefined,
         { blocked },
+    );
+}
+
+export function setAdminArticleFeatured(articleId: string, featured: boolean) {
+    return sendApiRequest<CommunityArticleItem>(
+        `/admin/articles/${encodeURIComponent(articleId)}/featured`,
+        "POST",
+        undefined,
+        { featured },
     );
 }
 
