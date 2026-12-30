@@ -86,6 +86,8 @@ export function ArticlePreview({ article }: { article: CreateArticlePayload }) {
   const inline = articleParts(body).refs;
   const refs = articleParts(body, article.resourceIds, article.pluginNames).refs;
   const cover = /^https?:\/\//i.test(article.coverUrl.trim()) ? article.coverUrl.trim() : undefined;
+  const coverAspect = article.isAnnouncement ? "1 / 1" : "5 / 4";
+  const coverAspectClass = article.isAnnouncement ? "aspect-square" : "aspect-[5/4]";
   return <div className="grid min-w-0 gap-3 rounded-2xl bg-black/10 p-3">
     <div className="flex flex-wrap gap-2">
       {([["featured", "探索主卡"], ["section", "专题栏"], ["detail", "文章详情"], ["related", "关联专题"]] as const).map(([key, label]) => (
@@ -94,7 +96,7 @@ export function ArticlePreview({ article }: { article: CreateArticlePayload }) {
       ))}
     </div>
     {mode === "detail" ? <article className="max-h-[65vh] min-w-0 overflow-auto break-words rounded-xl bg-[var(--color-panel-solid)] p-3">
-      <div className="relative mb-6 aspect-[16/9] w-full overflow-hidden rounded-[20px] bg-black/15 text-white">
+      <div className={`relative mb-6 ${coverAspectClass} w-full overflow-hidden rounded-[20px] bg-black/15 text-white`}>
         {cover && <img src={cover} alt={article.title} referrerPolicy="no-referrer"
           className="absolute -inset-2 h-[calc(100%+16px)] w-[calc(100%+16px)] min-w-[calc(100%+16px)] object-cover" />}
         <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
@@ -128,7 +130,7 @@ export function ArticlePreview({ article }: { article: CreateArticlePayload }) {
         </div>)}
     </article> : mode === "related" ? (
       <div className="mx-auto w-full max-w-[240px] overflow-hidden rounded-[20px] bg-white/5">
-        <div className="relative aspect-[16/9]">
+        <div className={`relative ${coverAspectClass}`}>
           {cover && <img alt={article.title} referrerPolicy="no-referrer" src={cover} className="size-full object-cover" />}
           <span className="absolute top-2.5 left-2.5 rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-semibold text-white">{article.tag}</span>
         </div>
@@ -138,7 +140,7 @@ export function ArticlePreview({ article }: { article: CreateArticlePayload }) {
         </div>
       </div>
     ) : (
-      <DiscoverCardPreview {...article} square={mode === "section"}
+      <DiscoverCardPreview {...article} coverAspect={coverAspect}
         resourceIds={refs.filter(ref => ref.kind === "resource").map(ref => ref.value)}
         pluginNames={refs.filter(ref => ref.kind === "plugin").map(ref => ref.value)} />
     )}

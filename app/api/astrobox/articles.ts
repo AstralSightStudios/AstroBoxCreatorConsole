@@ -47,6 +47,7 @@ export interface CreateArticlePayload {
     bodyMarkdown: string;
     resourceIds?: string[];
     pluginNames?: string[];
+    isAnnouncement?: boolean;
     submitImmediately?: boolean;
 }
 

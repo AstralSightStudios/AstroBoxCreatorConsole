@@ -40,6 +40,14 @@ import {
 } from "~/api/astrobox/events";
 import { getCreatorCommentsSummary } from "~/api/astrobox/interactions";
 import { listMyOrganizations } from "~/api/astrobox/org";
+import { COVER_RATIO_5_4, isCoverRatioValid } from "~/logic/community-cover";
+
+interface CoverProbe {
+  url: string;
+  width: number;
+  height: number;
+  failed: boolean;
+}
 
 const BADGE_OPTIONS: Array<{ value: EventBadgeType; label: string }> = [
   { value: "major_update", label: "重大更新" },
@@ -89,6 +97,7 @@ export default function CreatorEventsPage() {
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
+  const [coverProbe, setCoverProbe] = useState<CoverProbe | null>(null);
   const [bodyMarkdown, setBodyMarkdown] = useState("");
   const [priority, setPriority] = useState<EventPriority>("high");
   const [selectedResources, setSelectedResources] = useState<string[]>([]);
@@ -118,6 +127,25 @@ export default function CreatorEventsPage() {
     setDialogOpen(true);
   };
 
+  const trimmedCoverUrl = coverUrl.trim();
+  const hasHttpCover = /^https?:\/\//i.test(trimmedCoverUrl);
+  const activeCoverProbe = coverProbe?.url === trimmedCoverUrl ? coverProbe : null;
+  const coverProbed = hasHttpCover && activeCoverProbe !== null;
+  const coverRatioPassed = coverProbed
+    && !activeCoverProbe.failed
+    && isCoverRatioValid(activeCoverProbe.width, activeCoverProbe.height, COVER_RATIO_5_4);
+  const coverStatus: "empty" | "loading" | "failed" | "ratio" | "ready" = !trimmedCoverUrl
+    ? "empty"
+    : !hasHttpCover
+      ? "failed"
+      : !activeCoverProbe
+        ? "loading"
+        : activeCoverProbe.failed
+          ? "failed"
+          : coverRatioPassed
+            ? "ready"
+            : "ratio";
+
   const eventsQuery = useQuery({
     queryKey: ["creator-events"],
     queryFn: () => listCreatorEvents(),
@@ -144,8 +172,17 @@ export default function CreatorEventsPage() {
       if (resourceIds.length === 0) {
         throw new Error(t("请至少绑定一个作品"));
       }
-      if (!title.trim() || !coverUrl.trim()) {
+      if (!title.trim() || !trimmedCoverUrl) {
         throw new Error(t("请填写活动标题和封面链接"));
+      }
+      if (!hasHttpCover) throw new Error(t("封面加载失败，请检查封面链接。"));
+      if (!activeCoverProbe) throw new Error(t("封面加载中，请稍候"));
+      if (activeCoverProbe.failed) throw new Error(t("封面加载失败，请检查封面链接。"));
+      if (!coverRatioPassed) {
+        throw new Error(t("封面比例不符合要求：需为 5:4 横版，当前图片为 {1}×{2}。", [
+          activeCoverProbe.width,
+          activeCoverProbe.height,
+        ]));
       }
       if (!startsAt || !endsAt || new Date(startsAt) >= new Date(endsAt)) throw new Error(t("请检查活动起止时间"));
       const payload = {
@@ -156,7 +193,7 @@ export default function CreatorEventsPage() {
         badgeLabel: badgeLabel.trim() || t("作者公告"),
         title: title.trim(),
         subtitle: subtitle.trim(),
-        coverUrl: coverUrl.trim(),
+        coverUrl: trimmedCoverUrl,
         bodyMarkdown,
         resourceIds,
         priority,
@@ -271,7 +308,7 @@ export default function CreatorEventsPage() {
                   <img
                     src={ev.coverUrl}
                     alt={ev.title}
-                    className="aspect-video w-full rounded-xl bg-white/5 object-cover"
+                    className="aspect-[5/4] w-full rounded-xl bg-white/5 object-cover"
                   />
                   <Flex direction="column" gap="2" className="min-w-0 [overflow-wrap:anywhere]">
                     <Flex align="center" gap="2" wrap="wrap" className="[&>*]:max-w-full [&>*]:whitespace-normal!">
@@ -432,19 +469,60 @@ export default function CreatorEventsPage() {
                 value={coverUrl}
                 onChange={(e) => setCoverUrl(e.target.value)}
                 placeholder="https://..."
+                aria-invalid={coverStatus === "failed" || coverStatus === "ratio"}
               />
             </div>
 
-            <Text size="1" color="gray">
-              {t("活动在资源页使用 16:9 顶图，探索主卡接近方形。请检查两种裁切，并为底部文字留白。")}
+            <Text
+              size="1"
+              color={
+                coverStatus === "failed" || coverStatus === "ratio"
+                  ? "red"
+                  : coverStatus === "ready"
+                    ? "green"
+                    : "gray"
+              }
+              role={coverStatus === "failed" || coverStatus === "ratio" ? "alert" : undefined}
+            >
+              {coverStatus === "empty" && t("活动封面需为 5:4 横版（宽:高 = 5:4），主体居中，底部请为标题和简介留白。")}
+              {coverStatus === "loading" && t("封面加载中，请稍候")}
+              {coverStatus === "failed" && t("封面加载失败，请检查封面链接。")}
+              {coverStatus === "ratio" && activeCoverProbe && t(
+                "封面比例不符合要求：需为 5:4 横版，当前图片为 {1}×{2}。",
+                [activeCoverProbe.width, activeCoverProbe.height],
+              )}
+              {coverStatus === "ready" && t("封面比例符合 5:4 横版要求。主体居中，底部请为标题和简介留白。")}
             </Text>
-            {/^https?:\/\//i.test(coverUrl.trim()) && (
+            {hasHttpCover && (
+              <img
+                key={trimmedCoverUrl}
+                src={trimmedCoverUrl}
+                alt=""
+                aria-hidden
+                referrerPolicy="no-referrer"
+                className="pointer-events-none absolute size-0 opacity-0"
+                onLoad={({ currentTarget }) => setCoverProbe({
+                  url: trimmedCoverUrl,
+                  width: currentTarget.naturalWidth,
+                  height: currentTarget.naturalHeight,
+                  failed: false,
+                })}
+                onError={() => setCoverProbe({
+                  url: trimmedCoverUrl,
+                  width: 0,
+                  height: 0,
+                  failed: true,
+                })}
+              />
+            )}
+            {hasHttpCover && (
               <div className="grid min-w-0 grid-cols-1 gap-3">
                 <Text size="1" color="gray">{t("探索主卡")}</Text>
                 <DiscoverCardPreview title={title} tag={badgeLabel} introduction={subtitle} coverUrl={coverUrl}
+                  coverAspect="5 / 4"
                   accentColor="#1a1a2e" resourceIds={[...new Set([...selectedResources, ...manualResourceIds.split(/[\s,，]+/).filter(Boolean)])]} />
                 <Text size="1" color="gray">{t("活动弹窗")}</Text>
-                <div className="relative flex aspect-video w-full flex-col justify-end overflow-hidden rounded-3xl bg-gray-900 p-3 text-white [overflow-wrap:anywhere] @min-[24rem]:p-5">
+                <div className="relative flex aspect-[5/4] w-full flex-col justify-end overflow-hidden rounded-3xl bg-gray-900 p-3 text-white [overflow-wrap:anywhere] @min-[24rem]:p-5">
                   <img alt="" src={coverUrl.trim()} className="absolute inset-0 size-full object-cover" />
                   <div className="absolute inset-x-0 bottom-0 h-2/3 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
                   <div className="relative flex flex-col gap-1">
