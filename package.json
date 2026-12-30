@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build",
     "dev": "vite dev",
     "start": "vite preview",
     "typecheck": "tsc --noEmit",
