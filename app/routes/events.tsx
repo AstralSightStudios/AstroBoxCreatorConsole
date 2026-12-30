@@ -5,6 +5,7 @@ import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertDialog,
   Badge,
   Button,
   Card,
@@ -98,6 +99,7 @@ export default function CreatorEventsPage() {
   const [subtitle, setSubtitle] = useState("");
   const [coverUrl, setCoverUrl] = useState("");
   const [coverProbe, setCoverProbe] = useState<CoverProbe | null>(null);
+  const [pendingCoverSubmit, setPendingCoverSubmit] = useState<boolean | null>(null);
   const [bodyMarkdown, setBodyMarkdown] = useState("");
   const [priority, setPriority] = useState<EventPriority>("high");
   const [selectedResources, setSelectedResources] = useState<string[]>([]);
@@ -175,15 +177,6 @@ export default function CreatorEventsPage() {
       if (!title.trim() || !trimmedCoverUrl) {
         throw new Error(t("请填写活动标题和封面链接"));
       }
-      if (!hasHttpCover) throw new Error(t("封面加载失败，请检查封面链接。"));
-      if (!activeCoverProbe) throw new Error(t("封面加载中，请稍候"));
-      if (activeCoverProbe.failed) throw new Error(t("封面加载失败，请检查封面链接。"));
-      if (!coverRatioPassed) {
-        throw new Error(t("封面比例不符合要求：需为 5:4 横版，当前图片为 {1}×{2}。", [
-          activeCoverProbe.width,
-          activeCoverProbe.height,
-        ]));
-      }
       if (!startsAt || !endsAt || new Date(startsAt) >= new Date(endsAt)) throw new Error(t("请检查活动起止时间"));
       const payload = {
         translations,
@@ -248,6 +241,14 @@ export default function CreatorEventsPage() {
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("删除失败")),
   });
+
+  const requestSave = (submit: boolean) => {
+    if (activeCoverProbe && !activeCoverProbe.failed && !coverRatioPassed) {
+      setPendingCoverSubmit(submit);
+      return;
+    }
+    createMutation.mutate(submit);
+  };
 
   const ownedResources = resourcesQuery.data?.resources ?? [];
   const myOrgs = orgsQuery.data?.items ?? [];
@@ -477,18 +478,17 @@ export default function CreatorEventsPage() {
               size="1"
               color={
                 coverStatus === "failed" || coverStatus === "ratio"
-                  ? "red"
+                  ? "amber"
                   : coverStatus === "ready"
                     ? "green"
                     : "gray"
               }
-              role={coverStatus === "failed" || coverStatus === "ratio" ? "alert" : undefined}
             >
-              {coverStatus === "empty" && t("活动封面需为 5:4 横版（宽:高 = 5:4），主体居中，底部请为标题和简介留白。")}
+              {coverStatus === "empty" && t("活动封面推荐 5:4 横版（宽:高 = 5:4）。比例不符可能影响首页推流，主体居中，底部请为标题和简介留白。")}
               {coverStatus === "loading" && t("封面加载中，请稍候")}
               {coverStatus === "failed" && t("封面加载失败，请检查封面链接。")}
               {coverStatus === "ratio" && activeCoverProbe && t(
-                "封面比例不符合要求：需为 5:4 横版，当前图片为 {1}×{2}。",
+                "当前封面为 {1}×{2}，不是推荐的 5:4 横版，可能影响首页推流。",
                 [activeCoverProbe.width, activeCoverProbe.height],
               )}
               {coverStatus === "ready" && t("封面比例符合 5:4 横版要求。主体居中，底部请为标题和简介留白。")}
@@ -630,19 +630,53 @@ export default function CreatorEventsPage() {
               <Button
                 variant="soft"
                 disabled={createMutation.isPending || editing?.status === "approved" || editing?.status === "pending"}
-                onClick={() => createMutation.mutate(false)}
+                onClick={() => requestSave(false)}
               >
                 {t("存为草稿")}</Button>
               <Button
                 className="col-span-full!"
                 disabled={createMutation.isPending}
-                onClick={() => createMutation.mutate(true)}
+                onClick={() => requestSave(true)}
               >
                 {sandbox ? "发布到测试环境" : t("提交审核")}</Button>
             </div>
           </Flex>
         </Dialog.Content>
       </Dialog.Root>
+
+      <AlertDialog.Root
+        open={pendingCoverSubmit !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingCoverSubmit(null);
+        }}
+      >
+        <AlertDialog.Content maxWidth="420px">
+          <AlertDialog.Title>{t("封面比例提醒")}</AlertDialog.Title>
+          <AlertDialog.Description size="2">
+            {activeCoverProbe && t(
+              "当前活动封面为 {1}×{2}，不是推荐的 5:4 横版，可能影响首页推流。是否仍要继续发布？",
+              [activeCoverProbe.width, activeCoverProbe.height],
+            )}
+          </AlertDialog.Description>
+          <Flex gap="3" mt="4" justify="end">
+            <AlertDialog.Cancel>
+              <Button variant="soft" color="gray">
+                {t("返回修改")}</Button>
+            </AlertDialog.Cancel>
+            <AlertDialog.Action>
+              <Button
+                color="amber"
+                onClick={() => {
+                  const next = pendingCoverSubmit;
+                  setPendingCoverSubmit(null);
+                  if (next !== null) createMutation.mutate(next);
+                }}
+              >
+                {t("仍然继续")}</Button>
+            </AlertDialog.Action>
+          </Flex>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
       </div>
     </Page>
   );

@@ -3713,5 +3713,11 @@
   "封面加载中，请稍候": "Loading the cover, please wait…",
   "封面加载失败，请检查封面链接。": "Failed to load the cover. Check the cover URL.",
   "封面比例不符合要求：需为 5:4 横版，当前图片为 {1}×{2}。": "Invalid cover ratio: a landscape 5:4 image is required, but the current image is {1}×{2}.",
-  "封面比例符合 5:4 横版要求。主体居中，底部请为标题和简介留白。": "The cover ratio matches landscape 5:4. Keep the subject centered and leave space at the bottom for the title and summary."
+  "封面比例符合 5:4 横版要求。主体居中，底部请为标题和简介留白。": "The cover ratio matches landscape 5:4. Keep the subject centered and leave space at the bottom for the title and summary.",
+  "活动封面推荐 5:4 横版（宽:高 = 5:4）。比例不符可能影响首页推流，主体居中，底部请为标题和简介留白。": "A landscape 5:4 event cover is recommended (width:height = 5:4). A different ratio may affect homepage distribution. Center the subject and leave space at the bottom for the title and summary.",
+  "当前封面为 {1}×{2}，不是推荐的 5:4 横版，可能影响首页推流。": "The current cover is {1}×{2}, not the recommended landscape 5:4, which may affect homepage distribution.",
+  "封面比例提醒": "Cover ratio notice",
+  "当前活动封面为 {1}×{2}，不是推荐的 5:4 横版，可能影响首页推流。是否仍要继续发布？": "The current event cover is {1}×{2}, not the recommended landscape 5:4, which may affect homepage distribution. Continue publishing anyway?",
+  "返回修改": "Go back and edit",
+  "仍然继续": "Continue anyway"
 }

@@ -10,18 +10,16 @@ interface Props {
   resourceIds: string[];
   pluginNames?: string[];
   square?: boolean;
-  coverAspect?: "5 / 4" | "1 / 1";
 }
 
 // 对应 AstroBox 的 ExploreFeatured、ExploreCustomSections 和 PrimaryCard。
 // 这里没有客户端的本地作品目录，保留关联栏的实际高度，用 ID 标识作品。
 export function DiscoverCardPreview({
-  title, tag, introduction, coverUrl, accentColor, textToBlack, resourceIds, pluginNames, square, coverAspect,
+  title, tag, introduction, coverUrl, accentColor, textToBlack, resourceIds, pluginNames, square,
 }: Props) {
   return (
     <div className="relative mx-auto w-full overflow-hidden rounded-[24px] break-words"
-      style={{ maxWidth: 296, height: coverAspect ? undefined : square ? undefined : 314,
-        aspectRatio: coverAspect ?? (square ? "1" : undefined),
+      style={{ maxWidth: 296, height: square ? undefined : 314, aspectRatio: square ? "1" : undefined,
         backgroundColor: accentColor || "#18212f", color: textToBlack ? "#000" : "#fff" }}>
       {/^https?:\/\//i.test(coverUrl.trim()) && (
         <img src={coverUrl.trim()} referrerPolicy="no-referrer" alt={title} className="absolute inset-0 size-full object-cover" />
