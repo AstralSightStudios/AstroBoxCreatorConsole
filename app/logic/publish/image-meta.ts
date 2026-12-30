@@ -26,6 +26,9 @@ export type ImageFormat =
 
 export interface ImageMeta {
     format: ImageFormat;
+    /** 从文件头解析出的像素宽高；不支持的格式或头部截断时为 undefined。 */
+    width?: number;
+    height?: number;
     animated: boolean;
     /** 容器声明的帧数；截断或格式不支持时为 undefined。 */
     frames?: number;
@@ -377,7 +380,108 @@ function looksLikeSvg(bytes: Uint8Array): boolean {
     return /^<\?xml/i.test(head) && /<svg[\s>]/i.test(head);
 }
 
-export function inspectImageBytes(bytes: Uint8Array): ImageMeta {
+/** 从图片文件头解析像素尺寸，避免为了取宽高再下载/解码一遍整张图。 */
+function inspectImageDimensions(
+    bytes: Uint8Array,
+    format: ImageFormat,
+): { width: number; height: number } | undefined {
+    switch (format) {
+        case "png":
+            if (bytes.length >= 24 && asciiAt(bytes, 12, "IHDR")) {
+                const width = readU32BE(bytes, 16);
+                const height = readU32BE(bytes, 20);
+                if (width > 0 && height > 0) return { width, height };
+            }
+            return undefined;
+        case "gif":
+            if (bytes.length >= 10) {
+                const width = readU16LE(bytes, 6);
+                const height = readU16LE(bytes, 8);
+                if (width > 0 && height > 0) return { width, height };
+            }
+            return undefined;
+        case "bmp":
+            if (bytes.length >= 26) {
+                const width = readU32LE(bytes, 18);
+                const height = Math.abs(readU32LE(bytes, 22) | 0);
+                if (width > 0 && height > 0) return { width, height };
+            }
+            return undefined;
+        case "jpeg": {
+            let offset = 2;
+            while (offset + 4 <= bytes.length) {
+                if (bytes[offset] !== 0xff) {
+                    offset += 1;
+                    continue;
+                }
+                while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
+                if (offset >= bytes.length) break;
+                const marker = bytes[offset];
+                offset += 1;
+                if (
+                    marker === 0xd8 ||
+                    marker === 0xd9 ||
+                    marker === 0x01 ||
+                    (marker >= 0xd0 && marker <= 0xd7)
+                ) {
+                    continue;
+                }
+                if (offset + 2 > bytes.length) break;
+                const length = readU16BE(bytes, offset);
+                if (length < 2 || offset + length > bytes.length) break;
+                const isSof =
+                    (marker >= 0xc0 && marker <= 0xc3) ||
+                    (marker >= 0xc5 && marker <= 0xc7) ||
+                    (marker >= 0xc9 && marker <= 0xcb) ||
+                    (marker >= 0xcd && marker <= 0xcf);
+                if (isSof) {
+                    if (length >= 7) {
+                        const height = readU16BE(bytes, offset + 3);
+                        const width = readU16BE(bytes, offset + 5);
+                        if (width > 0 && height > 0) return { width, height };
+                    }
+                    return undefined;
+                }
+                offset += length;
+            }
+            return undefined;
+        }
+        case "webp": {
+            if (bytes.length < 20 || !asciiAt(bytes, 8, "WEBP")) return undefined;
+            const fourcc = readAscii(bytes, 12, 4);
+            const size = readU32LE(bytes, 16);
+            const dataStart = 20;
+            if (dataStart + size > bytes.length) return undefined;
+            if (fourcc === "VP8X" && size >= 10) {
+                return {
+                    width: 1 + readU24LE(bytes, dataStart + 4),
+                    height: 1 + readU24LE(bytes, dataStart + 7),
+                };
+            }
+            if (
+                fourcc === "VP8 " &&
+                size >= 10 &&
+                startsWith(bytes, [0x9d, 0x01, 0x2a], dataStart + 3)
+            ) {
+                const width = readU16LE(bytes, dataStart + 6) & 0x3fff;
+                const height = readU16LE(bytes, dataStart + 8) & 0x3fff;
+                if (width > 0 && height > 0) return { width, height };
+            }
+            if (fourcc === "VP8L" && size >= 5 && bytes[dataStart] === 0x2f) {
+                const bits = readU32LE(bytes, dataStart + 1);
+                return {
+                    width: (bits & 0x3fff) + 1,
+                    height: ((bits >>> 14) & 0x3fff) + 1,
+                };
+            }
+            return undefined;
+        }
+        default:
+            return undefined;
+    }
+}
+
+function inspectImageBytesInner(bytes: Uint8Array): ImageMeta {
     if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
         return inspectPng(bytes);
     }
@@ -403,6 +507,12 @@ export function inspectImageBytes(bytes: Uint8Array): ImageMeta {
         return { format: "svg", animated: false };
     }
     return { format: "unknown", animated: false };
+}
+
+export function inspectImageBytes(bytes: Uint8Array): ImageMeta {
+    const meta = inspectImageBytesInner(bytes);
+    const dimensions = inspectImageDimensions(bytes, meta.format);
+    return dimensions ? { ...meta, ...dimensions } : meta;
 }
 
 /**

@@ -61,7 +61,7 @@ export class MediaFetchError extends Error {
 }
 
 const blobUrlCache = new Map<string, string>();
-const inflight = new Map<string, Promise<string>>();
+const inflight = new Map<string, { promise: Promise<string>; forceFresh: boolean }>();
 const REQUEST_TIMEOUT_MS = 30_000;
 const QUOTA_REFRESH_INTERVAL_MS = 30_000;
 
@@ -362,10 +362,11 @@ export async function fetchProxiedMediaUrl(
   if (!forceFresh) {
     const cached = blobUrlCache.get(url);
     if (cached) return cached;
-
-    const pending = inflight.get(url);
-    if (pending) return pending;
   }
+  // 强制刷新也合并在途请求，避免展示层与自动检查对同一张图重复下载；
+  // 但普通请求不能复用旧缓存的 forceFresh 任务（可能正在取最新内容）。
+  const pending = inflight.get(url);
+  if (pending && (!forceFresh || pending.forceFresh)) return pending.promise;
 
   const job = (async () => {
     if (!forceFresh) {
@@ -373,18 +374,19 @@ export async function fetchProxiedMediaUrl(
       if (persisted) return rememberBlobUrl(url, persisted, false);
     }
 
-    const blob = await withMediaSlot(() => fetchMediaBlob(url));
+    const blob = await fetchRawMediaBlob(url);
     const objectUrl = rememberBlobUrl(url, blob, forceFresh);
     // 持久缓存是尽力而为的后台写入，不阻塞图片展示。
     void writePersistedMedia(url, blob);
     return objectUrl;
   })();
 
-  if (!forceFresh) inflight.set(url, job);
+  inflight.set(url, { promise: job, forceFresh });
   try {
     return await job;
   } finally {
-    if (!forceFresh) inflight.delete(url);
+    const current = inflight.get(url);
+    if (current?.promise === job) inflight.delete(url);
   }
 }
 

@@ -222,6 +222,42 @@ describe("inspectImageBytes", () => {
   });
 });
 
+describe("inspectImageBytes dimensions", () => {
+  test("从 PNG / GIF / JPEG / WebP 文件头解析像素尺寸", () => {
+    const png = staticPng();
+    png.set([...u32be(512), ...u32be(256)], 16);
+    expect(inspectImageBytes(png)).toMatchObject({ format: "png", width: 512, height: 256 });
+
+    const gifBytes = gif(gifImage(10));
+    gifBytes.set([...u16le(320), ...u16le(180)], 6);
+    expect(inspectImageBytes(gifBytes)).toMatchObject({ format: "gif", width: 320, height: 180 });
+
+    const jpeg = bytes(
+      [0xff, 0xd8],
+      [0xff, 0xc0],
+      u16be(11),
+      [8],
+      u16be(240),
+      u16be(480),
+      [1, 1, 0x11, 0],
+    );
+    expect(inspectImageBytes(jpeg)).toMatchObject({
+      format: "jpeg",
+      width: 480,
+      height: 240,
+    });
+
+    const webp = webpContainer(
+      webpChunk("VP8X", [0, 0, 0, 0, ...u24le(639), ...u24le(359)]),
+    );
+    expect(inspectImageBytes(webp)).toMatchObject({
+      format: "webp",
+      width: 640,
+      height: 360,
+    });
+  });
+});
+
 describe("image format helpers", () => {
   test("扩展名与 MIME 归一化", () => {
     expect(formatFromMime("image/jpeg")).toBe("jpeg");

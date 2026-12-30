@@ -3,7 +3,7 @@ import { buildRuleCheckCacheKey } from "./rule-check-cache";
 import { isAbsoluteAssetUrl } from "./utils";
 import { inspectResourceI18n, localizedImagePaths } from "~/logic/publish/resource-i18n";
 import { PUBLISH_CONFIG } from "~/config/publish";
-import { fetchProxiedMediaUrl, fetchRawMediaBlob } from "~/logic/media-proxy";
+import { fetchProxiedMediaBlob, fetchRawMediaBlob } from "~/logic/media-proxy";
 import { mapWithConcurrency } from "./utils/concurrency";
 import { isImmutableMediaUrl } from "~/logic/media-cache";
 import { listRepoFileSizesAtCommit, type GithubPullFile } from "~/api/github/pr-review";
@@ -86,6 +86,7 @@ import {
   inspectImageBytes,
   normalizeImageExtension,
   type ImageFormat,
+  type ImageMeta,
 } from "~/logic/publish/image-meta";
 import {
   WATCHFACE_MAGIC,
@@ -414,32 +415,35 @@ export async function fetchResourceBytes(
   return new Uint8Array(await blob.slice(0, limit).arrayBuffer());
 }
 
-async function loadImageDimensions(
-  rawUrl: string,
+interface ImageInspection {
+  bytes: Uint8Array;
+  meta: ImageMeta;
+  dimensions?: { width: number; height: number };
+}
+
+/** 仅当字节头无法解析尺寸时，用已下载的本地 Blob 解码兜底（不再发网络请求）。 */
+function loadBlobImageDimensions(
+  blob: Blob,
   timeoutMs = 12_000,
-  forceFresh = false,
 ): Promise<{ width: number; height: number } | undefined> {
-  let displayUrl: string;
-  try {
-    displayUrl = await fetchProxiedMediaUrl(rawUrl, { forceFresh });
-  } catch {
-    // 鉴权取回失败（未登录/超限）时不再回退 raw CDN，直接放弃尺寸探测。
-    return undefined;
+  if (typeof Image === "undefined" || typeof URL.createObjectURL !== "function") {
+    return Promise.resolve(undefined);
   }
+  const objectUrl = URL.createObjectURL(blob);
   return new Promise((resolve) => {
-    if (typeof Image === "undefined") {
-      resolve(undefined);
-      return;
-    }
     const img = new Image();
     let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (val: { width: number; height: number } | undefined) => {
       if (settled) return;
       settled = true;
+      if (timer !== undefined) clearTimeout(timer);
       img.onload = null;
       img.onerror = null;
+      URL.revokeObjectURL(objectUrl);
       resolve(val);
     };
+    timer = setTimeout(() => finish(undefined), timeoutMs);
     img.onload = () =>
       finish(
         img.naturalWidth && img.naturalHeight
@@ -447,29 +451,34 @@ async function loadImageDimensions(
           : undefined,
       );
     img.onerror = () => finish(undefined);
-    img.src = displayUrl;
-    setTimeout(() => finish(undefined), timeoutMs);
+    img.src = objectUrl;
   });
 }
 
 /**
- * 读取图片字节用于格式/动图识别。
- *
- * 复用媒体链路与持久缓存，避免展示层下载过一遍后自动检查再完整下载一遍。
- * 分支引用的图片（`main` 等）内容可能变化，调用方会传入 forceFresh。
+ * 一次下载同时完成格式/动图识别与宽高解析，避免宽高比检查与内容识别
+ * 对同一张图下载两遍。展示层已缓存的图片直接复用缓存字节。
  */
-async function fetchImageBytes(
+async function inspectImageUrl(
   rawUrl: string,
-  maxBytes?: number,
-  forceFresh = false,
-): Promise<Uint8Array> {
-  const blobUrl = await fetchProxiedMediaUrl(rawUrl, { forceFresh });
-  const blob = await (await fetch(blobUrl)).blob();
-  let bytes = new Uint8Array(await blob.arrayBuffer());
-  if (maxBytes != null && bytes.length > maxBytes) {
-    bytes = bytes.subarray(0, maxBytes);
+  maxBytes: number,
+  forceFresh: boolean,
+): Promise<ImageInspection | undefined> {
+  let blob: Blob;
+  try {
+    blob = await fetchProxiedMediaBlob(rawUrl, { forceFresh });
+  } catch {
+    // 取不到字节不误判：体积/宽高比检查会各自给出「未取到」的提示。
+    return undefined;
   }
-  return bytes;
+  const limit = Math.min(maxBytes, blob.size);
+  const bytes = new Uint8Array(await blob.slice(0, limit).arrayBuffer());
+  const meta = inspectImageBytes(bytes);
+  const dimensions =
+    meta.width != null && meta.height != null
+      ? { width: meta.width, height: meta.height }
+      : await loadBlobImageDimensions(blob);
+  return { bytes, meta, dimensions };
 }
 
 // ---------------------------------------------------------------------------
@@ -887,6 +896,8 @@ const PACKAGE_HEAD_SCAN = 2 * 1024 * 1024; // 超限时仅取头部做魔数识�
 const PACKAGE_FETCH_TIMEOUT_MS = 90_000;
 /** 同时校验的包体数：与 media-proxy 的 6 并发闸门共享，4 个 25MB 包已是稳妥上限。 */
 const PACKAGE_CHECK_CONCURRENCY = 4;
+/** 图片内容识别与宽高比合并后的并发上限（复用 media-proxy 的 6 并发闸门）。 */
+const IMAGE_CHECK_CONCURRENCY = 6;
 
 export function formatBytes(bytes?: number): string {
   if (bytes == null || !Number.isFinite(bytes)) return "-";
@@ -2340,31 +2351,65 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
     collectImage(`preview ${i + 1}`, path, url);
   });
 
-  // --- check: 图片宽高比 ---
-  // 加载 icon / cover 真实像素尺寸以校验宽高比（icon 1:1，cover 两位小数 1.50）。
-  await Promise.all(
-    imageSizes
-      .filter((img) => img.label === "icon" || img.label === "cover")
-      .map(async (img) => {
-        if (!img.url) return;
-        const dims = await loadImageDimensions(
-          img.url,
-          12_000,
-          shouldForceImage(img.url),
-        );
-        if (!dims) return;
-        img.width = dims.width;
-        img.height = dims.height;
-        img.ratio = dims.width / dims.height;
-        if (img.label === "icon") {
-          img.ratioValid = Math.abs(img.ratio - 1) <= 0.01;
-        } else if (img.label === "cover") {
-          // 与发布页共用同一判定（宽/高四舍五入到两位小数需为 1.50）：此处原为
-          // 0.01 容差，会把发布页已经拒绝的图片判成合格。
-          img.ratioValid = hasCoverRatio(img.width, img.height);
-        }
-      }),
+  // --- check: 图片宽高比 + 内容识别（格式 / SVG / 动图） ---
+  // 一次下载同时取宽高与字节头元数据，避免过去宽高比和内容识别各下一遍。
+  //
+  // 预览图读取上限用动图硬上限（4MB）：超过 4MB 的动图本来就会被体积检查拦下，
+  // 不需要为了帧率再拉完整文件。icon/cover 只需要头部，用 SVG_SNIFF_BYTES。
+  const sniffTargets = imageSizes.filter((img) => Boolean(img.url));
+  const inspectedImages = await mapWithConcurrency(
+    sniffTargets,
+    IMAGE_CHECK_CONCURRENCY,
+    (img) => {
+      const maxBytes = img.label.startsWith("preview")
+        ? PREVIEW_ANIMATED_MAX_BYTES
+        : Math.max(SVG_SNIFF_BYTES, 64 * 1024);
+      return inspectImageUrl(img.url, maxBytes, shouldForceImage(img.url));
+    },
   );
+  inspectedImages.forEach((info, index) => {
+    if (!info) return;
+    const img = sniffTargets[index];
+    const { bytes, meta, dimensions } = info;
+    img.format = meta.format;
+    img.animated = meta.animated;
+    img.frames = meta.frames;
+    img.durationMs = meta.durationMs;
+    img.peakFps = meta.peakFps;
+    img.partial = meta.partial;
+
+    // 加载 icon / cover 真实像素尺寸以校验宽高比（icon 1:1，cover 两位小数 1.50）。
+    if ((img.label === "icon" || img.label === "cover") && dimensions) {
+      img.width = dimensions.width;
+      img.height = dimensions.height;
+      img.ratio = dimensions.width / dimensions.height;
+      if (img.label === "icon") {
+        img.ratioValid = Math.abs(img.ratio - 1) <= 0.01;
+      } else {
+        // 与发布页共用同一判定（宽/高四舍五入到两位小数需为 1.50）：此处原为
+        // 0.01 容差，会把发布页已经拒绝的图片判成合格。
+        img.ratioValid = hasCoverRatio(img.width, img.height);
+      }
+    }
+
+    if (meta.format === "svg" || isSvgContent(bytes)) {
+      img.bannedFormat = true;
+    }
+
+    const actualExtension = extensionForFormat(meta.format);
+    const declaredExtension = normalizeImageExtension(
+      imageExtension(img.path || img.url),
+    );
+    if (
+      actualExtension &&
+      declaredExtension &&
+      actualExtension !== declaredExtension
+    ) {
+      img.formatMismatch = true;
+    }
+  });
+
+  // --- check: 图片宽高比 ---
   const ratioTargets = imageSizes.filter((i) => i.label === "icon" || i.label === "cover");
   const ratioInvalid = ratioTargets.filter((i) => i.ratioValid === false);
   const ratioMissing = ratioTargets.filter((i) => i.width == null);
@@ -2389,51 +2434,8 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
     anchorLabel: ratioInvalid[0]?.label,
   });
 
-  // --- check: 图片内容识别（格式 / SVG / 动图） ---
   // 宿主横跨 WebKit / Chromium / 各家 WebView，SVG 渲染差异很大，资源图片禁用
-  // SVG；同时这里也按 magic 识别真实格式，抓“PNG 装 .webp”这种压缩链路事故。
-  //
-  // 预览图读取上限用动图硬上限（4MB）：超过 4MB 的动图本来就会被体积检查拦下，
-  // 不需要为了帧率再拉完整文件。icon/cover 只需要头部，用 SVG_SNIFF_BYTES。
-  const sniffTargets = imageSizes.filter((img) => Boolean(img.url));
-  for (const img of sniffTargets) {
-    const maxBytes = img.label.startsWith("preview")
-      ? PREVIEW_ANIMATED_MAX_BYTES
-      : Math.max(SVG_SNIFF_BYTES, 64 * 1024);
-    try {
-      const bytes = await fetchImageBytes(
-        img.url,
-        maxBytes,
-        shouldForceImage(img.url),
-      );
-      const meta = inspectImageBytes(bytes);
-      img.format = meta.format;
-      img.animated = meta.animated;
-      img.frames = meta.frames;
-      img.durationMs = meta.durationMs;
-      img.peakFps = meta.peakFps;
-      img.partial = meta.partial;
-
-      if (meta.format === "svg" || isSvgContent(bytes)) {
-        img.bannedFormat = true;
-      }
-
-      const actualExtension = extensionForFormat(meta.format);
-      const declaredExtension = normalizeImageExtension(
-        imageExtension(img.path || img.url),
-      );
-      if (
-        actualExtension &&
-        declaredExtension &&
-        actualExtension !== declaredExtension
-      ) {
-        img.formatMismatch = true;
-      }
-    } catch {
-      // 取不到字节不误判：体积/宽高比检查会各自给出「未取到」的提示。
-    }
-  }
-
+  // SVG；同时上面也按 magic 识别真实格式，抓“PNG 装 .webp”这种压缩链路事故。
   const allSvgImages = imageSizes.filter((img) => img.bannedFormat);
   checks.push({
     title: "图片未使用 SVG 矢量图",
