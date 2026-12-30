@@ -2,15 +2,9 @@ import { sameSeriesMembers, seriesMemberError } from "~/logic/publish/series-mem
 import { buildRuleCheckCacheKey } from "./rule-check-cache";
 import { isAbsoluteAssetUrl } from "./utils";
 import { inspectResourceI18n, localizedImagePaths } from "~/logic/publish/resource-i18n";
-import { invoke } from "@tauri-apps/api/core";
 import { PUBLISH_CONFIG } from "~/config/publish";
-import {
-  GITHUB_RAW_ACCEPT,
-  isTauriRuntime,
-  rawGithubUrlToApiUrl,
-  toProxiedApiUrl,
-} from "~/logic/github-raw";
-import { fetchProxiedMediaUrl } from "~/logic/media-proxy";
+import { fetchProxiedMediaUrl, fetchRawMediaBlob } from "~/logic/media-proxy";
+import { mapWithConcurrency } from "./utils/concurrency";
 import { isImmutableMediaUrl } from "~/logic/media-cache";
 import { listRepoFileSizesAtCommit, type GithubPullFile } from "~/api/github/pr-review";
 import {
@@ -405,72 +399,21 @@ export function scanPatchForGarbled(files: GithubPullFile[]): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// 字节获取（GitHub Contents API 鉴权拉取，规避 raw CDN 限流）
+// 字节获取（复用 media-proxy 的并发闸门、raw CDN 优先与读取账号降级）
 // ---------------------------------------------------------------------------
-
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-interface FetchMediaResponse {
-  status: number;
-  content_type?: string;
-  body_base64: string;
-}
-
-async function fetchBytes(
-  url: string,
-  headers: Record<string, string>,
-  maxBytes?: number,
-): Promise<Uint8Array> {
-  if (isTauriRuntime()) {
-    // fetch_media 不支持 Range，拉取完整 body 后按需截断。
-    const result = await invoke<FetchMediaResponse>("fetch_media", {
-      request: { url, headers },
-    });
-    if (result.status < 200 || result.status >= 300) {
-      throw new Error(`HTTP ${result.status}`);
-    }
-    let bytes = base64ToBytes(result.body_base64);
-    if (maxBytes != null && bytes.length > maxBytes) bytes = bytes.subarray(0, maxBytes);
-    return bytes;
-  }
-
-  const response = await fetch(toProxiedApiUrl(url), { headers });
-  if (!response.ok && response.status !== 206) {
-    throw new Error(`HTTP ${response.status}`);
-  }
-  const buffer = await response.arrayBuffer();
-  let bytes = new Uint8Array(buffer);
-  if (maxBytes != null && bytes.length > maxBytes) bytes = bytes.subarray(0, maxBytes);
-  return bytes;
-}
 
 export async function fetchResourceBytes(
   url: string,
   token: string,
   maxBytes?: number,
 ): Promise<Uint8Array> {
-  // 审核入口已强制 GitHub 登录：一律走带鉴权的 Contents API
-  // （Accept: application/vnd.github.raw），不再回退到匿名 raw CDN。
+  // 审核入口已强制 GitHub 登录；具体取字节的鉴权与链路降级由 media-proxy 统一处理。
   if (!token) throw new Error("未登录 GitHub，无法获取资源内容。");
-  const apiUrl = rawGithubUrlToApiUrl(url);
-  if (!apiUrl) throw new Error(`不是 GitHub 资源链接，无法鉴权获取：${url}`);
-  return fetchBytes(
-    apiUrl,
-    { Accept: GITHUB_RAW_ACCEPT, Authorization: `Bearer ${token}` },
-    maxBytes,
-  );
+  const blob = await fetchRawMediaBlob(url, PACKAGE_FETCH_TIMEOUT_MS);
+  const limit = maxBytes != null ? Math.min(maxBytes, blob.size) : blob.size;
+  return new Uint8Array(await blob.slice(0, limit).arrayBuffer());
 }
 
-/**
- * 通过 Image 元素加载图片获取真实像素尺寸（用于宽高比校验）。
- * 先经 media-proxy 取回 blob（raw 优先、Contents API 兜底），再交给
- * Image 读取尺寸；展示层已经下载过的图片直接复用同一份缓存的字节。
- */
 async function loadImageDimensions(
   rawUrl: string,
   timeoutMs = 12_000,
@@ -940,6 +883,10 @@ const PREVIEW_FAIL = PREVIEW_COMPRESS_TARGET_BYTES * 2; // 1000KB
 
 const PACKAGE_FULL_FETCH_LIMIT = 25 * 1024 * 1024; // 超过则不下载完整包做内容校验
 const PACKAGE_HEAD_SCAN = 2 * 1024 * 1024; // 超限时仅取头部做魔数识别
+/** 包体最大 25MB，并发下载时单独放宽超时，避免慢网误判为失败。 */
+const PACKAGE_FETCH_TIMEOUT_MS = 90_000;
+/** 同时校验的包体数：与 media-proxy 的 6 并发闸门共享，4 个 25MB 包已是稳妥上限。 */
+const PACKAGE_CHECK_CONCURRENCY = 4;
 
 export function formatBytes(bytes?: number): string {
   if (bytes == null || !Number.isFinite(bytes)) return "-";
@@ -2843,7 +2790,7 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
   } else {
     const resourceId = manifestId || csvId;
 
-    for (const pkg of uniquePackages) {
+    const checkOnePackage = async (pkg: UniquePackage): Promise<PackageCheckResult> => {
       const result: PackageCheckResult = {
         fileName: pkg.fileName,
         devices: pkg.devices,
@@ -2932,8 +2879,7 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
           result.typeMatch = "inconclusive";
           result.idMatch = "skipped";
           attachDisplayName(result, restype, manifestName || csvName);
-          packageChecks.push(result);
-          continue;
+          return result;
         }
 
         result.effectiveCategory = effectiveCategory(result.detectedType, pkg.fileName);
@@ -3034,7 +2980,7 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
         // 快应用 rpk 的 debug 调试包判定。
         // - result.skipped（超大包只取头部）时字节被截断，zip 中央目录与签名块
         //   都不在手上，无法判定。
-        // - 加密包已在上面 continue，签名块已被密文破坏。
+        // - 加密包已在上面提前返回，签名块已被密文破坏。
         // - 只对确认为快应用类别的包体执行，表盘/固件/canopus 不适用。
         if (
           !result.skipped &&
@@ -3051,8 +2997,13 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
       }
 
       attachDisplayName(result, restype, manifestName || csvName, fetchedBytes);
-      packageChecks.push(result);
-    }
+      return result;
+    };
+
+    // 有界并发拉取并校验各设备包体，结果按 uniquePackages 原顺序写回。
+    packageChecks.push(
+      ...(await mapWithConcurrency(uniquePackages, PACKAGE_CHECK_CONCURRENCY, checkOnePackage)),
+    );
 
     // 聚合：类型匹配
     const typeMismatch = packageChecks.filter((p) => p.typeMatch === "mismatch");

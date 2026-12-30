@@ -227,7 +227,10 @@ function withTimeout<T>(
   });
 }
 
-async function fetchViaTauri(attempt: MediaAttempt): Promise<Blob> {
+async function fetchViaTauri(
+  attempt: MediaAttempt,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Blob> {
   let result: FetchMediaResponse;
   try {
     // Tauri invoke 本身没有超时；底层 reqwest 卡住时前端会一直等，
@@ -236,8 +239,8 @@ async function fetchViaTauri(attempt: MediaAttempt): Promise<Blob> {
       invoke<FetchMediaResponse>("fetch_media", {
         request: { url: attempt.url, headers: attempt.headers },
       }),
-      REQUEST_TIMEOUT_MS,
-      `图片请求超时（${Math.round(REQUEST_TIMEOUT_MS / 1000)} 秒无响应）`,
+      timeoutMs,
+      `资源请求超时（${Math.round(timeoutMs / 1000)} 秒无响应）`,
     );
   } catch (error) {
     throw new MediaFetchError(
@@ -259,11 +262,14 @@ async function fetchViaTauri(attempt: MediaAttempt): Promise<Blob> {
   });
 }
 
-async function fetchViaWeb(attempt: MediaAttempt): Promise<Blob> {
+async function fetchViaWeb(
+  attempt: MediaAttempt,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Blob> {
   const controller =
     typeof AbortController === "undefined" ? null : new AbortController();
   const timer = controller
-    ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+    ? setTimeout(() => controller.abort(), timeoutMs)
     : null;
   try {
     const response = await fetch(toProxiedApiUrl(attempt.url), {
@@ -289,23 +295,30 @@ async function fetchViaWeb(attempt: MediaAttempt): Promise<Blob> {
   }
 }
 
-async function executeAttempt(attempt: MediaAttempt): Promise<Blob> {
+async function executeAttempt(
+  attempt: MediaAttempt,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Blob> {
   return isTauriRuntime()
-    ? fetchViaTauri(attempt)
-    : fetchViaWeb(attempt);
+    ? fetchViaTauri(attempt, timeoutMs)
+    : fetchViaWeb(attempt, timeoutMs);
 }
 
-async function fetchDirectMedia(url: string): Promise<Blob> {
-  return executeAttempt({ label: "direct", url, headers: {} });
+async function fetchDirectMedia(url: string, timeoutMs?: number): Promise<Blob> {
+  return executeAttempt({ label: "direct", url, headers: {} }, timeoutMs);
 }
 
-async function fetchGithubMedia(url: string, apiUrl: string): Promise<Blob> {
+async function fetchGithubMedia(
+  url: string,
+  apiUrl: string,
+  timeoutMs?: number,
+): Promise<Blob> {
   const attempts = buildGithubAttempts(url, apiUrl);
   let lastError: unknown;
 
   for (const [index, attempt] of attempts.entries()) {
     try {
-      return await executeAttempt(attempt);
+      return await executeAttempt(attempt, timeoutMs);
     } catch (error) {
       lastError = error;
       const status = error instanceof MediaFetchError ? error.status : undefined;
@@ -333,10 +346,10 @@ async function fetchGithubMedia(url: string, apiUrl: string): Promise<Blob> {
     : new MediaFetchError("图片加载失败");
 }
 
-async function fetchMediaBlob(url: string): Promise<Blob> {
+async function fetchMediaBlob(url: string, timeoutMs?: number): Promise<Blob> {
   const apiUrl = rawGithubUrlToApiUrl(url);
-  if (!apiUrl) return fetchDirectMedia(url);
-  return fetchGithubMedia(url, apiUrl);
+  if (!apiUrl) return fetchDirectMedia(url, timeoutMs);
+  return fetchGithubMedia(url, apiUrl, timeoutMs);
 }
 
 export async function fetchProxiedMediaUrl(
@@ -373,6 +386,17 @@ export async function fetchProxiedMediaUrl(
   } finally {
     if (!forceFresh) inflight.delete(url);
   }
+}
+
+/**
+ * 取回 GitHub 资源的原始字节，复用媒体链路的并发闸门、raw CDN 优先与读取
+ * 账号降级，但不写入 blob / 持久缓存（用于包体校验等大文件）。
+ */
+export async function fetchRawMediaBlob(
+  url: string,
+  timeoutMs?: number,
+): Promise<Blob> {
+  return withMediaSlot(() => fetchMediaBlob(url, timeoutMs));
 }
 
 /**
