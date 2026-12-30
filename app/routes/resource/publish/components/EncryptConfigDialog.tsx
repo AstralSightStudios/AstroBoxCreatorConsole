@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  AlertDialog,
   Badge,
   Button,
   Callout,
@@ -101,6 +102,7 @@ function hasAnyMapping(data: SellerResourceConfigListResponse): boolean {
 
 interface PlatformMappingRow {
   rowId: string;
+  savedSku?: SellerResourceSku;
   limitInputs?: DecryptLimitInputs;
   externalProductId: string;
   externalSkuId: string;
@@ -144,6 +146,7 @@ function buildMappingRow(
     sku?.priceCurrency ?? (platform === "dodo" ? "USD" : "CNY");
   return {
     rowId: createMappingRowId(),
+    savedSku: sku,
     externalProductId: sku?.externalProductId || product?.externalProductId || "",
     externalSkuId: sku?.externalSkuId || "",
     title: sku?.title || product?.title || "",
@@ -232,6 +235,11 @@ export function EncryptConfigDialog({
   const [error, setError] = useState("");
   const [platformConfigs, setPlatformConfigs] = useState<SellerPlatformConfig[]>([]);
   const [persistedSkus, setPersistedSkus] = useState<SellerResourceSku[]>([]);
+  const [pendingRemoval, setPendingRemoval] = useState<{
+    platform: CommercePlatform;
+    rowId: string;
+    sku: SellerResourceSku;
+  } | null>(null);
   const [savingMap, setSavingMap] = useState<Record<CommercePlatform, boolean>>({
     afd: false,
     dodo: false,
@@ -355,6 +363,15 @@ export function EncryptConfigDialog({
       ...previous,
       [platform]: previous[platform].filter((row) => row.rowId !== rowId),
     }));
+  };
+
+  const requestRemoval = (platform: CommercePlatform, row: PlatformMappingRow) => {
+    // 软删除保留服务端的 isPaid，未保存的开关和 ID 不能代表原映射。
+    if (row.savedSku?.isPaid) {
+      setPendingRemoval({ platform, rowId: row.rowId, sku: row.savedSku });
+      return;
+    }
+    removeRow(platform, row.rowId);
   };
 
   const moveRow = (
@@ -827,7 +844,8 @@ export function EncryptConfigDialog({
                                 size="1"
                                 variant="ghost"
                                 color="red"
-                                onClick={() => removeRow(platform, row.rowId)}
+                                disabled={savingMap[platform] || batchSaving}
+                                onClick={() => requestRemoval(platform, row)}
                                 aria-label={t("删除第 {1} 条映射", [index + 1])}
                               >
                                 <TrashIcon size={15} />
@@ -1199,6 +1217,49 @@ export function EncryptConfigDialog({
               {t("关闭")}</Button>
           </Dialog.Close>
         </div>
+        {pendingRemoval && (
+          <AlertDialog.Root
+            open
+            onOpenChange={(next) => {
+              if (!next) setPendingRemoval(null);
+            }}
+          >
+            <AlertDialog.Content maxWidth="460px">
+              <AlertDialog.Title>{t("删除付费商品映射")}</AlertDialog.Title>
+              <AlertDialog.Description size="2">
+                {t("仅删除映射会保留付费限制，未购买的用户可能无法购买或下载。转为免费会保留原商品和 SKU，关闭这条映射的「付费」和「启用」。两种操作都需点击「保存全部」才会生效。")}
+              </AlertDialog.Description>
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <AlertDialog.Cancel>
+                  <Button color="gray" variant="soft">{t("取消")}</Button>
+                </AlertDialog.Cancel>
+                <AlertDialog.Action>
+                  <Button
+                    onClick={() =>
+                      updateRow(pendingRemoval.platform, pendingRemoval.rowId, {
+                        externalProductId: pendingRemoval.sku.externalProductId,
+                        externalSkuId: pendingRemoval.sku.externalSkuId,
+                        isPaid: false,
+                        enabled: false,
+                      })
+                    }
+                  >
+                    {t("转为免费")}
+                  </Button>
+                </AlertDialog.Action>
+                <AlertDialog.Action>
+                  <Button
+                    color="red"
+                    variant="soft"
+                    onClick={() => removeRow(pendingRemoval.platform, pendingRemoval.rowId)}
+                  >
+                    {t("仅删除映射")}
+                  </Button>
+                </AlertDialog.Action>
+              </div>
+            </AlertDialog.Content>
+          </AlertDialog.Root>
+        )}
       </Dialog.Content>
     </Dialog.Root>
   );
