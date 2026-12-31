@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  applyExistingPackageVersionFixes,
   applyVersionCodeBackfills,
+  applyWatchfaceVersionCorrections,
+  collectExistingPackageVersionFixes,
   collectVersionCodeBackfills,
   type VersionCodeBackfill,
 } from "../../app/logic/publish/version-code-backfill";
@@ -157,5 +160,104 @@ describe("version-code-backfill: applyVersionCodeBackfills", () => {
   test("没有回填结果时原样返回", () => {
     const rows = [existingRow({ uid: "a" })];
     expect(applyVersionCodeBackfills(rows, [])).toBe(rows);
+  });
+});
+
+describe("version-code-backfill: 表盘包内版本与 manifest 不一致校正", () => {
+  /** offset 4..6 全 0：历史 Re:Zero Q版便当 v1/v2 未写入内部版本的 .face。 */
+  function zeroVersionFile(name = "ChibiBento.face"): File {
+    const bytes = new Uint8Array(REAL_XIAOMI_HEADER);
+    bytes[4] = 0;
+    bytes[5] = 0;
+    bytes[6] = 0;
+    return new File([bytes], name, { type: "application/octet-stream" });
+  }
+
+  test("manifest 写 2 但包内为 0 时产出校正，并按包体版本覆盖行", async () => {
+    const rows = [
+      existingRow({ uid: "a", version: "2", versionCode: 2 }),
+    ];
+    const fixes = await collectExistingPackageVersionFixes({
+      rows,
+      loadPackage: async () => zeroVersionFile(),
+      catalogMode: true,
+      checkWatchfaceVersion: true,
+    });
+    expect(fixes.backfills).toEqual([]);
+    expect(fixes.corrections).toHaveLength(1);
+    expect(fixes.corrections[0]).toMatchObject({
+      uid: "a",
+      declaredVersion: "2",
+      declaredVersionCode: 2,
+      version: "0.0.0",
+      versionCode: 0,
+    });
+    const updated = applyExistingPackageVersionFixes(rows, fixes);
+    expect(updated[0].version).toBe("0.0.0");
+    expect(updated[0].versionCode).toBe(0);
+    expect(updated[0].versionLocked).toBe(true);
+    expect(updated[0].versionSource).toBe("package");
+  });
+
+  test("一致的表盘和缺失 versionCode 的行一起处理且共用包体只读一次", async () => {
+    const shared = "downloads/shared.face";
+    const rows = [
+      existingRow({ uid: "ok", version: "1.1.2", versionCode: 65794, existingFileName: shared }),
+      existingRow({ uid: "missing", version: "", existingFileName: shared }),
+    ];
+    let loads = 0;
+    const fixes = await collectExistingPackageVersionFixes({
+      rows,
+      loadPackage: async () => {
+        loads += 1;
+        return binFile();
+      },
+      catalogMode: false,
+      checkWatchfaceVersion: true,
+    });
+    expect(loads).toBe(1);
+    expect(fixes.corrections).toEqual([]);
+    expect(fixes.backfills).toHaveLength(1);
+    expect(fixes.backfills[0]).toMatchObject({ uid: "missing", versionCode: 65794 });
+  });
+
+  test("非表盘资源不触发包内版本校正，读取失败不影响其它行", async () => {
+    const rows = [
+      existingRow({ uid: "a", version: "1.0.0", versionCode: 1, existingFileName: "downloads/app.rpk" }),
+      existingRow({ uid: "b", version: "2", versionCode: 2, existingFileName: "downloads/bad.face" }),
+    ];
+    const errors: string[] = [];
+    const fixes = await collectExistingPackageVersionFixes({
+      rows,
+      loadPackage: async (row) => {
+        if (row.uid === "b") throw new Error("boom");
+        return new File(
+          [
+            new TextEncoder().encode(
+              'PK\x03\x04{"package":"com.example.app","versionName":"1.0.0","versionCode":1}',
+            ),
+          ],
+          "app.rpk",
+        );
+      },
+      catalogMode: false,
+      checkWatchfaceVersion: true,
+      onError: (row) => errors.push(row.uid),
+    });
+    expect(fixes.corrections).toEqual([]);
+    expect(errors).toEqual(["b"]);
+  });
+
+  test("读取期间被替换或手改版本号的校正不生效", () => {
+    const rows = [
+      existingRow({ uid: "a", version: "2", versionCode: 2, existingFileName: "downloads/new.face" }),
+      existingRow({ uid: "b", version: "3", versionCode: 3 }),
+    ];
+    expect(
+      applyWatchfaceVersionCorrections(rows, [
+        { uid: "a", fileName: "downloads/old.face", version: "0.0.0", versionCode: 0, declaredVersionCode: 2 },
+        { uid: "b", fileName: rows[1].existingFileName!, version: "0.0.0", versionCode: 0, declaredVersionCode: 2 },
+      ]),
+    ).toBe(rows);
   });
 });

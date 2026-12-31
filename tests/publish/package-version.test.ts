@@ -4,6 +4,9 @@ import { describe, expect, test } from "bun:test";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import {
   WATCHFACE_MAGIC,
+  compareWatchfaceVersion,
+  findMissingVersionCodes,
+  findWatchfaceVersionMismatches,
   readPackageVersion,
   writePackageVersion,
   xiaomiVersionCodeFromVersion,
@@ -556,5 +559,104 @@ describe("xiaomiVersionCodeFromVersion", () => {
     expect(xiaomiVersionCodeFromVersion("1.0.0.2")).toBeUndefined();
     expect(xiaomiVersionCodeFromVersion("2.5")).toBeUndefined();
     expect(xiaomiVersionCodeFromVersion("")).toBeUndefined();
+  });
+});
+
+/** 构造只关心版本三字节与表盘 ID 的真实结构表盘头。 */
+function watchfaceHeader(patch: number, minor: number, major: number, id = "979826215704"): File {
+  const bytes = new Uint8Array(REAL_XIAOMI_HEADER);
+  bytes[4] = patch;
+  bytes[5] = minor;
+  bytes[6] = major;
+  bytes.set(strToU8(id), 40);
+  return new File([bytes], "ChibiBento.face", { type: "application/octet-stream" });
+}
+
+describe("compareWatchfaceVersion - 包内 bin_ver 与 manifest 声明", () => {
+  test("未写入内部版本（offset 4..6 全 0）但 manifest 声明 1/2 时判不一致", async () => {
+    const info = await readPackageVersion(watchfaceHeader(0, 0, 0));
+    expect(info.version).toBe("0.0.0");
+    expect(info.versionCode).toBe(0);
+    const verdict = compareWatchfaceVersion(info, [2]);
+    expect(verdict.status).toBe("mismatch");
+    expect(verdict.note).toContain("持续误报「可更新」");
+  });
+
+  test("修复后包内写入 03 00 00 与 manifest versionCode 3 一致", async () => {
+    // PR #4524 的修复：manifest version 写作 "3"（非 a.b.c），只按 versionCode 比对
+    const info = await readPackageVersion(watchfaceHeader(3, 0, 0));
+    expect(info.version).toBe("0.0.3");
+    expect(info.versionCode).toBe(3);
+    expect(compareWatchfaceVersion(info, [3]).status).toBe("match");
+  });
+
+  test("正常包体 major.minor.patch 与 versionCode 相符", async () => {
+    const info = await readPackageVersion(watchfaceHeader(20, 1, 1));
+    expect(info.version).toBe("1.1.20");
+    expect(info.versionCode).toBe(65812);
+    expect(compareWatchfaceVersion(info, [65812]).status).toBe("match");
+    expect(compareWatchfaceVersion(info, [1]).status).toBe("mismatch");
+  });
+
+  test("manifest 未声明 versionCode 或非表盘包体跳过", async () => {
+    expect(compareWatchfaceVersion(await readPackageVersion(watchfaceHeader(3, 0, 0)), []).status).toBe("skipped");
+    const rpk = await readPackageVersion(
+      new File(
+        [
+          zipSync({
+            "manifest.json": jsonBytes({ package: "com.example", versionName: "1.0.0", versionCode: 1 }),
+          }),
+        ],
+        "app.rpk",
+      ),
+    );
+    expect(compareWatchfaceVersion(rpk, [1]).status).toBe("skipped");
+  });
+});
+
+describe("manifest 版本强制校验", () => {
+  test("所有声明了包体的设备都必须有 versionCode", () => {
+    expect(
+      findMissingVersionCodes(
+        {
+          xmb10p: { file_name: "a.face", version: "0.0.3", versionCode: 3 },
+          xmb9p: { file_name: "b.face", version: "1.0.0" },
+          xmw5: { file_name: "", version: "1.0.0" },
+        },
+        { xmb10: { file_name: "trial.face", version: "1.0.0" } },
+      ),
+    ).toEqual(["xmb9p", "试用 xmb10"]);
+    expect(
+      findMissingVersionCodes({
+        xmb10p: { file_name: "a.face", version: "0.0.3", versionCode: 3 },
+      }),
+    ).toEqual([]);
+  });
+
+  test("表盘 version 必须可派生 versionCode 且与声明一致", () => {
+    const mismatches = findWatchfaceVersionMismatches(
+      {
+        xmb10p: { file_name: "a.face", version: "3", versionCode: 3 },
+        xmb9p: { file_name: "b.face", version: "1.0.0", versionCode: 100 },
+        xmw5: { file_name: "c.face", version: "1.0.0", versionCode: 65536 },
+      },
+      { xmb10: { file_name: "t.face", version: "1.0", versionCode: 1 } },
+    );
+    expect(mismatches).toHaveLength(3);
+    expect(mismatches[0]).toContain("不是 major.minor.patch 格式");
+    expect(mismatches[1]).toContain("应为 65536，实为 100");
+    expect(mismatches[2]).toContain("试用 xmb10");
+  });
+
+  test("支持跳过非小米设备", () => {
+    expect(
+      findWatchfaceVersionMismatches(
+        {
+          other: { file_name: "a.bin", version: "2.0", versionCode: 2 },
+        },
+        undefined,
+        (deviceId) => deviceId === "other",
+      ),
+    ).toEqual([]);
   });
 });

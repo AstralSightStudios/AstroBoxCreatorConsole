@@ -91,8 +91,11 @@ import {
 import {
   WATCHFACE_MAGIC,
   ZIP_MAGIC,
+  compareWatchfaceVersion,
   computePackageHash,
-  xiaomiVersionCodeFromVersion,
+  findMissingVersionCodes,
+  findWatchfaceVersionMismatches,
+  readPackageVersion,
 } from "~/logic/publish/package-version";
 import {
   describeRpkDebug,
@@ -162,6 +165,14 @@ export interface PackageCheckResult {
   versionCode?: string;
   /** 「更新包体 versionCode 已递增」检查按设备给出的问题清单，逐条展示供人工核对。 */
   versionCodeNotes?: string[];
+  /** 小米表盘包内 offset 4..6 读出的版本（major.minor.patch），用于核对 manifest。 */
+  binVersion?: string;
+  /** 小米表盘包内版本派生的 versionCode。 */
+  binVersionCode?: number;
+  /** 表盘包内版本与 manifest 声明的 versionCode 是否一致。 */
+  versionMatch?: "match" | "mismatch" | "skipped";
+  /** 版本核对结论或跳过原因，逐包展示供人工核对。 */
+  versionNote?: string;
   detectedType: DetectedPackageType;
   effectiveCategory: "watchface" | "quick_app" | "canopus" | "other";
   typeMatch: "match" | "mismatch" | "inconclusive";
@@ -2133,6 +2144,35 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
     }
   }
 
+  // --- check: manifest 每个包体都必须填写 versionCode（强制） ---
+  // AstroBox 靠 versionCode 判断是否有更新；缺失时已安装用户永远检测不到新版本。
+  {
+    const missingCodes = findMissingVersionCodes(
+      manifest?.downloads as
+        | Record<string, { file_name?: string; versionCode?: number }>
+        | undefined,
+      manifest?.ext?.trialDownloads as
+        | Record<string, { file_name?: string; versionCode?: number }>
+        | undefined,
+    );
+    checks.push({
+      title: "manifest 所有包体均填写 versionCode",
+      status: !manifest
+        ? "manual"
+        : missingCodes.length > 0
+          ? "fail"
+          : "pass",
+      detail: !manifest
+        ? "未检测到 manifest，跳过 versionCode 必填检查"
+        : missingCodes.length > 0
+          ? `${missingCodes.length} 个包体缺少 versionCode（${missingCodes.slice(0, 5).join("、")}${
+              missingCodes.length > 5 ? " 等" : ""
+            }），AstroBox 将无法为用户检测更新。`
+          : "所有包体均已填写 versionCode",
+      anchor: "packages",
+    });
+  }
+
   // --- check: versionCode 随包体更新（warn，非强制） ---
   // 逐设备的结论不塞进 detail：设备一多 detail 会长到没法看，只给「几个包体有问题
   // + 首条」，完整清单挂到「包体内容校验」容器里由右侧明细按钮跳转查看。
@@ -2182,23 +2222,9 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
           const hasPackage = Boolean((next.file_name ?? "").trim());
           if (!hasPackage) continue;
           const nextCode = next.versionCode;
+          // 缺失由上面的「manifest 所有包体均填写 versionCode」强制项负责，这里只判递增。
+          if (nextCode === undefined || nextCode === null) continue;
           const base = baseDownloads[deviceId];
-          if (nextCode === undefined || nextCode === null) {
-            if (base) {
-              const packageChanged =
-                (base.file_name ?? "") !== (next.file_name ?? "") ||
-                (base.version ?? "") !== (next.version ?? "");
-              if (packageChanged) {
-                addIssue(
-                  deviceId,
-                  `versionCode 缺失：包体已更新但未填写（旧 ${base.versionCode ?? "无"}）`,
-                );
-                continue;
-              }
-            }
-            addIssue(deviceId, "versionCode 缺失：用户将无法自动检测更新");
-            continue;
-          }
           if (
             base &&
             ((base.file_name ?? "") !== (next.file_name ?? "") ||
@@ -2217,12 +2243,9 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
         );
         if (issueCount > 0) {
           checkStatus = "warn";
-          checkDetail = `${issueCount} 个包体的 versionCode 有问题：${
+          checkDetail = `${issueCount} 个包体的 versionCode 未递增：${
             versionCodeIssuesByDevice.values().next().value?.[0] ?? ""
           }${issueCount > 1 ? "（完整清单见右侧明细）" : ""}`;
-        } else if (!baseEntry) {
-          checkStatus = "pass";
-          checkDetail = "所有正式包体均已填写 versionCode";
         } else {
           checkStatus = "pass";
           checkDetail = "更新包体的 versionCode 均已递增或未涉及包体变更";
@@ -2237,50 +2260,31 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
     });
   }
 
-  // --- check: 小米表盘 version 与 versionCode 一致（versionCode 由 major.minor.patch 派生） ---
+  // --- check: 小米表盘 version 与 versionCode 一致（强制，versionCode 必须由 major.minor.patch 派生） ---
+  // version 不是 a.b.c（例如 "1"、"2"、"3"、"1.0"）时无从派生 versionCode，
+  // 同样视为不通过：展示版本与升级判定依据必须能一一对应。
   if (entry.restype === "watchface") {
-    const mismatches: string[] = [];
     const isKnownNonXiaomi = (deviceId: string) => {
       const vendor = vendorByCanonicalId.get(resolver(deviceId) ?? deviceId);
       return Boolean(vendor) && vendor !== "xiaomi";
     };
-    const inspect = (
-      downloadsObj:
-        | Record<string, { version?: string; versionCode?: number }>
-        | undefined,
-      label: string,
-    ) => {
-      for (const [deviceId, info] of Object.entries(downloadsObj ?? {})) {
-        if (isKnownNonXiaomi(deviceId)) continue;
-        const code = info.versionCode;
-        if (code === undefined || code === null) continue;
-        const expected = xiaomiVersionCodeFromVersion(info.version ?? "");
-        if (expected !== undefined && expected !== code) {
-          mismatches.push(
-            `${label}${deviceId}：${info.version} 的 versionCode 应为 ${expected}，实为 ${code}`,
-          );
-        }
-      }
-    };
-    inspect(
+    const mismatches = findWatchfaceVersionMismatches(
       manifest?.downloads as
         | Record<string, { version?: string; versionCode?: number }>
         | undefined,
-      "",
-    );
-    inspect(
       manifest?.ext?.trialDownloads as
         | Record<string, { version?: string; versionCode?: number }>
         | undefined,
-      "试用 ",
+      isKnownNonXiaomi,
     );
     checks.push({
       title: "表盘 version 与 versionCode 一致",
-      status: mismatches.length === 0 ? "pass" : "warn",
+      status: mismatches.length === 0 ? "pass" : "fail",
       detail:
         mismatches.length === 0
-          ? "表盘 versionCode 与 major.minor.patch 一致"
+          ? "表盘 version 均为 major.minor.patch，versionCode 与其派生值一致"
           : mismatches.join("；"),
+      anchor: "packages",
     });
   }
 
@@ -2899,6 +2903,32 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
           result.typeMatch = "mismatch";
         }
 
+        // 小米表盘包内版本号（offset 4..6）必须与 manifest 的 versionCode 一致。
+        // 只改 manifest 而不写包体，会让 AstroBox 把已装包判成旧版、持续误报「可更新」。
+        // .mwz 工程包由 readPackageVersion 解出内层 .bin 后再按同一规则核对。
+        if (
+          restype === "watchface" &&
+          !result.skipped &&
+          result.detectedType === "watchface"
+        ) {
+          try {
+            const info = await readPackageVersion(new Blob([bytes as BlobPart]));
+            const verdict = compareWatchfaceVersion(info, pkg.versionCodes);
+            result.versionMatch = verdict.status;
+            result.versionNote = verdict.note;
+            if (
+              (info.source === "xiaomi-bin" || info.source === "xiaomi-mwz") &&
+              info.versionCode !== undefined
+            ) {
+              result.binVersion = info.version;
+              result.binVersionCode = info.versionCode;
+            }
+          } catch (error) {
+            result.versionMatch = "skipped";
+            result.versionNote = `读取表盘包内版本失败：${error instanceof Error ? error.message : String(error)}`;
+          }
+        }
+
         // 内嵌 ID 校验
         if (result.skipped) {
           result.idMatch = "skipped";
@@ -3084,6 +3114,37 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
 
     // 包内展示名和资源名对不上只警告：设备上看到的名字和商店标题可以人工放行。
     pushDisplayNameCheck(checks, restype, manifestName || csvName, packageChecks);
+
+    // 表盘包内版本号与 manifest 声明比对：包体 offset 4..6 的 bin_ver 才是
+    // AstroBox 判定安装的依据。只改 manifest 的 version/versionCode 而不写包体
+    // 会导致客户端持续误报「可更新」，这里必须明确指出并要求改写包体。
+    if (restype === "watchface") {
+      const checked = packageChecks.filter(
+        (p) => p.versionMatch === "match" || p.versionMatch === "mismatch",
+      );
+      const mismatches = packageChecks.filter(
+        (p) => p.versionMatch === "mismatch",
+      );
+      checks.push({
+        title: "表盘包内版本号与 manifest 一致",
+        status:
+          mismatches.length > 0 ? "warn" : checked.length > 0 ? "pass" : "manual",
+        detail:
+          mismatches.length > 0
+            ? `${mismatches.length} 个表盘包体内部版本号与 manifest 不一致：` +
+              mismatches
+                .map((p) => `${p.fileName}：${p.versionNote ?? ""}`)
+                .slice(0, 3)
+                .join("；") +
+              (mismatches.length > 3
+                ? `；另有 ${mismatches.length - 3} 项（完整清单见右侧明细）`
+                : "")
+            : checked.length > 0
+              ? `${checked.length} 个表盘包体内部 versionCode 与 manifest 一致`
+              : "没有可核对的表盘包内版本号（加密、过大或 manifest 未声明 versionCode），需人工确认",
+        anchor: "packages",
+      });
+    }
 
     // 资源包（CRPack）专项：结构合法性、预算实算与改名痕迹。
     if (restype === "res_pack") {

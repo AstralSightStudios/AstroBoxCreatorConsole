@@ -563,6 +563,71 @@ export function xiaomiVersionCodeFromVersion(version: string): number | undefine
   return (Number(match[1]) << 16) | (Number(match[2]) << 8) | Number(match[3]);
 }
 
+export interface VersionedDownloadEntry {
+  file_name?: string;
+  version?: string;
+  versionCode?: number;
+}
+
+/** 列出 manifest 中声明了包体但缺少 versionCode 的设备标签（`试用 ` 前缀区分试用包）。 */
+export function findMissingVersionCodes(
+  downloads: Record<string, VersionedDownloadEntry> | undefined,
+  trialDownloads?: Record<string, VersionedDownloadEntry> | undefined,
+): string[] {
+  const missing: string[] = [];
+  const inspect = (
+    entries: Record<string, VersionedDownloadEntry> | undefined,
+    label: string,
+  ) => {
+    for (const [deviceId, info] of Object.entries(entries ?? {})) {
+      if (!(info?.file_name ?? "").trim()) continue;
+      const code = info.versionCode;
+      if (code === undefined || code === null || !Number.isFinite(code)) {
+        missing.push(`${label}${deviceId}`);
+      }
+    }
+  };
+  inspect(downloads, "");
+  inspect(trialDownloads, "试用 ");
+  return missing;
+}
+
+/**
+ * 列出表盘 manifest 中 version 与 versionCode 不一致的条目。
+ * version 必须可转译为 major.minor.patch，且 versionCode 必须等于转译结果；
+ * 无法转译（如 "1"、"3"、"1.0"）也视为不通过。
+ */
+export function findWatchfaceVersionMismatches(
+  downloads: Record<string, VersionedDownloadEntry> | undefined,
+  trialDownloads?: Record<string, VersionedDownloadEntry> | undefined,
+  skipDevice?: (deviceId: string) => boolean,
+): string[] {
+  const mismatches: string[] = [];
+  const inspect = (
+    entries: Record<string, VersionedDownloadEntry> | undefined,
+    label: string,
+  ) => {
+    for (const [deviceId, info] of Object.entries(entries ?? {})) {
+      if (skipDevice?.(deviceId)) continue;
+      if (!(info?.file_name ?? "").trim()) continue;
+      const code = info.versionCode;
+      const expected = xiaomiVersionCodeFromVersion(info.version ?? "");
+      if (expected === undefined) {
+        mismatches.push(
+          `${label}${deviceId}：version「${info.version ?? "-"}」不是 major.minor.patch 格式，无法派生 versionCode（实为 ${code ?? "缺失"}）`,
+        );
+      } else if (expected !== code) {
+        mismatches.push(
+          `${label}${deviceId}：${info.version} 的 versionCode 应为 ${expected}，实为 ${code ?? "缺失"}`,
+        );
+      }
+    }
+  };
+  inspect(downloads, "");
+  inspect(trialDownloads, "试用 ");
+  return mismatches;
+}
+
 /** 版本展示：`1.2.3（versionCode 66052）`。 */
 export function formatPackageVersion(info: PackageVersionInfo): string {
   const version = info.version?.trim();
@@ -572,4 +637,40 @@ export function formatPackageVersion(info: PackageVersionInfo): string {
   if (version) return version;
   if (info.versionCode !== undefined) return `versionCode ${info.versionCode}`;
   return "未知版本";
+}
+
+export type WatchfaceVersionMatch = "match" | "mismatch" | "skipped";
+
+/**
+ * 核对小米表盘包内版本与 manifest 声明的 versionCode。
+ *
+ * 客户端升级检测比对的是安装包 offset 4..6 的 bin_ver 与 manifest 的
+ * versionCode；只改 manifest 而不把版本写进包体，会让已装旧版的用户
+ * 被持续误报「可更新」。展示版本可能是 `3` 这类非 major.minor.patch
+ * 写法，因此一律以 versionCode 为准比对。
+ */
+export function compareWatchfaceVersion(
+  info: PackageVersionInfo,
+  declaredVersionCodes: readonly number[],
+): { status: WatchfaceVersionMatch; note?: string } {
+  if (
+    (info.source !== "xiaomi-bin" && info.source !== "xiaomi-mwz") ||
+    info.versionCode === undefined
+  ) {
+    return { status: "skipped", note: info.reason ?? "无法读取表盘包内版本号" };
+  }
+  if (declaredVersionCodes.length === 0) {
+    return {
+      status: "skipped",
+      note: `manifest 未声明 versionCode，包内版本 ${info.version ?? "-"}（${info.versionCode}）`,
+    };
+  }
+  const mismatched = declaredVersionCodes.filter(
+    (code) => code !== info.versionCode,
+  );
+  if (mismatched.length === 0) return { status: "match" };
+  return {
+    status: "mismatch",
+    note: `包内版本 ${info.version ?? "-"}（versionCode ${info.versionCode}）与 manifest 声明（${mismatched.join("、")}）不一致，AstroBox 会持续误报「可更新」`,
+  };
 }

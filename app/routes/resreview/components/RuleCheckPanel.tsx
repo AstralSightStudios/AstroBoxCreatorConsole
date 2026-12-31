@@ -612,6 +612,18 @@ function PackageCheckRow({ pkg }: { pkg: PackageCheckResult }) {
           />
           {pkg.detectedId && <span className="ml-1 text-white/45">{t("检测到")} {pkg.detectedId}</span>}
         </span>
+        {pkg.binVersionCode !== undefined && (
+          <span>
+            {t("包内版本：")}<MatchBadge
+              ok={pkg.versionMatch === "match"}
+              warn={pkg.versionMatch === "skipped"}
+              fail={pkg.versionMatch === "mismatch"}
+            />
+            <span className="ml-1 text-white/45">
+              {pkg.binVersion || "-"}（versionCode {pkg.binVersionCode}）
+            </span>
+          </span>
+        )}
         {pkg.nameMatch && (
           <span>
             {t("包内名称：")}{pkg.nameMatch === "match" && <span className="ml-1 text-emerald-400">{t("一致")}</span>}
@@ -660,6 +672,15 @@ function PackageCheckRow({ pkg }: { pkg: PackageCheckResult }) {
             <li key={n} className="break-all">{n}</li>
           ))}
         </ul>
+      )}
+      {pkg.versionNote && (
+        <div
+          className={`mt-1 break-all text-[11px] ${
+            pkg.versionMatch === "mismatch" ? "text-red-400/90" : "text-white/45"
+          }`}
+        >
+          {pkg.versionNote}
+        </div>
       )}
       {pkg.debugVerdict && pkg.debugVerdict.details.length > 0 && (
         <ul className="mt-1 list-disc pl-4 text-[11px] text-white/45">

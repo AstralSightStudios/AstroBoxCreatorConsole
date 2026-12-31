@@ -265,8 +265,8 @@ import {
 } from "~/logic/publish/pre-publish-checks";
 import { fetchPublishedBaselinesForResourceId } from "~/logic/publish/published-baseline";
 import {
-  applyVersionCodeBackfills,
-  collectVersionCodeBackfills,
+  applyExistingPackageVersionFixes,
+  collectExistingPackageVersionFixes,
 } from "~/logic/publish/version-code-backfill";
 import {
   computePackageHash,
@@ -1702,11 +1702,12 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
         // 保持缺失：沿用旧包体的行不再强制填写，只有本次导入/替换的包体
         // 才要求 versionCode。
         const backfillRows = [...downloadRows, ...trialDownloadRows];
+        const checkWatchfaceVersion = resourceType === "watchface";
         if (
           backfillRows.some(
             (row) =>
               Boolean(row.existingFileName?.trim()) &&
-              row.versionCode === undefined,
+              (row.versionCode === undefined || checkWatchfaceVersion),
           )
         ) {
           // 包体动辄几十 MB，回填不是首屏必需；先让图片/壁纸请求发出去，
@@ -1718,10 +1719,11 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 resolve();
                 return;
               }
-              void collectVersionCodeBackfills({
+              void collectExistingPackageVersionFixes({
                 rows: backfillRows,
                 loadPackage: loadExistingPackage,
                 catalogMode: editContext.mode === "catalog",
+                checkWatchfaceVersion,
                 onError: (row, error) => {
                   log.warn(
                     "publish/version-backfill",
@@ -1734,18 +1736,48 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                   );
                 },
               })
-                .then((backfills) => {
-                  if (!active || backfills.length === 0) return;
+                .then((fixes) => {
+                  if (!active) return;
+                  if (fixes.backfills.length > 0) {
+                    log.info(
+                      "publish/version-backfill",
+                      "已从仓库包体补齐 versionCode",
+                      { data: { count: fixes.backfills.length } },
+                    );
+                  }
+                  if (fixes.corrections.length > 0) {
+                    const first = fixes.corrections[0];
+                    log.warn(
+                      "publish/version-backfill",
+                      "manifest 版本与表盘包内版本不一致，已按包体校正",
+                      {
+                        data: {
+                          count: fixes.corrections.length,
+                          declared: first.declaredVersionCode,
+                          bin: first.versionCode,
+                        },
+                      },
+                    );
+                    toast.warning(
+                      t("表盘包内版本（versionCode {1}）与 manifest 声明（{2}）不一致，已按包体内部版本校正。" +
+                        "如需提升版本，请点击「修改版本」将版本号写入包体后再提交。", [
+                        first.versionCode,
+                        first.declaredVersionCode,
+                      ]),
+                      { duration: 10000 },
+                    );
+                  }
+                  if (
+                    fixes.backfills.length === 0 &&
+                    fixes.corrections.length === 0
+                  ) {
+                    return;
+                  }
                   setDownloads((prev) =>
-                    applyVersionCodeBackfills(prev, backfills),
+                    applyExistingPackageVersionFixes(prev, fixes),
                   );
                   setTrialDownloads((prev) =>
-                    applyVersionCodeBackfills(prev, backfills),
-                  );
-                  log.info(
-                    "publish/version-backfill",
-                    "已从仓库包体补齐 versionCode",
-                    { data: { count: backfills.length } },
+                    applyExistingPackageVersionFixes(prev, fixes),
                   );
                 })
                 .catch((error) => {
