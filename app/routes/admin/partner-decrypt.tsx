@@ -15,6 +15,7 @@ import {
   type AdminDecryptPartnerItem,
   type AdminPartnerAuditLogItem,
   type AdminPartnerRestrictionItem,
+  type AdminPartnerWasmReleaseItem,
   type PartnerDecryptOutcome,
 } from "~/api/astrobox/partner-decrypt";
 import {
@@ -97,6 +98,21 @@ export default function AdminPartnerDecryptPage() {
   const [restrictions, setRestrictions] = useState<AdminPartnerRestrictionItem[]>([]);
   const [logs, setLogs] = useState<AdminPartnerAuditLogItem[]>([]);
   const [logsTotal, setLogsTotal] = useState(0);
+  const [wasmReleases, setWasmReleases] = useState<AdminPartnerWasmReleaseItem[]>([]);
+
+  // 发布新 WASM 模块表单
+  const [wasmPartnerId, setWasmPartnerId] = useState("oronbox");
+  const [wasmChannel, setWasmChannel] = useState("stable");
+  const [wasmVersion, setWasmVersion] = useState("1.0.0");
+  const [wasmBuildNumber, setWasmBuildNumber] = useState("1");
+  const [wasmAbiVersion, setWasmAbiVersion] = useState("1");
+  const [wasmMandatory, setWasmMandatory] = useState(false);
+  const [wasmNotes, setWasmNotes] = useState("");
+  const [wasmFileName, setWasmFileName] = useState("");
+  const [wasmBase64, setWasmBase64] = useState("");
+  const [wasmExternalUrl, setWasmExternalUrl] = useState("");
+  const [uploadingWasm, setUploadingWasm] = useState(false);
+  const [mutatingWasmId, setMutatingWasmId] = useState<string | null>(null);
 
   // 限制列表筛选
   const [filterScope, setFilterScope] = useState("");
@@ -143,7 +159,7 @@ export default function AdminPartnerDecryptPage() {
       else setLoading(true);
       setError("");
       try {
-        const [pRes, rRes, lRes] = await Promise.all([
+        const [pRes, rRes, lRes, wRes] = await Promise.all([
           PartnerDecryptApi.admin.listPartners(),
           PartnerDecryptApi.admin.listRestrictions({
             scope: filterScope || undefined,
@@ -157,11 +173,13 @@ export default function AdminPartnerDecryptPage() {
             outcome: logOutcome || undefined,
             limit: 100,
           }),
+          PartnerDecryptApi.admin.wasmReleases.list({ limit: 100 }),
         ]);
         setPartners(pRes.items);
         setRestrictions(rRes.items);
         setLogs(lRes.items);
         setLogsTotal(lRes.total);
+        setWasmReleases(wRes.items);
       } catch (err) {
         setError(getErrorMessage(err));
       } finally {
@@ -314,6 +332,93 @@ export default function AdminPartnerDecryptPage() {
       toast.error(`解除限制失败：${getErrorMessage(err)}`);
     } finally {
       setRemovingRuleKey(null);
+    }
+  };
+
+  const handleSelectWasmFile = async (file: File | null) => {
+    if (!file) {
+      setWasmFileName("");
+      setWasmBase64("");
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error("WASM 模块文件不能超过 4 MB");
+      return;
+    }
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < buf.length; i += chunk) {
+      binary += String.fromCharCode(...buf.subarray(i, i + chunk));
+    }
+    setWasmFileName(`${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
+    setWasmBase64(btoa(binary));
+  };
+
+  const handlePublishWasmRelease = async () => {
+    const buildNum = Number.parseInt(wasmBuildNumber.trim(), 10);
+    const abiNum = Number.parseInt(wasmAbiVersion.trim(), 10) || 1;
+    if (!wasmVersion.trim() || !Number.isInteger(buildNum) || buildNum < 1) {
+      toast.error("请填写有效的版本号与正整数构建号");
+      return;
+    }
+    if (!wasmBase64 && !wasmExternalUrl.trim()) {
+      toast.error("请选择 .wasm 文件上传，或填写外部 HTTPS 下载地址");
+      return;
+    }
+    setUploadingWasm(true);
+    try {
+      await PartnerDecryptApi.admin.wasmReleases.create({
+        partnerId: wasmPartnerId.trim().toLowerCase(),
+        channel: wasmChannel.trim().toLowerCase() || "stable",
+        version: wasmVersion.trim(),
+        buildNumber: buildNum,
+        abiVersion: abiNum,
+        wasmBase64: wasmBase64 || undefined,
+        downloadUrl: wasmExternalUrl.trim() || undefined,
+        mandatory: wasmMandatory,
+        notes: wasmNotes.trim(),
+      });
+      toast.success(`已发布 WASM 模块 v${wasmVersion.trim()} (build ${buildNum})`);
+      setWasmFileName("");
+      setWasmBase64("");
+      setWasmExternalUrl("");
+      setWasmNotes("");
+      setWasmBuildNumber(String(buildNum + 1));
+      await loadAll(true);
+    } catch (err) {
+      toast.error(`发布失败：${getErrorMessage(err)}`);
+    } finally {
+      setUploadingWasm(false);
+    }
+  };
+
+  const handlePatchWasmRelease = async (
+    id: string,
+    patch: { enabled?: boolean; revoked?: boolean; mandatory?: boolean },
+  ) => {
+    setMutatingWasmId(id);
+    try {
+      await PartnerDecryptApi.admin.wasmReleases.update(id, patch);
+      toast.success("WASM 模块状态已更新");
+      await loadAll(true);
+    } catch (err) {
+      toast.error(`更新失败：${getErrorMessage(err)}`);
+    } finally {
+      setMutatingWasmId(null);
+    }
+  };
+
+  const handleDeleteWasmRelease = async (id: string) => {
+    setMutatingWasmId(id);
+    try {
+      await PartnerDecryptApi.admin.wasmReleases.remove(id);
+      toast.success("WASM 模块版本已删除");
+      await loadAll(true);
+    } catch (err) {
+      toast.error(`删除失败：${getErrorMessage(err)}`);
+    } finally {
+      setMutatingWasmId(null);
     }
   };
 
@@ -513,6 +618,9 @@ export default function AdminPartnerDecryptPage() {
             </Tabs.Trigger>
             <Tabs.Trigger value="restrictions">
               资源限制规则（{restrictions.length}）
+            </Tabs.Trigger>
+            <Tabs.Trigger value="wasm">
+              WASM 模块版本（{wasmReleases.length}）
             </Tabs.Trigger>
             <Tabs.Trigger value="logs">
               解密审计日志（{logsTotal}）
@@ -840,7 +948,244 @@ export default function AdminPartnerDecryptPage() {
           </Panel>
         </Tabs.Content>
 
-        {/* Tab 3: 解密审计日志 */}
+        {/* Tab 3: WASM 解密模块版本 */}
+        <Tabs.Content value="wasm" className="mt-4 flex flex-col gap-4">
+          {isSuperAdmin && (
+            <Panel title="发布新版本 WASM 解密模块（ABVM1）">
+              <p className="mb-3 text-xs text-white/55">
+                上传编译好的零导入 Core WASM 解密模块（≤ 4 MB），服务端自动计算 SHA-256 并使用平台 Ed25519 私钥签名；合作方调用{" "}
+                <Code>/partner/decrypt/wasm/check-update</Code> 即可获取最新签名下载地址。
+              </p>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <Field label="适用合作方">
+                  <select
+                    className={inputClass}
+                    value={wasmPartnerId}
+                    onChange={(e) => setWasmPartnerId(e.target.value)}
+                  >
+                    <option value="*">*（全部合作方通用）</option>
+                    {partners.map((p) => (
+                      <option key={p.partnerId} value={p.partnerId}>
+                        {p.displayName} ({p.partnerId})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="渠道（channel）">
+                  <input
+                    className={inputClass}
+                    value={wasmChannel}
+                    onChange={(e) => setWasmChannel(e.target.value)}
+                    placeholder="stable"
+                  />
+                </Field>
+                <Field label="版本号（version）">
+                  <input
+                    className={inputClass}
+                    value={wasmVersion}
+                    onChange={(e) => setWasmVersion(e.target.value)}
+                    placeholder="1.0.0"
+                  />
+                </Field>
+                <Field label="递增构建号（buildNumber）">
+                  <input
+                    className={inputClass}
+                    type="number"
+                    min={1}
+                    value={wasmBuildNumber}
+                    onChange={(e) => setWasmBuildNumber(e.target.value)}
+                  />
+                </Field>
+                <Field label="ABI 版本（abiVersion）">
+                  <input
+                    className={inputClass}
+                    type="number"
+                    min={1}
+                    value={wasmAbiVersion}
+                    onChange={(e) => setWasmAbiVersion(e.target.value)}
+                  />
+                </Field>
+                <Field label="选择 .wasm 文件（服务端直接托管）">
+                  <input
+                    type="file"
+                    accept=".wasm,application/wasm"
+                    className={inputClass}
+                    onChange={(e) =>
+                      void handleSelectWasmFile(e.target.files?.[0] ?? null)
+                    }
+                  />
+                  {wasmFileName && (
+                    <span className="mt-1 block text-xs text-emerald-300">
+                      已加载：{wasmFileName}
+                    </span>
+                  )}
+                </Field>
+              </div>
+              <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                <Field label="或外部 HTTPS 下载地址（可选，留空由服务端直出）">
+                  <input
+                    className={inputClass}
+                    value={wasmExternalUrl}
+                    onChange={(e) => setWasmExternalUrl(e.target.value)}
+                    placeholder="留空则通过签名接口直接下载"
+                  />
+                </Field>
+                <Field label="版本说明（notes）">
+                  <input
+                    className={inputClass}
+                    value={wasmNotes}
+                    onChange={(e) => setWasmNotes(e.target.value)}
+                    placeholder="例如：首发 ABVM1 虚拟化 V1/V2 解密模块"
+                  />
+                </Field>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center gap-2 text-xs text-white/80">
+                  <Switch
+                    checked={wasmMandatory}
+                    onCheckedChange={setWasmMandatory}
+                  />
+                  标记为强制更新（mandatory）
+                </label>
+                <Button
+                  disabled={uploadingWasm}
+                  onClick={() => void handlePublishWasmRelease()}
+                >
+                  <PlusIcon size={15} />
+                  {uploadingWasm ? "发布中..." : "发布并签名 WASM 版本"}
+                </Button>
+              </div>
+            </Panel>
+          )}
+
+          <Panel title="已发布的 WASM 解密模块版本">
+            {wasmReleases.length === 0 ? (
+              <div className="py-6 text-center text-sm text-white/55">
+                暂未发布任何第三方 WASM 解密模块版本。
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-white/10 text-white/55">
+                    <tr>
+                      <th className="py-2 pr-3">合作方 / 渠道</th>
+                      <th className="py-2 pr-3">版本 / 构建 / ABI</th>
+                      <th className="py-2 pr-3">SHA-256 / 体积</th>
+                      <th className="py-2 pr-3">托管方式</th>
+                      <th className="py-2 pr-3">状态控制</th>
+                      <th className="py-2 text-right">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5 text-white/85">
+                    {wasmReleases.map((rel) => {
+                      const busy = mutatingWasmId === rel.id;
+                      return (
+                        <tr key={rel.id}>
+                          <td className="py-2.5 pr-3 font-mono">
+                            <div>
+                              {rel.partnerId === "*" ? "*（通用）" : rel.partnerId}
+                            </div>
+                            <div className="text-white/45">{rel.channel}</div>
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <div className="font-semibold">
+                              v{rel.version} (b{rel.buildNumber})
+                            </div>
+                            <div className="text-white/50">
+                              ABI v{rel.abiVersion}
+                              {rel.notes ? ` · ${rel.notes}` : ""}
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3 font-mono">
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-1 text-white/80 hover:text-white"
+                              onClick={() =>
+                                void copyToClipboard(rel.sha256, "SHA-256 已复制")
+                              }
+                            >
+                              <span>
+                                {rel.sha256.slice(0, 12)}...{rel.sha256.slice(-6)}
+                              </span>
+                              <CopyIcon size={12} />
+                            </button>
+                            <div className="text-white/45">
+                              {(rel.sizeBytes / 1024).toFixed(1)} KB
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <Badge
+                              color={rel.hostedLocally ? "blue" : "purple"}
+                              variant="soft"
+                            >
+                              {rel.hostedLocally ? "服务端签名直出" : "外部 CDN"}
+                            </Badge>
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <div className="flex flex-wrap items-center gap-3">
+                              <label className="flex items-center gap-1.5">
+                                <Switch
+                                  size="1"
+                                  checked={rel.enabled}
+                                  disabled={!isSuperAdmin || busy}
+                                  onCheckedChange={(enabled) =>
+                                    void handlePatchWasmRelease(rel.id, { enabled })
+                                  }
+                                />
+                                启用
+                              </label>
+                              <label className="flex items-center gap-1.5">
+                                <Switch
+                                  size="1"
+                                  checked={rel.mandatory}
+                                  disabled={!isSuperAdmin || busy}
+                                  onCheckedChange={(mandatory) =>
+                                    void handlePatchWasmRelease(rel.id, {
+                                      mandatory,
+                                    })
+                                  }
+                                />
+                                强更
+                              </label>
+                              <label className="flex items-center gap-1.5">
+                                <Switch
+                                  size="1"
+                                  color="red"
+                                  checked={rel.revoked}
+                                  disabled={!isSuperAdmin || busy}
+                                  onCheckedChange={(revoked) =>
+                                    void handlePatchWasmRelease(rel.id, { revoked })
+                                  }
+                                />
+                                吊销
+                              </label>
+                            </div>
+                          </td>
+                          <td className="py-2.5 text-right">
+                            {isSuperAdmin && (
+                              <Button
+                                size="1"
+                                variant="soft"
+                                color="red"
+                                disabled={busy}
+                                onClick={() => void handleDeleteWasmRelease(rel.id)}
+                              >
+                                <TrashIcon size={13} />
+                                删除
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+        </Tabs.Content>
+
+        {/* Tab 4: 解密审计日志 */}
         <Tabs.Content value="logs" className="mt-4">
           <Panel title="第三方解密审计日志">
             <p className="mb-3 text-xs text-white/55">

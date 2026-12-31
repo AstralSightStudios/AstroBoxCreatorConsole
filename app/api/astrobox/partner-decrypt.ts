@@ -106,6 +106,27 @@ export interface AdminPartnerAuditLogItem {
   createdAt: string;
 }
 
+export interface AdminPartnerWasmReleaseItem {
+  id: string;
+  partnerId: string;
+  channel: string;
+  version: string;
+  buildNumber: number;
+  abiVersion: number;
+  sha256: string;
+  sizeBytes: number;
+  signature: string;
+  downloadUrl: string;
+  hostedLocally: boolean;
+  mandatory: boolean;
+  enabled: boolean;
+  revoked: boolean;
+  notes: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 function buildQuery(params: Record<string, unknown>) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -230,5 +251,53 @@ export const PartnerDecryptApi = {
         `/admin/partner-decrypt/logs${buildQuery(query ?? {})}`,
         "GET",
       ),
+    wasmReleases: {
+      list: (query?: { partnerId?: string; channel?: string; limit?: number }) =>
+        sendApiRequest<{ items: AdminPartnerWasmReleaseItem[] }>(
+          `/admin/partner-decrypt/wasm-releases${buildQuery(query ?? {})}`,
+          "GET",
+        ),
+      create: (body: {
+        partnerId: string;
+        channel?: string;
+        version: string;
+        buildNumber: number;
+        abiVersion?: number;
+        wasmBase64?: string;
+        downloadUrl?: string;
+        sha256?: string;
+        sizeBytes?: number;
+        mandatory?: boolean;
+        enabled?: boolean;
+        notes?: string;
+      }) =>
+        sendApiRequest<AdminPartnerWasmReleaseItem>(
+          "/admin/partner-decrypt/wasm-releases",
+          "POST",
+          undefined,
+          body,
+        ),
+      update: (
+        id: string,
+        patch: {
+          enabled?: boolean;
+          revoked?: boolean;
+          mandatory?: boolean;
+          downloadUrl?: string;
+          notes?: string;
+        },
+      ) =>
+        sendApiRequest<AdminPartnerWasmReleaseItem>(
+          `/admin/partner-decrypt/wasm-releases/${encodeURIComponent(id)}`,
+          "PATCH",
+          undefined,
+          patch,
+        ),
+      remove: (id: string) =>
+        sendApiRequest<{ deleted: true }>(
+          `/admin/partner-decrypt/wasm-releases/${encodeURIComponent(id)}`,
+          "DELETE",
+        ),
+    },
   },
 };
