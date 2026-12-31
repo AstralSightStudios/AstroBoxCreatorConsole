@@ -98,6 +98,7 @@
   "encrypt.tab.buyers": "購入者・権利",
   "encrypt.tab.reissue": "Afdian 再発行",
   "encrypt.tab.external": "独自サイト認証",
+  "encrypt.tab.partner": "サードパーティ復号",
   "platform.afd.name": "Afdian",
   "platform.afd.desc": "Afdian 経由で CNY 決済を販売",
   "platform.dodo.name": "DodoPayments",

@@ -17,6 +17,7 @@ import {
   GearFineIcon,
   GitPullRequestIcon,
   IdentificationBadgeIcon,
+  KeyIcon,
   LifebuoyIcon,
   NotePencilIcon,
   SparkleIcon,
@@ -268,6 +269,13 @@ export const NAV_SECTIONS: NavSectionConfig[] = [
         icon: ShieldWarningIcon,
         label: "安全风控",
         path: "/admin/security",
+        requireRoles: ["admin", "moderator"],
+      },
+      {
+        id: "admin-partner-decrypt",
+        icon: KeyIcon,
+        label: "第三方解密",
+        path: "/admin/partner-decrypt",
         requireRoles: ["admin", "moderator"],
       },
       {

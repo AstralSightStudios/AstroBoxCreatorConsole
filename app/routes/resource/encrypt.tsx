@@ -20,6 +20,7 @@ import { CdkManager } from "./encrypt/cdk-manager";
 import { EncryptedFilesCard } from "./encrypt/encrypted-files";
 import { EntitlementManager } from "./encrypt/entitlement-manager";
 import { ExternalAuthorizationManager } from "./encrypt/external-authorization-manager";
+import { PartnerDecryptManager } from "./encrypt/partner-decrypt-manager";
 import { PlatformSettingsCard } from "./encrypt/platform-settings";
 import { DodoSettingsCard } from "./encrypt/dodo-settings-card";
 import { InternationalContactReminder } from "~/components/resource/InternationalContactReminder";
@@ -79,6 +80,7 @@ export default function ResourceEncrypt() {
       </>
     ),
     external: () => <ExternalAuthorizationManager />,
+    partner: () => <PartnerDecryptManager />,
   };
 
   return (

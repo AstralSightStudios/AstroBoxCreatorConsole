@@ -98,6 +98,7 @@
   "encrypt.tab.buyers": "Entitlements",
   "encrypt.tab.reissue": "Afdian Reissue",
   "encrypt.tab.external": "Custom Website Auth",
+  "encrypt.tab.partner": "Third-Party Decryption",
   "platform.afd.name": "Afdian",
   "platform.afd.desc": "Sell resources in CNY via Afdian",
   "platform.dodo.name": "DodoPayments",

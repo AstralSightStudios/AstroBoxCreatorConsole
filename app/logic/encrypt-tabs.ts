@@ -6,7 +6,8 @@ export type EncryptTab =
   | "cdk"
   | "buyers"
   | "reissue"
-  | "external";
+  | "external"
+  | "partner";
 
 export interface EncryptTabDefinition {
   key: EncryptTab;
@@ -22,6 +23,7 @@ export const ENCRYPT_TABS: readonly EncryptTabDefinition[] = [
   { key: "buyers", label: "已购用户", vipOnly: true },
   { key: "reissue", label: "订单补发", vipOnly: true },
   { key: "external", label: "自有网站授权", vipOnly: true },
+  { key: "partner", label: "第三方解密", vipOnly: false },
 ];
 
 export const DEFAULT_ENCRYPT_TAB: EncryptTab = "platform";

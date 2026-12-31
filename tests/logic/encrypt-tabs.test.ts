@@ -7,8 +7,12 @@ import {
 } from "../../app/logic/encrypt-tabs";
 
 describe("availableEncryptTabs", () => {
-  test("非会员只看到付费平台与加密文件", () => {
-    expect(availableEncryptTabs(false).map((tab) => tab.key)).toEqual(["platform", "files"]);
+  test("非会员只看到付费平台、加密文件与第三方解密", () => {
+    expect(availableEncryptTabs(false).map((tab) => tab.key)).toEqual([
+      "platform",
+      "files",
+      "partner",
+    ]);
   });
 
   test("会员看到全部页签，且顺序与定义一致", () => {

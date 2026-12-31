@@ -98,6 +98,7 @@
   "encrypt.tab.buyers": "权益管理",
   "encrypt.tab.reissue": "爱发电补发",
   "encrypt.tab.external": "自有网站授权",
+  "encrypt.tab.partner": "第三方解密",
   "platform.afd.name": "爱发电",
   "platform.afd.desc": "通过爱发电进行 CNY 付费售卖",
   "platform.dodo.name": "DodoPayments",
