@@ -177,8 +177,11 @@ async function protectPackageChunked(params: {
     uploadSpeed.reset(0);
     while (offset < totalBytes) {
       const end = Math.min(offset + chunkSize, totalBytes);
-      const slice = rawBytes.subarray(offset, end);
-      const chunkLen = slice.byteLength;
+      // 必须传入与当前分片等长的独立 ArrayBuffer（不能传 .subarray() 视图）：
+      // Axios 默认 transformRequest 会对 ArrayBufferView 直接返回 `data.buffer`，
+      // 忽略 byteOffset/byteLength，导致把整个原包发给分片接口并触发 413 payload_too_large。
+      const chunkBuffer = rawBytes.slice(offset, end).buffer;
+      const chunkLen = chunkBuffer.byteLength;
       const chunkStart = offset;
       let attempts = 0;
 
@@ -188,7 +191,7 @@ async function protectPackageChunked(params: {
             `/resource/v2/publish/chunk/${init.uploadId}?offset=${chunkStart}`,
             "PUT",
             undefined,
-            slice,
+            chunkBuffer,
             {
               headers: { "Content-Type": "application/octet-stream" },
               timeout: 60_000,

@@ -1,4 +1,5 @@
 import { test, expect, mock, beforeEach } from "bun:test";
+import axios from "axios";
 import type { DownloadAssetDescriptor } from "../../app/logic/publish/manifest";
 import {
   createPublishProgressEmitter,
@@ -261,4 +262,41 @@ test("resolveV2ChunkSize adapts chunk count across package sizes", () => {
   expect(resolveV2ChunkSize(2 * 1024 * 1024)).toBe(256 * 1024);
   expect(resolveV2ChunkSize(18 * 1024 * 1024)).toBe(512 * 1024);
   expect(resolveV2ChunkSize(18 * 1024 * 1024, 256 * 1024)).toBe(256 * 1024);
+});
+
+test("multi-MB chunked V2 upload sends exact-sized ArrayBuffers through real Axios transformRequest", async () => {
+  chunkedPublish = true;
+  const totalSize = 2 * 1024 * 1024 + 12345; // > 2 MiB (far larger than 512 KiB server chunk cap)
+  const payload = new Uint8Array(totalSize);
+  for (let i = 0; i < payload.length; i++) payload[i] = (i * 31 + 7) & 0xff;
+
+  await prepareProtectedUploads(json, [asset("one", payload)], undefined, [], {
+    retryDelayMs: 1,
+  });
+
+  const chunkCalls = calls.filter((c) => c.url.includes("/resource/v2/publish/chunk/"));
+  expect(chunkCalls.length).toBe(9); // ceil(2109497 / 262144) = 9
+
+  const defaultTransforms = Array.isArray(axios.defaults.transformRequest)
+    ? axios.defaults.transformRequest
+    : axios.defaults.transformRequest
+      ? [axios.defaults.transformRequest]
+      : [];
+
+  const reassembled = new Uint8Array(totalSize);
+  let cursor = 0;
+  for (const call of chunkCalls) {
+    let transformed: any = call.body;
+    for (const fn of defaultTransforms) {
+      transformed = fn.call({}, transformed, new axios.AxiosHeaders(call.options?.headers));
+    }
+    expect(transformed instanceof ArrayBuffer).toBe(true);
+    expect(transformed.byteLength).toBeLessThanOrEqual(512 * 1024);
+    expect(transformed.byteLength).toBeGreaterThan(0);
+    reassembled.set(new Uint8Array(transformed), cursor);
+    cursor += transformed.byteLength;
+  }
+
+  expect(cursor).toBe(totalSize);
+  expect(Buffer.compare(Buffer.from(reassembled), Buffer.from(payload))).toBe(0);
 });

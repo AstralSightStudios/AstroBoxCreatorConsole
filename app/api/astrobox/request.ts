@@ -194,6 +194,24 @@ function processRefreshQueue(result: RefreshResult) {
     });
 }
 
+/**
+ * Axios 默认的 transformRequest 会对 ArrayBufferView（如 Uint8Array.subarray()）
+ * 直接返回 `data.buffer`，忽略 `byteOffset` 与 `byteLength`，从而把整块底层缓冲区发出去。
+ * 统一将带偏移或裁剪的二进制视图收口为等长的独立 ArrayBuffer。
+ */
+export function normalizeBinaryRequestBody<T>(data: T): T | ArrayBuffer {
+    if (
+        ArrayBuffer.isView(data) &&
+        !(typeof Buffer !== "undefined" && Buffer.isBuffer(data)) &&
+        (!(data.buffer instanceof ArrayBuffer) ||
+            data.byteOffset !== 0 ||
+            data.byteLength !== data.buffer.byteLength)
+    ) {
+        return new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice().buffer;
+    }
+    return data;
+}
+
 const astroboxApi = axios.create({
     baseURL: ASTROBOX_SERVER_CONFIG.serverUrl,
 });
@@ -204,6 +222,7 @@ subscribeAstroboxServerUrl((nextUrl) => {
 
 // 请求耗时统计：所有请求记录开始时间，并始终跟随当前所选服务节点。
 astroboxApi.interceptors.request.use((config) => {
+    config.data = normalizeBinaryRequestBody(config.data);
     const path = "/" + (config.url ?? "").replace(/^\/+/, "");
     const isolated = sandbox && path !== "/sandbox/access" && !path.startsWith("/auth/");
     if (isolated) {
