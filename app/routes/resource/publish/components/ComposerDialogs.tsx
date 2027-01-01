@@ -258,8 +258,11 @@ export function VersionIncrementWarningDialog({
 }
 
 /**
- * 「更新仓库」前的提醒：启用了加密上传，但同一资源 ID 下没有付费 SKU。
- * 不拦截（「仅加密不售卖」也是合法配置），由创作者确认后继续。
+ * 「更新仓库」前的解锁方式确认。
+ *
+ * 加密只负责保护包体本身，不代表平台知道应该用什么方式解锁。走爱发电销售时
+ * 必须配置同资源 ID 的付费 SKU；自建激活、外部授权或包体内自带激活校验时
+ * 可以不配置 SKU。这里不拦截后一种合法用法，由创作者确认后继续。
  */
 export function UnpaidEncryptionWarningDialog({
   warning,
@@ -281,11 +284,11 @@ export function UnpaidEncryptionWarningDialog({
       }}
     >
       <AlertDialog.Content maxWidth="480px">
-        <AlertDialog.Title>{t("加密包体未配置 SKU")}</AlertDialog.Title>
+        <AlertDialog.Title>{t("确认加密资源的解锁方式")}</AlertDialog.Title>
         <AlertDialog.Description size="2">
           {warning?.status === "unknown"
             ? t("无法确认资源 ID「{1}」的付费配置（{2}）。以下设备启用了加密上传：", [warning.resourceId, warning.error])
-            : t("以下设备启用了加密上传，但资源 ID「{1}」下没有配置付费 SKU：", [warning?.resourceId ?? ""])}
+            : t("资源 ID「{1}」下的以下加密设备尚未配置付费 SKU：", [warning?.resourceId ?? ""])}
         </AlertDialog.Description>
         <div className="mt-3 flex flex-col gap-1.5">
           {(warning?.deviceIds ?? []).map((deviceId) => (
@@ -297,8 +300,14 @@ export function UnpaidEncryptionWarningDialog({
             </div>
           ))}
         </div>
-        <Text as="p" size="2" className="mt-3">
-          {t("如果不配置 SKU，文件仍会加密，但任何用户无需购买即可下载资源。SKU 必须配置在与加密密钥相同的资源 ID 下，配置在其他 ID 上不会生效。是否继续？")}</Text>
+        <div className="mt-3 flex flex-col gap-2">
+          <Text as="p" size="2">
+            {t("如果要通过爱发电解锁，请返回并在同一资源 ID 下配置对应的付费 SKU。未配置 SKU 时，文件会加密，任何用户都可以解密和下载；配置后，只有购买了对应爱发电链接的商品后才能下载解密。")}
+          </Text>
+          <Text as="p" size="2">
+            {t("如果使用自建激活或第三方授权流程，或者包体内已经包含激活校验逻辑，可以不配置 SKU，继续提交即可。")}
+          </Text>
+        </div>
         <div className="mt-4 flex justify-end gap-3">
           <AlertDialog.Cancel>
             <Button variant="soft" color="gray">
@@ -306,7 +315,7 @@ export function UnpaidEncryptionWarningDialog({
           </AlertDialog.Cancel>
           <AlertDialog.Action>
             <Button variant="solid" color="red" onClick={onContinue}>
-              {t("继续")}</Button>
+              {t("继续提交")}</Button>
           </AlertDialog.Action>
         </div>
       </AlertDialog.Content>
