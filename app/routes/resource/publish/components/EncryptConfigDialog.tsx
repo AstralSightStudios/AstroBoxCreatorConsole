@@ -100,6 +100,25 @@ function hasAnyMapping(data: SellerResourceConfigListResponse): boolean {
   return data.products.length > 0 || data.skus.length > 0;
 }
 
+/** 服务端在 resourceId 为空时会返回卖家全部配置，客户端必须按当前资源收紧范围。 */
+function filterResourceConfigs(
+  data: SellerResourceConfigListResponse,
+  resourceId: string,
+): SellerResourceConfigListResponse {
+  return {
+    products: data.products.filter((product) => product.resourceId === resourceId),
+    skus: data.skus.filter((sku) => sku.resourceId === resourceId),
+  };
+}
+
+function createEmptyFormMap(): PlatformRows {
+  return {
+    afd: [createEmptyRow("afd")],
+    dodo: [createEmptyRow("dodo")],
+    cdk: [createEmptyRow("cdk")],
+  };
+}
+
 interface PlatformMappingRow {
   rowId: string;
   savedSku?: SellerResourceSku;
@@ -167,17 +186,24 @@ function buildMappingRow(
 function buildPlatformRows(
   platform: CommercePlatform,
   deviceId: string,
+  resourceId: string,
   products: SellerResourceProduct[],
   skus: SellerResourceSku[],
 ) {
   // 服务端列表已按客户端下发顺序排好，这里不能再自行排序，否则会和客户端对不上
   const rows = skus
-    .filter((sku) => sku.platform === platform && sku.deviceId === deviceId)
+    .filter(
+      (sku) =>
+        sku.resourceId === resourceId &&
+        sku.platform === platform &&
+        sku.deviceId === deviceId,
+    )
     .map((sku) =>
       buildMappingRow(
         platform,
         products.find(
           (product) =>
+            product.resourceId === resourceId &&
             product.platform === platform &&
             product.externalProductId === sku.externalProductId,
         ),
@@ -229,6 +255,8 @@ export function EncryptConfigDialog({
   onMappingStateChange,
 }: EncryptConfigDialogProps) {
   const { t } = useCcI18n();
+  const currentResourceId = resourceId.trim();
+  const missingResourceId = !currentResourceId;
   const [open, setOpen] = useState(false);
   const [selectContainer, setSelectContainer] = useState<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(false);
@@ -252,42 +280,31 @@ export function EncryptConfigDialog({
   const [bindingEnabled, setBindingEnabled] = useState(false);
   const [maxDevicesPerPurchase, setMaxDevicesPerPurchase] = useState("1");
   const [savingBinding, setSavingBinding] = useState(false);
-  const [formMap, setFormMap] = useState<PlatformRows>({
-    afd: [createEmptyRow("afd")],
-    dodo: [createEmptyRow("dodo")],
-    cdk: [createEmptyRow("cdk")],
-  });
+  const [formMap, setFormMap] = useState<PlatformRows>(createEmptyFormMap);
+
+  const applyResourceConfigs = (
+    data: SellerResourceConfigListResponse,
+  ) => {
+    const owned = filterResourceConfigs(data, currentResourceId);
+    onMappingStateChange?.(hasAnyMapping(owned));
+    setPersistedSkus(owned.skus);
+    setFormMap({
+      afd: buildPlatformRows("afd", deviceId, currentResourceId, owned.products, owned.skus),
+      dodo: buildPlatformRows("dodo", deviceId, currentResourceId, owned.products, owned.skus),
+      cdk: buildPlatformRows("cdk", deviceId, currentResourceId, owned.products, owned.skus),
+    });
+  };
 
   const loadResourceConfigs = async () => {
+    if (missingResourceId) return;
     const [resourceData, policies] = await Promise.all([
-      listSellerResourceConfigs({ resourceId }),
-      listDeviceBindingPolicies({ resourceId }).catch(() => []),
+      listSellerResourceConfigs({ resourceId: currentResourceId }),
+      listDeviceBindingPolicies({ resourceId: currentResourceId }).catch(() => []),
     ]);
-    onMappingStateChange?.(hasAnyMapping(resourceData));
-    setPersistedSkus(resourceData.skus);
+    applyResourceConfigs(resourceData);
     const policy = policies.find((item) => item.deviceId === deviceId);
     setBindingEnabled(Boolean(policy?.enabled));
     setMaxDevicesPerPurchase(String(policy?.maxDevicesPerPurchase ?? 1));
-    setFormMap({
-      afd: buildPlatformRows(
-        "afd",
-        deviceId,
-        resourceData.products,
-        resourceData.skus,
-      ),
-      dodo: buildPlatformRows(
-        "dodo",
-        deviceId,
-        resourceData.products,
-        resourceData.skus,
-      ),
-      cdk: buildPlatformRows(
-        "cdk",
-        deviceId,
-        resourceData.products,
-        resourceData.skus,
-      ),
-    });
   };
 
   useEffect(() => {
@@ -297,35 +314,22 @@ export function EncryptConfigDialog({
       setLoading(true);
       setError("");
       setAfdPasteUrl("");
+      if (missingResourceId) {
+        setPlatformConfigs([]);
+        setPersistedSkus([]);
+        setFormMap(createEmptyFormMap());
+        onMappingStateChange?.(false);
+        setLoading(false);
+        return;
+      }
       try {
         const [platformData, resourceData] = await Promise.all([
           listSellerPlatformConfigs(),
-          listSellerResourceConfigs({ resourceId }),
+          listSellerResourceConfigs({ resourceId: currentResourceId }),
         ]);
         if (!active) return;
-        onMappingStateChange?.(hasAnyMapping(resourceData));
         setPlatformConfigs(platformData.filter((platform) => platform.enabled));
-        setPersistedSkus(resourceData.skus);
-        setFormMap({
-          afd: buildPlatformRows(
-            "afd",
-            deviceId,
-            resourceData.products,
-            resourceData.skus,
-          ),
-          dodo: buildPlatformRows(
-            "dodo",
-            deviceId,
-            resourceData.products,
-            resourceData.skus,
-          ),
-          cdk: buildPlatformRows(
-            "cdk",
-            deviceId,
-            resourceData.products,
-            resourceData.skus,
-          ),
-        });
+        applyResourceConfigs(resourceData);
       } catch (err) {
         if (active) setError((err as Error).message || t("加载失败"));
       } finally {
@@ -336,7 +340,7 @@ export function EncryptConfigDialog({
     return () => {
       active = false;
     };
-  }, [open, resourceId, deviceId, onMappingStateChange]);
+  }, [open, currentResourceId, deviceId, onMappingStateChange]);
 
   const updateRow = (
     platform: CommercePlatform,
@@ -481,6 +485,7 @@ export function EncryptConfigDialog({
     targetDeviceId: string,
     deleteMissing: boolean,
   ) => {
+    if (missingResourceId) return;
     const productRows = new Map<string, PlatformMappingRow>();
     for (const row of rows) {
       const productId = row.externalProductId.trim();
@@ -489,7 +494,7 @@ export function EncryptConfigDialog({
 
     for (const [externalProductId, row] of productRows) {
       await upsertResourceProduct({
-        resourceId,
+        resourceId: currentResourceId,
         platform,
         externalProductId,
         title: row.title.trim() || undefined,
@@ -525,7 +530,7 @@ export function EncryptConfigDialog({
         ? limitsForSkuSave(persistedSkus, deviceId, targetDeviceId, row)
         : undefined;
       await upsertResourceSku({
-        resourceId,
+        resourceId: currentResourceId,
         platform,
         externalProductId: row.externalProductId.trim(),
         externalSkuId: row.externalSkuId.trim(),
@@ -553,13 +558,14 @@ export function EncryptConfigDialog({
     );
     const removedSkus = persistedSkus.filter(
       (sku) =>
+        sku.resourceId === currentResourceId &&
         sku.platform === platform &&
         sku.deviceId === targetDeviceId &&
         !currentKeys.has(mappingKey(sku.externalProductId, sku.externalSkuId)),
     );
     for (const sku of removedSkus) {
       await deleteResourceSku({
-        resourceId,
+        resourceId: currentResourceId,
         platform,
         externalProductId: sku.externalProductId,
         externalSkuId: sku.externalSkuId,
@@ -569,6 +575,10 @@ export function EncryptConfigDialog({
   };
 
   const handleSave = async (platform: CommercePlatform) => {
+    if (missingResourceId) {
+      toast.error(t("请先填写资源 ID"));
+      return;
+    }
     const validated = validateRows(platform, formMap[platform]);
     if (validated.error) {
       toast.error(validated.error);
@@ -601,7 +611,7 @@ export function EncryptConfigDialog({
   };
 
   const handleBatchApply = async () => {
-    if (!allDeviceIds || allDeviceIds.length === 0) return;
+    if (missingResourceId || !allDeviceIds || allDeviceIds.length === 0) return;
     const targetDeviceIds = allDeviceIds.filter((id) => id !== deviceId);
     if (targetDeviceIds.length === 0) {
       toast.info(ccT("没有其他设备需要应用"));
@@ -661,6 +671,10 @@ export function EncryptConfigDialog({
   };
 
   const saveBindingPolicy = async (targetDeviceIds: string[]) => {
+    if (missingResourceId) {
+      toast.error(t("请先填写资源 ID"));
+      return;
+    }
     const parsedMax = Number.parseInt(maxDevicesPerPurchase, 10);
     if (!Number.isFinite(parsedMax) || parsedMax < 1 || parsedMax > 100) {
       toast.error(ccT("单次购买可绑定设备数须为 1–100 的整数"));
@@ -669,7 +683,7 @@ export function EncryptConfigDialog({
     setSavingBinding(true);
     try {
       await upsertDeviceBindingPolicy({
-        resourceId,
+        resourceId: currentResourceId,
         deviceIds: targetDeviceIds,
         enabled: bindingEnabled,
         maxDevicesPerPurchase: parsedMax,
@@ -686,7 +700,7 @@ export function EncryptConfigDialog({
     }
   };
 
-  const hasPlatforms = platformConfigs.length > 0;
+  const hasPlatforms = !missingResourceId && platformConfigs.length > 0;
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -733,7 +747,16 @@ export function EncryptConfigDialog({
           </Callout.Root>
         )}
 
-        {!loading && !error && !hasPlatforms && (
+        {!loading && missingResourceId && (
+          <Callout.Root color="amber" variant="soft" className="mb-3">
+            <Callout.Icon>
+              <WarningOctagonIcon size={16} weight="fill" />
+            </Callout.Icon>
+            <Callout.Text>{t("请先填写资源 ID")}</Callout.Text>
+          </Callout.Root>
+        )}
+
+        {!loading && !error && !missingResourceId && !hasPlatforms && (
           <div className="rounded-lg border border-dashed border-white/10 bg-black/20 px-4 py-6 text-center text-sm text-white/60">
             {t("未找到已启用的付费平台，请先前往「资源加解密与激活」页面配置。")}</div>
         )}
@@ -1144,7 +1167,7 @@ export function EncryptConfigDialog({
               size="1"
               variant="soft"
               color="green"
-              disabled={savingBinding}
+              disabled={savingBinding || missingResourceId}
               onClick={() => void saveBindingPolicy([deviceId])}
             >
               {savingBinding ? <Spinner size="1" /> : t("保存当前设备绑定策略")}
@@ -1154,7 +1177,7 @@ export function EncryptConfigDialog({
                 size="1"
                 variant="soft"
                 color="blue"
-                disabled={savingBinding}
+                disabled={savingBinding || missingResourceId}
                 onClick={() => void saveBindingPolicy(allDeviceIds)}
               >
                 {t("应用到全部")} {allDeviceIds.length} {t("个设备")}</Button>
@@ -1182,7 +1205,7 @@ export function EncryptConfigDialog({
           {showExternal && (
             <div className="mt-3">
               <ExternalAuthorizationPanel
-                resourceId={resourceId}
+                resourceId={currentResourceId}
                 deviceId={deviceId}
                 repoProof={externalAuthRepoProof}
                 allowDraftFallback
