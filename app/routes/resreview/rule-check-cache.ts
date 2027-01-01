@@ -55,6 +55,8 @@ export function buildRuleCheckCacheKey(
     hashToken(astroboxToken),
     resource.reviewScope ? `${resource.reviewScope.pr}@${resource.reviewScope.sha}:${resource.reviewScope.canReadPackage}` : "",
     filesKey,
+    entry.paid_type ?? "",
+    entry.restype ?? "",
   ].join("\n");
 }
 

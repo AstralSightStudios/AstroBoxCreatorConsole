@@ -109,7 +109,8 @@ import {
 } from "~/logic/publish/plugin-repo";
 import { ReviewerApi } from "~/api/astrobox/reviewer";
 import { AdminApi } from "~/api/astrobox/admin";
-import { decryptReviewPackage, readScopedPackage } from "./package-decrypt";
+import { decryptReviewPackage, readScopedPackage, requestReviewRpk } from "./package-decrypt";
+import { inspectKernRpk, kernCheck, type KernInspection, type KernFile } from "./kern-check";
 import {
   checkPaidFreeRatioForAuthor,
   isPaidEntry,
@@ -1008,6 +1009,66 @@ function dedupePackages(preview: PrResourcePreview): UniquePackage[] {
     }
   }
   return Array.from(map.values());
+}
+
+const PAID_SKU_TITLE = "付费 SKU 与目录付费类型一致";
+const KERN_SIZE_ERROR = "包体超过 25 MiB 自动检查上限，无法核验 Kern 授权";
+
+function kernTargets(preview: PrResourcePreview, packages: UniquePackage[], hasPaidSku: boolean) {
+  if (preview.request?.mode === "delete" || !(hasPaidSku || isPaidEntry(preview.entry.paid_type))) return;
+  const restype = (preview.manifest?.item?.restype || preview.entry.restype || "").trim().toLowerCase();
+  const targets = packages.filter(pkg =>
+    pkg.kind === "正式包" && (restype === "quick_app" || /\.rpk$/i.test(pkg.fileName)),
+  );
+  // 付费快应用缺少正式包时也需要明确报错，避免清单加载失败时漏检。
+  return targets.length || restype === "quick_app" ? new Set(targets) : undefined;
+}
+
+async function appendKernResult(result: ResourceRuleCheckResult, files: KernFile[]) {
+  if (!files.length) {
+    files = [{ fileName: "正式包", inspection: { kind: "unknown", reason: "未找到可核验的 RPK，请检查资源清单" } }];
+  }
+  const check = await kernCheck(files);
+  return {
+    ...result,
+    checks: [...result.checks.filter(item => item.title !== check.title), check],
+    // 授权可在 PR 内容未变化时被撤销，不能复用旧的授权结论。
+    cacheable: files.some(file => file.inspection.kind !== "other") ? false : result.cacheable,
+  };
+}
+
+/** 服务端预检只提供摘要，不能拿目录 ID 代替包内的 package。 */
+export async function withKernReview(
+  preview: PrResourcePreview,
+  result: ResourceRuleCheckResult,
+): Promise<ResourceRuleCheckResult> {
+  const skuMismatch = result.checks.some(item => item.title === PAID_SKU_TITLE && item.status === "fail");
+  const targets = kernTargets(preview, dedupePackages(preview), skuMismatch);
+  if (!targets) return result;
+  const resourceId = (preview.manifest?.item?.id || preview.entry.id || "").trim();
+  const files = await mapWithConcurrency([...targets], PACKAGE_CHECK_CONCURRENCY, async (pkg): Promise<KernFile> => {
+    const { fileName } = pkg;
+    const unknown = (reason: string): KernFile => ({ fileName, inspection: { kind: "unknown", reason } });
+    const hint = result.packageChecks?.find(item => item.fileName === fileName && item.kind === pkg.kind);
+    if ((hint?.sizeBytes ?? 0) > PACKAGE_FULL_FETCH_LIMIT) return unknown(KERN_SIZE_ERROR);
+    try {
+      const blob = await fetchRawMediaBlob(pkg.url, PACKAGE_FETCH_TIMEOUT_MS);
+      if (blob.size > PACKAGE_FULL_FETCH_LIMIT) return unknown(KERN_SIZE_ERROR);
+      let bytes: Uint8Array = new Uint8Array(await blob.arrayBuffer());
+      if (hint?.encrypted || hint?.decrypted || !bytesStartWith(bytes, ZIP_MAGIC)) {
+        if (!resourceId) return unknown("缺少资源 ID，无法申请审核解密");
+        const outcome = await requestReviewRpk(preview, pkg, resourceId, await computePackageHash(blob));
+        if (outcome.status !== "decrypted") {
+          return unknown(outcome.status === "failed" ? outcome.reason : "未取得审核解密包体");
+        }
+        bytes = outcome.bytes;
+      }
+      return { fileName, inspection: await inspectKernRpk(bytes) };
+    } catch {
+      return unknown("无法获取审核包体，请重新检查");
+    }
+  });
+  return appendKernResult(result, files);
 }
 
 function isDisplayNameRestype(restype: string): restype is DisplayNameKind {
@@ -1949,7 +2010,7 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
   // 目录若仍标注免费，商品页会把付费资源展示成免费。发布页只提示不拦截，
   // 审核侧直接判不通过，避免创作者用「标免费 + 配 SKU」绕开付费比例规则。
   checks.push({
-    title: "付费 SKU 与目录付费类型一致",
+    title: PAID_SKU_TITLE,
     status: (() => {
       if (!astroboxToken) return "manual";
       if (!cryptoResourceId) return "warn";
@@ -2781,6 +2842,8 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
 
   // --- 包体内容校验（类型匹配 + 内嵌 ID） ---
   const uniquePackages = dedupePackages(preview);
+  const kernPackages = kernTargets(preview, uniquePackages, enabledPaidSkuCount > 0);
+  const inspections = new Map<UniquePackage, KernInspection>();
   const packageChecks: PackageCheckResult[] = [];
 
   if (uniquePackages.length === 0) {
@@ -2854,15 +2917,18 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
         ) {
           encrypted = true;
         }
-        // Scoped reviewers receive only the verified plaintext. Internal admins keep
-        // the existing offline decryption path for historical reviews.
+        // 付费 RPK 必须拿到可读包体。即使没有密钥列表，也不能把未知密文当作非 Kern。
+        const checkKern = kernPackages?.has(pkg);
+        if (checkKern && !bytesStartWith(bytes, ZIP_MAGIC)) encrypted = true;
         if (encrypted && preview.reviewScope && !preview.reviewScope.canReadPackage) {
           result.decryptError = "普通审核及以上可获取解密包体";
         } else if ((encrypted || askServerForKey) && !result.skipped && cryptoResourceId) {
           hash ??= await computePackageHash(new Blob([bytes as BlobPart]));
-          const outcome = preview.reviewScope
-            ? await readScopedPackage(preview.reviewScope, cryptoResourceId, pkg.fileName, pkg.kind, hash)
-            : await decryptReviewPackage(bytes, cryptoResourceId, hash);
+          const outcome = checkKern
+            ? await requestReviewRpk(preview, pkg, cryptoResourceId, hash)
+            : preview.reviewScope
+              ? await readScopedPackage(preview.reviewScope, cryptoResourceId, pkg.fileName, pkg.kind, hash)
+              : await decryptReviewPackage(bytes, cryptoResourceId, hash);
           if (outcome.status === "decrypted") {
             bytes = outcome.bytes;
             fetchedBytes = bytes;
@@ -2890,6 +2956,9 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
           return result;
         }
 
+        if (checkKern && !result.skipped) {
+          inspections.set(pkg, await inspectKernRpk(bytes));
+        }
         result.effectiveCategory = effectiveCategory(result.detectedType, pkg.fileName);
 
         // 类型匹配
@@ -3319,7 +3388,22 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
   const cacheable = !cryptoCheckError && !packageChecks.some(p => p.decryptError) &&
     !Object.values(resolvedAuthorStatuses ?? {}).some(s => s.state === "error" || s.state === "not-found") &&
     !paidRatioResults.some(r => r.status === "unresolved");
-  return { checks, packageChecks, imageSizes, repoTruncated, paidRatioChecks: paidRatioResults, cacheable };
+  const review = { checks, packageChecks, imageSizes, repoTruncated, paidRatioChecks: paidRatioResults, cacheable };
+  if (!kernPackages) return review;
+  const kernFiles: KernFile[] = [];
+  uniquePackages.forEach((pkg, index) => {
+    if (!kernPackages.has(pkg)) return;
+    const result = packageChecks[index];
+    kernFiles.push({
+      fileName: pkg.fileName,
+      inspection: inspections.get(pkg) ?? {
+        kind: "unknown",
+        reason: result.decryptError || ((result.sizeBytes ?? 0) > PACKAGE_FULL_FETCH_LIMIT
+          ? KERN_SIZE_ERROR : "未取得可读的 RPK，无法核验 Kern 授权"),
+      },
+    });
+  });
+  return appendKernResult(review, kernFiles);
 }
 
 function csvRestypeOf(entry: PrResourcePreview["entry"]): string {

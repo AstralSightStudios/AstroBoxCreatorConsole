@@ -41,7 +41,7 @@ import {
   findRuleCheckResult,
   writeRuleCheckCache,
 } from "../../rule-check-cache";
-import { runResourceRuleChecks, type ResourceRuleCheckResult } from "../../rule-checks";
+import { runResourceRuleChecks, withKernReview, type ResourceRuleCheckResult } from "../../rule-checks";
 import type { PrResourcePreview } from "../../types";
 import { renderCommentMarkdownHtml } from "../../utils/comment";
 import {
@@ -252,7 +252,7 @@ export function AiDraftDialog({
               response.resources.find((item) => item.resourceId === targetId) ??
               (response.resources.length === 1 ? response.resources[0] : undefined);
             if (picked?.result) {
-              checks = picked.result;
+              checks = await withKernReview(resource, picked.result);
               writeRuleCheckCache(
                 buildRuleCheckCacheKey(resource, prFiles, token, astroboxToken),
                 checks,

@@ -1,4 +1,5 @@
-import { fetchReviewPackage, packageTarget, type PackageScope } from "~/api/astrobox/review-package";
+import { adminPackageTarget, fetchReviewPackage, packageTarget, type PackageScope } from "~/api/astrobox/review-package";
+import type { PrResourcePreview, ResourcePackagePreview } from "./types";
 import { AdminApi } from "~/api/astrobox/admin";
 import { decryptAes256Ecb } from "~/logic/publish/decryption";
 
@@ -92,5 +93,30 @@ export async function readScopedPackage(
     return { status: "decrypted", bytes };
   } catch (error) {
     return { status: "failed", reason: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** 沿用包体下载的审核接口，受委托的审核员只能申请当前 PR 对应版本的明文。 */
+export async function requestReviewRpk(
+  preview: PrResourcePreview,
+  pkg: Pick<ResourcePackagePreview, "fileName" | "kind">,
+  resourceId: string,
+  hash: string,
+): Promise<ReviewDecryptOutcome> {
+  if (preview.reviewScope) {
+    return readScopedPackage(preview.reviewScope, resourceId, pkg.fileName, pkg.kind, hash);
+  }
+  try {
+    const bytes = await fetchReviewPackage(adminPackageTarget({
+      resourceId,
+      repoOwner: preview.entry.repo_owner,
+      repoName: preview.entry.repo_name,
+      ref: preview.entry.repo_commit_hash || preview.ref,
+      file: pkg.fileName,
+      hash,
+    }));
+    return { status: "decrypted", bytes };
+  } catch (error) {
+    return { status: "failed", reason: error instanceof Error ? error.message : "申请审核解密失败" };
   }
 }
