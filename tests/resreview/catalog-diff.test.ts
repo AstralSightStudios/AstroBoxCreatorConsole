@@ -2,14 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   changedCatalogFields,
   diffCatalogEntries,
-  parseCatalogCsvPatch,
   splitSemicolonTokens,
 } from "../../app/routes/resreview/catalog-diff";
-import {
-  serializeCatalogEntry,
-  type CatalogEntry,
-} from "../../app/logic/publish/catalog";
-import { CATALOG_CSV_HEADER } from "../../app/routes/resreview/types";
+import type { CatalogEntry } from "../../app/logic/publish/catalog";
 
 function entry(overrides: Partial<CatalogEntry> = {}): CatalogEntry {
   return {
@@ -65,6 +60,34 @@ describe("diffCatalogEntries", () => {
   test("完全一致时无变化", () => {
     expect(diffCatalogEntries(entry(), entry())).toHaveLength(0);
   });
+
+  test("列表型目录字段只调整顺序或空白时不算修改", () => {
+    const base = entry({
+      tags: "a;b",
+      device_vendors: "V1;V2",
+      devices: "d1;d2",
+    });
+    const next = entry({
+      tags: " b ; a ",
+      device_vendors: "V2;V1",
+      devices: "d2;d1",
+    });
+    expect(diffCatalogEntries(base, next)).toHaveLength(0);
+  });
+
+  test("列表型目录字段增删元素仍显示修改", () => {
+    const changes = diffCatalogEntries(
+      entry({ devices: "d1;d2" }),
+      entry({ devices: "d2;d3" }),
+    );
+    expect(changes).toEqual([
+      {
+        field: "devices",
+        oldValue: "d1;d2",
+        newValue: "d2;d3",
+      },
+    ]);
+  });
 });
 
 describe("splitSemicolonTokens", () => {
@@ -85,39 +108,5 @@ describe("changedCatalogFields", () => {
       ),
     );
     expect(changedCatalogFields(changed)).toEqual(["icon", "tags"]);
-  });
-});
-
-describe("parseCatalogCsvPatch", () => {
-  test("新增 CSV 行只输出非空列，不把无效空列铺开", () => {
-    const row = serializeCatalogEntry(entry({ cover: "" }));
-    const changes = parseCatalogCsvPatch(
-      `@@ -0,0 +1,2 @@\n+${CATALOG_CSV_HEADER}\n+${row}`,
-    );
-    expect(changes?.map((change) => change.field)).not.toContain("cover");
-    expect(changes?.map((change) => change.field)).toContain("id");
-    expect(changes?.every((change) => change.resourceId === "demo")).toBe(true);
-  });
-
-  test("替换 CSV 行只输出真正修改的列", () => {
-    const oldRow = serializeCatalogEntry(entry());
-    const newRow = serializeCatalogEntry(
-      entry({ icon: "media/new.png", tags: "a;b;c" }),
-    );
-    const changes = parseCatalogCsvPatch(`@@\n-${oldRow}\n+${newRow}`);
-    expect(changes).toEqual([
-      {
-        resourceId: "demo",
-        field: "icon",
-        oldValue: "media/icon.png",
-        newValue: "media/new.png",
-      },
-      {
-        resourceId: "demo",
-        field: "tags",
-        oldValue: "a;b",
-        newValue: "a;b;c",
-      },
-    ]);
   });
 });
