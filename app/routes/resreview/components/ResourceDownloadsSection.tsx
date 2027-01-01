@@ -17,8 +17,8 @@ import {
 } from "~/logic/github-download";
 import { isTauriRuntime } from "~/logic/github-raw";
 import { ReviewerApi } from "~/api/astrobox/reviewer";
-import { packageTarget } from "~/api/astrobox/review-package";
-import { resolveReviewPackageKey } from "../package-decrypt";
+import { AdminApi } from "~/api/astrobox/admin";
+import { adminPackageTarget, packageTarget } from "~/api/astrobox/review-package";
 import type { ManifestUpdateLogEntry } from "~/logic/publish/manifest";
 import {
   dedupeLogsWithinGroup,
@@ -201,25 +201,40 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
   const [downloading, setDownloading] = useState<DownloadGroup | null>(null);
 
   // A batch shares one metadata lookup. Plain packages stay on the GitHub path.
+  // Both delegated reviewers and internal admins download server-decrypted bytes directly
+  // so no V1/V2 decryption logic or key material is exposed to the client.
   const buildDecryptOptions = useCallback(() => {
     const resourceId = (resource.manifest?.item?.id || resource.entry.id || "").trim();
     const scope = resource.reviewScope;
-    let configs: ReturnType<typeof ReviewerApi.commerce> | undefined;
+    let scopedConfigs: ReturnType<typeof ReviewerApi.commerce> | undefined;
+    let adminConfigs: ReturnType<typeof AdminApi.orders.resourceConfigs> | undefined;
     return (group: DownloadGroup): DownloadDecryptOptions | undefined => {
       if (scope) {
         return {
           resolvePackage: async (hash) => {
-            configs ??= ReviewerApi.commerce(scope.pr, scope.sha);
-            const metadata = await configs;
+            scopedConfigs ??= ReviewerApi.commerce(scope.pr, scope.sha);
+            const metadata = await scopedConfigs;
             if (metadata.resourceId !== resourceId) throw new Error("投稿资源已变化，请刷新");
-            if (!metadata.fileKeys.some(k => k.encryptedFileHash === hash)) return null;
+            if (!metadata.fileKeys.some((k) => k.encryptedFileHash === hash)) return null;
             return packageTarget(scope, resourceId, group.file, group.kind, hash);
           },
         };
       }
       if (!resourceId || !getAstroboxToken()) return undefined;
       return {
-        resolveKey: (encryptedFileHash) => resolveReviewPackageKey(resourceId, encryptedFileHash),
+        resolvePackage: async (hash) => {
+          adminConfigs ??= AdminApi.orders.resourceConfigs({ resourceId, limit: 500 });
+          const metadata = await adminConfigs;
+          if (!metadata.fileKeys.some((k) => k.encryptedFileHash === hash)) return null;
+          return adminPackageTarget({
+            resourceId,
+            repoOwner: resource.entry.repo_owner,
+            repoName: resource.entry.repo_name,
+            ref: resource.entry.repo_commit_hash || resource.ref,
+            file: group.file,
+            hash,
+          });
+        },
       };
     };
   }, [resource]);

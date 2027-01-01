@@ -30,6 +30,30 @@ export function packageTarget(
   };
 }
 
+export function adminPackageTarget(input: {
+  resourceId: string;
+  repoOwner: string;
+  repoName: string;
+  ref: string;
+  file: string;
+  hash: string;
+}) {
+  const token = getAstroboxToken();
+  if (!token) throw new Error("请先登录 AstroBox");
+  const query = new URLSearchParams({
+    resourceId: input.resourceId,
+    repoOwner: input.repoOwner,
+    repoName: input.repoName,
+    ref: input.ref,
+    file: input.file,
+    hash: input.hash,
+  });
+  return {
+    url: `${getAstroboxServerUrl()}/admin/review/package?${query}`,
+    headers: { "X-AstroBox-Token": token },
+  };
+}
+
 export async function fetchReviewPackage(target: ReturnType<typeof packageTarget>) {
   const response = await fetch(target.url, {
     headers: target.headers,
