@@ -3369,7 +3369,7 @@
   "返回上一页": "Go back to previous page",
   "返回主页": "Back to home page",
   "返回作者设置": "Back to author settings",
-  "返回修改": "Back to edit",
+  "返回修改": "Go back and edit",
   "返回列表": "Back to list",
   "返回发布页": "Back to publish page",
   "返回填写": "Back to fill-in form",
@@ -3718,6 +3718,11 @@
   "当前封面为 {1}×{2}，不是推荐的 5:4 横版，可能影响首页推流。": "The current cover is {1}×{2}, not the recommended landscape 5:4, which may affect homepage distribution.",
   "封面比例提醒": "Cover ratio notice",
   "当前活动封面为 {1}×{2}，不是推荐的 5:4 横版，可能影响首页推流。是否仍要继续发布？": "The current event cover is {1}×{2}, not the recommended landscape 5:4, which may affect homepage distribution. Continue publishing anyway?",
-  "返回修改": "Go back and edit",
-  "仍然继续": "Continue anyway"
+  "仍然继续": "Continue anyway",
+  "正在获取自动检查结果": "Fetching automated check results",
+  "由服务端核对仓库文件树、图片规格与包体内容…": "Verifying repository files, image specs, and package contents on the server...",
+  "服务端已预检": "Pre-checked by server",
+  "服务端检查": "Server check",
+  "V2 已解密": "V2 decrypted",
+  "正在获取服务端自动检查结果…": "Fetching server automated check results..."
 }

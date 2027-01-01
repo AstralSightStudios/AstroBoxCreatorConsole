@@ -186,6 +186,8 @@ export interface PackageCheckResult {
   encryptedByHash?: boolean;
   /** 已解密，下面的各项校验针对明文。 */
   decrypted?: boolean;
+  /** 解密使用的加密版本（1 = V1 AES-ECB，2 = V2 ABX2 KMS）。 */
+  cryptoVersion?: 1 | 2;
   /** 认出是加密包体但没能解开的原因（没有审核角色、密钥对不上等）。 */
   decryptError?: string;
   /** 快应用 rpk 的 debug 调试包判定结论；非快应用包体不产出。 */

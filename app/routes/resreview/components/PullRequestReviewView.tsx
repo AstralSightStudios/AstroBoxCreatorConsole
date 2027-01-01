@@ -365,6 +365,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                   reviewer={props.reviewer}
                   pullNumber={openPull?.number}
                   headSha={openPull?.head.sha}
+                  auditMode={auditMode}
                   externalReloadTick={props.detailRefreshTick}
                   onJumpToResourceImage={handleJumpToResourceImage}
                 />

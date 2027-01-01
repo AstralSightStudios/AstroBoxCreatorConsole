@@ -10,6 +10,7 @@ import type {
   ReviewAiRequest,
   ReviewAiRun,
 } from "~/logic/review-assist/ai";
+import type { ServerReviewCheckResponse } from "./reviewer";
 
 /**
  * 审核辅助接口（`/admin/review/*`）：审核准则、共用的预制回复、AI 审核草稿。
@@ -25,6 +26,20 @@ export const reviewAiRunsQueryKey = (prNumber: number, resourceId: string) =>
 export const ReviewAssistApi = {
   /** 读取后台已计算的队列，不触发模型调用。 */
   queue: () => sendApiRequest<ReviewQueue>("/admin/review/queue", "GET"),
+  /** 读取（或由服务端即时运行）PR 的自动规则检查结果。 */
+  checks: (pr: number, sha: string) =>
+    sendApiRequest<ServerReviewCheckResponse>(
+      `/admin/review/pulls/${pr}/checks?sha=${encodeURIComponent(sha)}`,
+      "GET",
+    ),
+  /** 强制服务端重新执行 PR 自动规则检查并刷新缓存。 */
+  refreshChecks: (pr: number, sha: string) =>
+    sendApiRequest<ServerReviewCheckResponse>(
+      `/admin/review/pulls/${pr}/checks/refresh`,
+      "POST",
+      undefined,
+      { sha },
+    ),
   /** `refresh` 为真时让服务端立刻去文档内容仓核对最新版本。 */
   guidelines: (refresh = false) =>
     sendApiRequest<ReviewGuidelines>(

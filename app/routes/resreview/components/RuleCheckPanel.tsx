@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button, Dialog } from "~/components/ScaleAwareThemes";
-import { ReviewerApi, type AuthorIdentity, type Reviewer } from "~/api/astrobox/reviewer";
+import { ReviewerApi, type AuthorIdentity, type Reviewer, type ServerReviewCheckResponse } from "~/api/astrobox/reviewer";
+import { ReviewAssistApi } from "~/api/astrobox/review";
+import { loadRepoEnv } from "~/config/repoEnv";
 import { reviewerCaseKey, useReviewerCase } from "../useReviewerCase";
 import { authorQueryKey } from "../owner-pro";
 import { useCcI18n, ccT } from "~/i18n/core";
@@ -46,16 +48,42 @@ interface RuleCheckPanelProps {
   reviewer?: Reviewer;
   pullNumber?: number;
   headSha?: string;
+  /** 历史提交回查模式：服务端仅面向开放 PR 跑自动检查，回查模式走本地检查。 */
+  auditMode?: boolean;
   /** 外部（如详情页全局「刷新状态」）递增以强制跳过缓存重跑检查。 */
   externalReloadTick?: number;
   /** 跳到「资源信息」Tab 并高亮指定图片（icon / cover / preview）。 */
   onJumpToResourceImage?: (label: string) => void;
 }
 
+interface ServerCheckMeta {
+  computedAt: string;
+  cached: boolean;
+  trigger: ServerReviewCheckResponse["trigger"];
+}
+
 interface CheckState {
   loading: boolean;
   result?: ResourceRuleCheckResult;
+  serverMeta?: ServerCheckMeta;
   error?: string;
+}
+
+function pickServerResourceResult(
+  response: ServerReviewCheckResponse,
+  resource: PrResourcePreview,
+): ResourceRuleCheckResult | undefined {
+  const targetId = (resource.manifest?.item?.id || resource.entry.id || "").trim();
+  const matched =
+    response.resources.find((item) => item.resourceId === targetId) ??
+    (response.resources.length === 1 ? response.resources[0] : undefined);
+  return matched?.result;
+}
+
+function shouldFallbackToLocalCheck(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status;
+  // 404/422/501 表示 PR 结构不走服务端或接口未开启；回退本地保证审核不中断。
+  return status === 404 || status === 422 || status === 501;
 }
 
 /** 服务端的身份核验结果 -> 自动检查项。人工「忽略」只记录判断，不等于验证身份。 */
@@ -112,10 +140,24 @@ function useResourceRuleChecks(
   token: string,
   astroboxToken: string | undefined,
   reloadTick: number,
+  serverOptions: {
+    reviewer?: Reviewer;
+    pullNumber?: number;
+    headSha?: string;
+    auditMode?: boolean;
+  },
 ): CheckState {
+  const canUseServer = Boolean(
+    !serverOptions.auditMode &&
+      serverOptions.pullNumber &&
+      serverOptions.headSha &&
+      /^[a-f0-9]{40}$/.test(serverOptions.headSha) &&
+      astroboxToken &&
+      loadRepoEnv().id === "official",
+  );
   const [state, setState] = useState<CheckState>(() => {
     if (!resource) return { loading: false };
-    if (!token) return { loading: false, error: ccT("未登录 GitHub") };
+    if (!canUseServer && !token) return { loading: false, error: ccT("未登录 GitHub") };
     const cached = readRuleCheckCache(
       buildRuleCheckCacheKey(resource, prFiles, token, astroboxToken),
     );
@@ -129,7 +171,7 @@ function useResourceRuleChecks(
       setState({ loading: false });
       return;
     }
-    if (!token) {
+    if (!canUseServer && !token) {
       setState({ loading: false, error: ccT("未登录 GitHub") });
       return;
     }
@@ -142,31 +184,83 @@ function useResourceRuleChecks(
       if (cached) {
         // 评论、刷新时间线等动作会重建 resource / prFiles 引用，但检查输入没变，
         // 直接复用缓存，避免仓库文件树、图片与包体检查整块重跑。
-        setState({ loading: false, result: cached });
+        setState((previous) => ({
+          loading: false,
+          result: cached,
+          serverMeta: previous.serverMeta,
+        }));
         return;
       }
     }
 
     let cancelled = false;
     // 重新检查时保留上一次结果，只把按钮切到「检查中」，避免面板瞬间闪空。
-    setState((previous) => ({ loading: true, result: previous.result }));
-    runResourceRuleChecks({
-      preview: resource,
-      prFiles,
-      token,
-      astroboxToken,
-      forceFresh: forced,
-    })
-      .then((result) => {
+    setState((previous) => ({
+      loading: true,
+      result: previous.result,
+      serverMeta: previous.serverMeta,
+    }));
+
+    const runLocal = () => {
+      if (!token) {
+        return Promise.reject(new Error(ccT("未登录 GitHub")));
+      }
+      return runResourceRuleChecks({
+        preview: resource,
+        prFiles,
+        token,
+        astroboxToken,
+        forceFresh: forced,
+      }).then((result) => ({
+        result,
+        serverMeta: undefined as ServerCheckMeta | undefined,
+      }));
+    };
+
+    const runTask = async () => {
+      if (canUseServer) {
+        try {
+          const pullNumber = serverOptions.pullNumber!;
+          const headSha = serverOptions.headSha!;
+          const response = serverOptions.reviewer
+            ? forced
+              ? await ReviewerApi.refreshChecks(pullNumber, headSha)
+              : await ReviewerApi.checks(pullNumber, headSha)
+            : forced
+              ? await ReviewAssistApi.refreshChecks(pullNumber, headSha)
+              : await ReviewAssistApi.checks(pullNumber, headSha);
+          const picked = pickServerResourceResult(response, resource);
+          if (picked) {
+            return {
+              result: picked,
+              serverMeta: {
+                computedAt: response.computedAt,
+                cached: response.cached,
+                trigger: response.trigger,
+              } satisfies ServerCheckMeta,
+            };
+          }
+        } catch (err) {
+          if (!shouldFallbackToLocalCheck(err) || !token) {
+            throw err;
+          }
+        }
+      }
+      return runLocal();
+    };
+
+    runTask()
+      .then(({ result, serverMeta }) => {
         // 先写缓存再判断取消：即使组件因切换 PR 被卸载，结果也能在切回时复用。
         writeRuleCheckCache(cacheKey, result);
-        if (!cancelled) setState({ loading: false, result });
+        if (!cancelled) setState({ loading: false, result, serverMeta });
       })
       .catch((err: unknown) => {
         if (!cancelled) {
           setState((previous) => ({
             loading: false,
             result: previous.result,
+            serverMeta: previous.serverMeta,
             error: err instanceof Error ? err.message : String(err),
           }));
         }
@@ -174,7 +268,17 @@ function useResourceRuleChecks(
     return () => {
       cancelled = true;
     };
-  }, [resource, prFiles, token, astroboxToken, reloadTick]);
+  }, [
+    resource,
+    prFiles,
+    token,
+    astroboxToken,
+    reloadTick,
+    canUseServer,
+    serverOptions.reviewer?.id,
+    serverOptions.pullNumber,
+    serverOptions.headSha,
+  ]);
 
   return state;
 }
@@ -189,7 +293,7 @@ const STATUS_META: Record<
   manual: { icon: Spinner, color: "text-white/45", label: "人工" },
 };
 
-export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headSha, externalReloadTick = 0, onJumpToResourceImage }: RuleCheckPanelProps) {
+export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headSha, auditMode, externalReloadTick = 0, onJumpToResourceImage }: RuleCheckPanelProps) {
   const { t } = useCcI18n();
   const accountState = useAccountState();
   const [activeIdx, setActiveIdx] = useState(0);
@@ -207,12 +311,13 @@ export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headS
   const astroboxToken = accountState.astrobox?.token;
   const safeActiveIdx = Math.min(activeIdx, Math.max(0, resources.length - 1));
   const resource = resources[safeActiveIdx];
-  const { loading, result, error } = useResourceRuleChecks(
+  const { loading, result, serverMeta, error } = useResourceRuleChecks(
     resource,
     prFiles,
     token,
     astroboxToken,
     effectiveReloadTick,
+    { reviewer, pullNumber, headSha, auditMode },
   );
 
   const queryClient = useQueryClient();
@@ -267,8 +372,8 @@ export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headS
 
       {loading && !result && (
         <LoadingIndicator
-          text={t("正在执行自动检查")}
-          hint={t("拉取仓库文件树、图片体积、包体内容…")}
+          text={t("正在获取自动检查结果")}
+          hint={t("由服务端核对仓库文件树、图片规格与包体内容…")}
           className="py-6"
         />
       )}
@@ -283,6 +388,7 @@ export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headS
         <RuleCheckResultView
           key={resource.entry.id + reloadTick}
           result={result}
+          serverMeta={serverMeta}
           extraChecks={identityCheck ? [identityCheck] : []}
           loading={loading}
           onReload={reload}
@@ -337,6 +443,7 @@ const ANCHOR_LABELS: Record<AnchorKind, string> = {
 
 function RuleCheckResultView({
   result,
+  serverMeta,
   extraChecks,
   loading,
   onReload,
@@ -345,6 +452,7 @@ function RuleCheckResultView({
   onTogglePassed,
 }: {
   result: ResourceRuleCheckResult;
+  serverMeta?: ServerCheckMeta;
   extraChecks: RuleCheckItem[];
   loading: boolean;
   onReload: () => void;
@@ -422,6 +530,18 @@ function RuleCheckResultView({
         {repoTruncated && (
           <span className="text-xs text-amber-300/80">
             {t("仓库文件过多，文件树被截断，部分文件存在性/体积可能不准")}</span>
+        )}
+        {serverMeta && (
+          <span
+            className="rounded-full border border-sky-400/20 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-200/85"
+            title={new Date(serverMeta.computedAt).toLocaleString()}
+          >
+            {serverMeta.cached ? t("服务端已预检") : t("服务端检查")} ·{" "}
+            {new Date(serverMeta.computedAt).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </span>
         )}
         <div className="ml-auto flex items-center gap-2">
           {counts.pass > 0 && (
@@ -600,7 +720,11 @@ function PackageCheckRow({ pkg }: { pkg: PackageCheckResult }) {
               <span className="ml-1 text-white/45">
                 {pkg.detectedType === "canopus" ? t("Canopus 模块") : pkg.detectedType}（{pkg.effectiveCategory === "watchface" ? t("表盘") : pkg.effectiveCategory === "quick_app" ? t("快应用") : pkg.effectiveCategory === "canopus" ? t("模块") : t("其他")}）
               </span>
-              {pkg.decrypted && <span className="ml-1 text-sky-300">{t("已解密")}</span>}
+              {pkg.decrypted && (
+                <span className="ml-1 text-sky-300">
+                  {pkg.cryptoVersion === 2 ? t("V2 已解密") : t("已解密")}
+                </span>
+              )}
             </>
           )}
         </span>

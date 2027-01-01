@@ -220,9 +220,26 @@ interface ReviewCommerce {
   products: Pick<Configs["products"][number], "platform" | "externalProductId" | "validationStatus">[];
   externalAuthorizations: { deviceId: string; sellerUserId: string; enabled: boolean }[];
 }
+export interface ServerReviewCheckResponse {
+  pr: number;
+  sha: string;
+  engineVersion: number;
+  computedAt: string;
+  durationMs: number;
+  cached: boolean;
+  trigger: "worker" | "on_demand" | "manual_refresh";
+  resources: Array<{
+    resourceId: string;
+    result: import("~/routes/resreview/rule-checks").ResourceRuleCheckResult;
+  }>;
+}
 export const ReviewerApi = {
   commerce: (pr: number, sha: string) =>
     sendApiRequest<ReviewCommerce>(`/reviewer/pulls/${pr}/commerce?sha=${sha}`, "GET"),
+  checks: (pr: number, sha: string) =>
+    sendApiRequest<ServerReviewCheckResponse>(`/reviewer/pulls/${pr}/checks?sha=${encodeURIComponent(sha)}`, "GET"),
+  refreshChecks: (pr: number, sha: string) =>
+    sendApiRequest<ServerReviewCheckResponse>(`/reviewer/pulls/${pr}/checks/refresh`, "POST", undefined, { sha }),
   report: (params: string) => sendApiRequest<Report>("/reviewer/report?" + params, "GET"),
   trace: (pr: number) => sendApiRequest<ReviewEvent[]>(`/reviewer/trace/${pr}`, "GET"),
   incident: (pr: number, input: IncidentInput) =>

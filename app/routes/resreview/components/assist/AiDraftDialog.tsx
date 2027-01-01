@@ -242,10 +242,29 @@ export function AiDraftDialog({
       let checks = includeChecks ? findRuleCheckResult(resource, prFiles, Date.now(), accountState.astrobox?.token) : undefined;
       if (includeChecks && !checks) {
         const token = getGithubReadToken() || "";
-        if (token) {
+        const astroboxToken = accountState.astrobox?.token;
+        if (astroboxToken && pull.number && pull.head?.sha && /^[a-f0-9]{40}$/.test(pull.head.sha)) {
+          step(t("正在获取服务端自动检查结果…"));
+          try {
+            const response = await ReviewAssistApi.checks(pull.number, pull.head.sha);
+            const targetId = (resource.manifest?.item?.id || resource.entry.id || "").trim();
+            const picked =
+              response.resources.find((item) => item.resourceId === targetId) ??
+              (response.resources.length === 1 ? response.resources[0] : undefined);
+            if (picked?.result) {
+              checks = picked.result;
+              writeRuleCheckCache(
+                buildRuleCheckCacheKey(resource, prFiles, token, astroboxToken),
+                checks,
+              );
+            }
+          } catch {
+            // 服务端不可用时回退到本地自动检查
+          }
+        }
+        if (!checks && token) {
           step(t("正在运行自动检查（需要下载并核对包体）…"));
           try {
-            const astroboxToken = accountState.astrobox?.token;
             checks = await runResourceRuleChecks({
               preview: resource,
               prFiles,
