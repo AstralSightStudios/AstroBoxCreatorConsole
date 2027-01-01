@@ -21,6 +21,7 @@ import type { CcNoticeDeliveryStatus } from "~/logic/inbox/send";
 import { deriveReviewStatus } from "~/logic/publish/review-status";
 import { FileEntry } from "./FileEntry";
 import { formatTime } from "../utils";
+import { orderReviewFiles } from "../file-order";
 import { PullRequestSummaryCard } from "./PullRequestSummaryCard";
 import { ResourceDetailTab, useReviewResourceSelection } from "./ResourceDetailTab";
 import { CreationHistoryTab } from "./CreationHistoryTab";
@@ -387,7 +388,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                 <LoadingIndicator />
               ) : (
                 <div className="flex min-w-0 flex-col gap-2">
-                  {files.map((file) => (
+                  {orderReviewFiles(files).map((file) => (
                     <FileEntry key={file.filename} file={file} onComment={handleFileComment} />
                   ))}
                   {files.length === 0 && (

@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
+  changedCatalogFields,
   diffCatalogEntries,
+  parseCatalogCsvPatch,
   splitSemicolonTokens,
 } from "../../app/routes/resreview/catalog-diff";
-import type { CatalogEntry } from "../../app/logic/publish/catalog";
+import {
+  serializeCatalogEntry,
+  type CatalogEntry,
+} from "../../app/logic/publish/catalog";
+import { CATALOG_CSV_HEADER } from "../../app/routes/resreview/types";
 
 function entry(overrides: Partial<CatalogEntry> = {}): CatalogEntry {
   return {
@@ -68,5 +74,50 @@ describe("splitSemicolonTokens", () => {
 
   test("空串返回空数组", () => {
     expect(splitSemicolonTokens("")).toEqual([]);
+  });
+});
+
+describe("changedCatalogFields", () => {
+  test("CSV 预览只保留变化列并维持目录列顺序", () => {
+    const changed = new Set(
+      diffCatalogEntries(entry(), entry({ tags: "a;b;c", icon: "media/new.png" })).map(
+        (change) => change.field,
+      ),
+    );
+    expect(changedCatalogFields(changed)).toEqual(["icon", "tags"]);
+  });
+});
+
+describe("parseCatalogCsvPatch", () => {
+  test("新增 CSV 行只输出非空列，不把无效空列铺开", () => {
+    const row = serializeCatalogEntry(entry({ cover: "" }));
+    const changes = parseCatalogCsvPatch(
+      `@@ -0,0 +1,2 @@\n+${CATALOG_CSV_HEADER}\n+${row}`,
+    );
+    expect(changes?.map((change) => change.field)).not.toContain("cover");
+    expect(changes?.map((change) => change.field)).toContain("id");
+    expect(changes?.every((change) => change.resourceId === "demo")).toBe(true);
+  });
+
+  test("替换 CSV 行只输出真正修改的列", () => {
+    const oldRow = serializeCatalogEntry(entry());
+    const newRow = serializeCatalogEntry(
+      entry({ icon: "media/new.png", tags: "a;b;c" }),
+    );
+    const changes = parseCatalogCsvPatch(`@@\n-${oldRow}\n+${newRow}`);
+    expect(changes).toEqual([
+      {
+        resourceId: "demo",
+        field: "icon",
+        oldValue: "media/icon.png",
+        newValue: "media/new.png",
+      },
+      {
+        resourceId: "demo",
+        field: "tags",
+        oldValue: "a;b",
+        newValue: "a;b;c",
+      },
+    ]);
   });
 });

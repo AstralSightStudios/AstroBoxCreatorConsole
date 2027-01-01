@@ -5,6 +5,7 @@ import { CaretDownIcon } from "@phosphor-icons/react";
 import { listCommitFiles, type GithubRepoRef } from "~/api/github/pr-review";
 import { useCcI18n } from "~/i18n/core";
 import { findCommitRevision, type HistoryRecord } from "../resource-history";
+import { orderReviewFiles } from "../file-order";
 import { FileEntry } from "./FileEntry";
 import { LoadingIndicator } from "./LoadingIndicator";
 import { ResourceRevisionDiff } from "./ResourceRevisionDiff";
@@ -25,7 +26,10 @@ export function CommitChanges({ repo, sha, record }: {
     enabled: visible,
     staleTime: Infinity,
     retry: false,
-    select: (files) => ({ files, revision: findCommitRevision(files, record) }),
+    select: (files) => {
+      const ordered = orderReviewFiles(files);
+      return { files: ordered, revision: findCommitRevision(ordered, record) };
+    },
   });
   const { files, revision } = changes.data ?? {};
   const showFiles = filesOpen ?? (!revision || (revision.mode === "edit" && !revision.previous && !revision.baseCommit));

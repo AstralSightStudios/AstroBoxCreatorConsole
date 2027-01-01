@@ -1,6 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { GithubPullFile } from "~/api/github/pr-review";
 import { ScrollArea } from "~/components/scroll-area";
+import { parseCatalogCsvPatch } from "../catalog-diff";
 import { isImagePath, isVideoPath } from "../utils";
 import { ProxiedImage, ProxiedVideo } from "./ProxiedMedia";
 
@@ -41,7 +42,11 @@ export function FileEntry({ file, onComment }: { file: GithubPullFile; onComment
       </div>
       {showImage && <ProxiedImage rawUrl={file.raw_url!} filename={file.filename} />}
       {showVideo && <ProxiedVideo rawUrl={file.raw_url!} />}
-      {!showImage && !showVideo && file.patch && <DiffBlock patch={file.patch} />}
+      {!showImage && !showVideo && file.patch && (
+        file.filename.toLowerCase().endsWith(".csv")
+          ? <CsvDiffBlock patch={file.patch} />
+          : <DiffBlock patch={file.patch} />
+      )}
     </div>
   );
 }
@@ -69,6 +74,50 @@ export function DiffBlock({ patch }: { patch: string }) {
           );
         })}
       </pre>
+    </ScrollArea>
+  );
+}
+
+function CsvDiffBlock({ patch }: { patch: string }) {
+  const changes = parseCatalogCsvPatch(patch);
+  if (!changes) return <DiffBlock patch={patch} />;
+  if (changes.length === 0) {
+    return <p className="mt-2 text-xs text-white/45">CSV 没有字段变化</p>;
+  }
+  const showResource = new Set(changes.map((change) => change.resourceId)).size > 1;
+  return (
+    <ScrollArea
+      horizontal
+      className="mt-2 max-h-96 max-w-full overflow-hidden rounded border border-white/10 bg-black/30"
+    >
+      <table className="min-w-max border-collapse text-xs">
+        <thead>
+          <tr>
+            {showResource && (
+              <th className="border-b border-white/10 px-3 py-1.5 text-left font-medium text-white/45">资源 ID</th>
+            )}
+            <th className="border-b border-white/10 px-3 py-1.5 text-left font-medium text-white/45">列</th>
+            <th className="border-b border-white/10 px-3 py-1.5 text-left font-medium text-red-300/80">当前目录</th>
+            <th className="border-b border-white/10 px-3 py-1.5 text-left font-medium text-emerald-300/80">本次提交</th>
+          </tr>
+        </thead>
+        <tbody>
+          {changes.map(({ resourceId, field, oldValue, newValue }, index) => (
+            <tr key={`${resourceId}-${field}-${index}`}>
+              {showResource && (
+                <td className="border-b border-white/5 px-3 py-1.5 font-mono-sarasa text-white/70">{resourceId || "—"}</td>
+              )}
+              <td className="border-b border-white/5 px-3 py-1.5 font-mono-sarasa text-white/55">{field}</td>
+              <td className="border-b border-white/5 bg-red-500/10 px-3 py-1.5 font-mono-sarasa text-red-100">
+                {oldValue || "—"}
+              </td>
+              <td className="border-b border-white/5 bg-emerald-500/10 px-3 py-1.5 font-mono-sarasa text-emerald-100">
+                {newValue || "—"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </ScrollArea>
   );
 }

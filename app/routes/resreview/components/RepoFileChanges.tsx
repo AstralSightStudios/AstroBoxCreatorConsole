@@ -5,7 +5,12 @@ import type { GithubPullFile } from "~/api/github/pr-review";
 import { compareCommits, listRepoFilesAtCommit } from "~/api/github/pr-review";
 import { getRepoFile } from "~/logic/publish/github-actions";
 import type { ManifestV2 } from "~/logic/publish/manifest-loader";
-import { getManifestReferencedFiles, decodeBase64, isImagePath } from "../utils";
+import { orderReviewFiles, orderReviewPaths } from "../file-order";
+import {
+  getManifestReferencedFiles,
+  decodeBase64,
+  isImagePath,
+} from "../utils";
 import { FileEntry, DiffBlock } from "./FileEntry";
 import { ProxiedImage } from "./ProxiedMedia";
 import { LoadingIndicator } from "./LoadingIndicator";
@@ -57,7 +62,7 @@ export function RepoFileChanges({
         .then((files) => {
           if (cancelled) return;
           setFileItems(
-            files.map((path) => ({
+            orderReviewPaths(files).map((path) => ({
               path,
               expanded: referencedFiles.includes(path),
               referenced: referencedFiles.includes(path),
@@ -74,9 +79,10 @@ export function RepoFileChanges({
       compareCommits(owner, repo, baseCommitHash, commitHash)
         .then((data) => {
           if (cancelled) return;
-          setDiffFiles(data.files);
+          const orderedFiles = orderReviewFiles(data.files);
+          setDiffFiles(orderedFiles);
           setFileItems(
-            data.files.map((f) => ({
+            orderedFiles.map((f) => ({
               path: f.filename,
               expanded: defaultExpanded,
               referenced: referencedFiles.includes(f.filename),

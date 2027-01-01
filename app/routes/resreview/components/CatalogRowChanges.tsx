@@ -6,8 +6,8 @@ import { formatResourceType } from "~/logic/publish/resource-type";
 import { ScrollArea } from "~/components/scroll-area";
 import type { PrResourcePreview } from "../types";
 import {
-  CATALOG_FIELDS,
   CATALOG_LIST_FIELDS,
+  changedCatalogFields,
   diffCatalogEntries,
   splitSemicolonTokens,
   type CatalogField,
@@ -33,12 +33,17 @@ function buildCatalogRowDiff(resource: PrResourcePreview): CatalogRowDiff | null
   const next = normalizeCatalogEntryForCsv(resource.entry);
 
   if (request.mode === "delete") {
+    const base = resource.baseEntry
+      ? normalizeCatalogEntryForCsv(resource.baseEntry)
+      : undefined;
     return {
       mode: "delete",
-      base: resource.baseEntry,
+      base,
       next,
-      changed: new Set(),
-      missingBase: !resource.baseEntry,
+      changed: new Set(
+        base ? diffCatalogEntries(undefined, base).map((change) => change.field) : [],
+      ),
+      missingBase: !base,
     };
   }
 
@@ -135,9 +140,8 @@ function CatalogFieldValue({
 }
 
 /**
- * 横向表格：表头是目录 CSV 的全部字段，数据行为各来源行，首列用 `-` 表示当前目录、
- * `+` 表示本次提交。变更字段所在的单元格高亮（`-` 行红、`+` 行绿），
- * 列宽按内容展开、超出容器时横向滚动。
+ * 横向表格：只展示本行实际修改的目录 CSV 字段，首列用 `-` 表示当前目录、
+ * `+` 表示本次提交。列宽按内容展开、超出容器时横向滚动。
  */
 function CatalogChangeTable({ diff }: { diff: CatalogRowDiff }) {
   const { t } = useCcI18n();
@@ -146,6 +150,11 @@ function CatalogChangeTable({ diff }: { diff: CatalogRowDiff }) {
 
   const valueOf = (entry: CatalogEntry | undefined, field: CatalogField): string =>
     entry?.[field] ?? "";
+  const visibleFields = changedCatalogFields(diff.changed);
+
+  if (visibleFields.length === 0) {
+    return <p className="text-xs text-white/45">{t("没有字段变化")}</p>;
+  }
 
   const renderRow = (
     symbol: "-" | "+",
@@ -164,8 +173,7 @@ function CatalogChangeTable({ diff }: { diff: CatalogRowDiff }) {
       >
         {symbol}
       </th>
-      {CATALOG_FIELDS.map((field) => {
-        const changed = diff.changed.has(field);
+      {visibleFields.map((field) => {
         const value = valueOf(entry, field);
         const counterpartTokens = CATALOG_LIST_FIELDS.has(field)
           ? splitSemicolonTokens(valueOf(counterpart, field))
@@ -174,7 +182,7 @@ function CatalogChangeTable({ diff }: { diff: CatalogRowDiff }) {
           <td
             key={field}
             className={`border-b border-white/5 px-3 py-1.5 align-top font-mono-sarasa ${
-              changed ? (tone === "old" ? "bg-red-500/10" : "bg-emerald-500/10") : ""
+              tone === "old" ? "bg-red-500/10" : "bg-emerald-500/10"
             }`}
           >
             <CatalogFieldValue
@@ -201,7 +209,7 @@ function CatalogChangeTable({ diff }: { diff: CatalogRowDiff }) {
               scope="col"
               className="w-6 border-b border-r border-white/10 py-1.5 text-center font-medium text-white/45"
             ></th>
-            {CATALOG_FIELDS.map((field) => (
+            {visibleFields.map((field) => (
               <th
                 key={field}
                 className="border-b border-white/10 px-3 py-1.5 text-left font-medium font-mono-sarasa text-white/55"
@@ -223,8 +231,8 @@ function CatalogChangeTable({ diff }: { diff: CatalogRowDiff }) {
 /**
  * staging 提交的 PR 只新增 tmp/ 下文件，GitHub 文件 diff 看不出目录将如何变化。
  * 这里用目标仓库当前最新的 index_v2.csv 行对比创作者提交的 resource.csv 行，
- * 以横向表格展示整行全部字段，并高亮发生变化的单元格（tag 等列表字段用胶囊展示）。
- * 每条 staging 资源都会展示，行内容无变化时表格照常渲染、只是没有任何高亮。
+ * 只展示发生变化的目录列（tag 等列表字段仍用胶囊展示）。没有字段变化时给出
+ * 简短提示，不把整条 CSV 的全部列铺开。
  */
 export function CatalogRowChanges({
   resources,
@@ -252,7 +260,7 @@ export function CatalogRowChanges({
       <div>
         <h3 className="text-sm font-semibold text-white">{t("index_v2.csv 目录行改动预览")}</h3>
         <p className="mt-0.5 text-xs text-white/45">
-          {t("对比目标仓库当前最新目录行与本次 tmp 提交的资源行，高亮发生变化的字段。")}</p>
+          {t("对比目标仓库当前最新目录行与本次 tmp 提交的资源行，只显示发生变化的列。")}</p>
       </div>
       {items.map(({ resource, diff }) => (
         <div
