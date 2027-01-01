@@ -77,7 +77,7 @@ function buildMediaFieldHelp(previewsMin: number): FieldHelpItem[] {
     group: "上传",
     label: "文件格式",
     icon: <FileImageIcon size={16} weight="duotone" />,
-    description: "使用 PNG / JPEG / WebP 位图；SVG 矢量图会导致渲染不一致，不支持。",
+    description: "使用 PNG / JPEG / WebP 等位图；SVG 不支持，新增 GIF 也会被拒绝，请先转换为 WebP。",
   },
   {
     group: "动图",
@@ -91,7 +91,7 @@ function buildMediaFieldHelp(previewsMin: number): FieldHelpItem[] {
     label: "动图大小与限制",
     icon: <FilmStripIcon size={16} weight="duotone" />,
     description:
-      "动图保留原始动画，不经过压缩；建议 ≤2MB、硬上限 4MB、峰值帧率 ≤144fps。静态预览会自动压到 500KB。",
+      "动图必须是 WebP，每张 ≤1MB，峰值帧率 ≤144fps；普通静态图片每张 ≤600KB。",
   },
   {
     group: "规格",
@@ -103,13 +103,13 @@ function buildMediaFieldHelp(previewsMin: number): FieldHelpItem[] {
     group: "规格",
     label: "图标",
     icon: <SquareIcon size={16} weight="duotone" />,
-    description: "宽高比 1:1；不支持动图。",
+    description: "宽高比 1:1；不支持动图；体积 ≤100KB。",
   },
   {
     group: "规格",
     label: "封面",
     icon: <CropIcon size={16} weight="duotone" />,
-    description: "宽高比 3:2；不支持动图。",
+    description: "宽高比 3:2；不支持动图；体积 ≤600KB。",
   },
   {
     group: "规格",

@@ -11,7 +11,11 @@ import {
   createUploadItem,
   sanitizeFileName,
 } from "../../app/routes/resource/publish/components/uploadUtils";
-import { COVER_MAX_BYTES, PUBLISH_PREVIEWS_MIN } from "../../app/logic/publish/pre-publish-checks";
+import {
+  COVER_MAX_BYTES,
+  ICON_MAX_BYTES,
+  PUBLISH_PREVIEWS_MIN,
+} from "../../app/logic/publish/pre-publish-checks";
 
 const image = { file: new Blob(), width: 100, height: 100 };
 const coverImage = { file: new Blob(), width: 150, height: 100 };
@@ -258,19 +262,19 @@ describe("publish validation", () => {
     expect(previewIssue?.previewId).toBe("preview-oversized");
   });
 
-  test("preview warn thresholds do not block publish while fail thresholds do", () => {
-    const warnStatic = {
-      id: "preview-warn-static",
-      name: "warn-static.webp",
-      file: imageFile("warn-static.webp", 520 * 1024),
+  test("预览图采用 600KB / 1MB 单一硬门槛", () => {
+    const maxStatic = {
+      id: "preview-max-static",
+      name: "max-static.webp",
+      file: imageFile("max-static.webp", 600 * 1024),
       width: 800,
       height: 600,
       imageMeta: { format: "webp" as const, animated: false },
     };
-    const warnAnimated = {
-      id: "preview-warn-anim",
-      name: "warn-anim.webp",
-      file: imageFile("warn-anim.webp", 2.5 * 1024 * 1024),
+    const maxAnimated = {
+      id: "preview-max-anim",
+      name: "max-anim.webp",
+      file: imageFile("max-anim.webp", 1024 * 1024),
       width: 400,
       height: 400,
       imageMeta: {
@@ -284,20 +288,79 @@ describe("publish validation", () => {
     expect(
       validatePublish({
         ...validInput,
-        previews: [warnStatic, warnAnimated, validPreviews[0]],
+        previews: [maxStatic, maxAnimated, validPreviews[0]],
       }).errors,
     ).toEqual([]);
 
     const failStatic = {
-      ...warnStatic,
+      ...maxStatic,
       id: "preview-fail-static",
-      file: imageFile("fail-static.webp", 1000 * 1024 + 1),
+      file: imageFile("fail-static.webp", 600 * 1024 + 1),
     };
     const blocked = validatePublish({
       ...validInput,
       previews: [failStatic, ...validPreviews.slice(0, 2)],
     });
     expect(blocked.issues.some((issue) => issue.previewId === "preview-fail-static")).toBe(true);
+
+    const failAnimated = {
+      ...maxAnimated,
+      id: "preview-fail-anim",
+      file: imageFile("fail-anim.webp", 1024 * 1024 + 1),
+    };
+    expect(
+      validatePublish({
+        ...validInput,
+        previews: [failAnimated, ...validPreviews.slice(0, 2)],
+      }).issues.some((issue) => issue.previewId === "preview-fail-anim"),
+    ).toBe(true);
+  });
+
+  test("新增 GIF 被拒绝，编辑回填的既有 GIF 不自动删除", () => {
+    const gif = {
+      id: "preview-gif",
+      name: "anim.gif",
+      file: imageFile("anim.gif", 16, "image/gif"),
+      width: 400,
+      height: 400,
+      imageMeta: {
+        format: "gif" as const,
+        animated: true,
+        frames: 20,
+        durationMs: 1000,
+        peakFps: 20,
+      },
+    };
+    expect(
+      validatePublish({
+        ...validInput,
+        previews: [gif, ...validPreviews.slice(0, 2)],
+      }).errors.join(" "),
+    ).toContain("GIF 动图已禁用");
+
+    expect(
+      validatePublish({
+        ...validInput,
+        previews: [
+          { ...gif, source: "existing" as const, skipUpload: true },
+          ...validPreviews.slice(0, 2),
+        ],
+      }).errors,
+    ).toEqual([]);
+  });
+
+  test("图标 100KB 硬门槛", () => {
+    expect(
+      validatePublish({
+        ...validInput,
+        icon: {
+          ...image,
+          name: "icon.webp",
+          file: imageFile("icon.webp", ICON_MAX_BYTES + 1),
+          imageMeta: { format: "webp", animated: false },
+        },
+      }).errors.join(" "),
+    ).toContain("100 KB");
   });
 
   test("简介与标签同时不合规时两条错误都给出", () => {

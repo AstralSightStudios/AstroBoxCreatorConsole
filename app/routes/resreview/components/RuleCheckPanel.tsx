@@ -888,6 +888,8 @@ function ImageSizesBlock({
     height?: number;
     ratio?: number;
     ratioValid?: boolean;
+    bannedFormat?: boolean;
+    formatIssue?: "gif" | "animated-not-webp";
     format?: string;
     animated?: boolean;
     frames?: number;
@@ -903,6 +905,8 @@ function ImageSizesBlock({
   const problemCount = imageSizes.filter(
     (img) =>
       img.overLimit ||
+      img.bannedFormat ||
+      img.formatIssue ||
       img.ratioValid === false ||
       img.formatMismatch ||
       img.timingLimit,
@@ -920,6 +924,8 @@ function ImageSizesBlock({
         {imageSizes.map((img, i) => {
           const hasProblem =
             Boolean(img.overLimit) ||
+            Boolean(img.bannedFormat) ||
+            Boolean(img.formatIssue) ||
             img.ratioValid === false ||
             Boolean(img.formatMismatch) ||
             Boolean(img.timingLimit);
@@ -950,7 +956,7 @@ function ImageSizesBlock({
               >
                 {formatBytes(img.sizeBytes)}
               </span>
-              {img.overLimit === "fail" && <span className="text-red-400">{t("过大")}</span>}
+              {img.overLimit === "fail" && <span className="text-red-400">{t("超出上限")}</span>}
               {img.overLimit === "warn" && <span className="text-amber-400">{t("偏大")}</span>}
               {img.sizeBytes == null && <span className="text-white/35">{t("未取到体积")}</span>}
               {img.animated && (
@@ -967,6 +973,11 @@ function ImageSizesBlock({
               )}
               {img.formatMismatch && (
                 <span className="text-red-400">{t("后缀/内容不一致")}</span>
+              )}
+              {img.bannedFormat && <span className="text-red-400">{t("SVG 已禁用")}</span>}
+              {img.formatIssue === "gif" && <span className="text-red-400">{t("GIF 已禁用")}</span>}
+              {img.formatIssue === "animated-not-webp" && (
+                <span className="text-red-400">{t("动图必须为 WebP")}</span>
               )}
               {img.timingLimit && (
                 <span className={img.timingLimit === "fail" ? "text-red-400" : "text-amber-400"}>

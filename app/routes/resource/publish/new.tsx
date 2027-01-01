@@ -239,7 +239,6 @@ import {
   type PaidTypeConsistencyCheck,
 } from "~/logic/publish/paid-type-consistency";
 import {
-  BANNED_IMAGE_NOTICE,
   COVER_COMPRESS_TARGET_BYTES,
   ICON_COMPRESS_TARGET_BYTES,
   ICON_MAX_DIMENSION,
@@ -248,7 +247,7 @@ import {
   checkCoverFileSize,
   checkCoverRatio,
   checkIconShape,
-  checkImageFormat,
+  checkUploadImageFormat,
 } from "~/logic/publish/pre-publish-checks";
 import {
   flashFirstDownloadRow,
@@ -446,14 +445,18 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const [cover, setCover] = useState<UploadItem | null>(null);
 
   const handlePreviewUpload = async (files: File[]) => {
-    // SVG 在各宿主（WebKit / Chromium / WebView）渲染差异大，按后缀与文件内容
-    // 双重判定后剔除：批量选择时只提示被剔除的文件，其余照常导入，不整批作废。
+    // SVG 无法跨宿主一致渲染，GIF 统一要求先转成 WebP。按后缀与文件内容双重
+    // 判定后剔除：批量选择时只提示被剔除的文件，其余照常导入。
     const { allowed: fileList, rejected } = await partitionAllowedImages(files);
     if (rejected.length > 0) {
-      log.warn("media/preview", `已跳过 ${rejected.length} 个 SVG 文件`, {
+      log.warn("media/preview", `已跳过 ${rejected.length} 个不支持的图片文件`, {
         data: { files: rejected.map((f) => f.name) },
       });
-      toast.error(`${BANNED_IMAGE_NOTICE}本次选择的 ${rejected.length} 个 SVG 文件已被跳过。`);
+      toast.error(
+        t("本次选择的 {1} 个文件格式不受支持，已跳过。SVG 不可使用，GIF 请先转换为 WebP。", [
+          rejected.length,
+        ]),
+      );
     }
     if (!fileList.length) return;
     log.info("media/preview", `导入 ${fileList.length} 张预览图`, {
@@ -582,12 +585,12 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     if (!file) return;
     const { rejected } = await partitionAllowedImages([file]);
     if (rejected.length > 0) {
-      // 后缀没露馅但内容是 SVG 时，checkImageFormat 返回 null，
-      // 这时退回通用文案，两种命中都说清原因与替代格式。
+      // 后缀没露馅但文件头是 SVG / GIF 时，名称检查返回 null，
+      // 这时退回通用文案，确保伪装后缀也不会无声进入发布流程。
       const reason =
-        checkImageFormat(file.name) ??
-        t("{1}请改用 PNG / JPEG 后重新上传。", [BANNED_IMAGE_NOTICE]);
-      log.warn("media/icon", "SVG 图标，已拒绝", {
+        checkUploadImageFormat(file.name) ??
+        t("图标仅支持 PNG / JPEG / WebP / BMP / AVIF；GIF 请先转换为 WebP。");
+      log.warn("media/icon", "图标格式不受支持，已拒绝", {
         data: { name: file.name, reason },
       });
       toast.error(reason);
@@ -708,9 +711,9 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     const { rejected } = await partitionAllowedImages([file]);
     if (rejected.length > 0) {
       const reason =
-        checkImageFormat(file.name) ??
-        t("{1}请改用 PNG / JPEG 后重新上传。", [BANNED_IMAGE_NOTICE]);
-      log.warn("media/cover", "SVG 封面，已拒绝", {
+        checkUploadImageFormat(file.name) ??
+        t("封面仅支持 PNG / JPEG / WebP / BMP / AVIF；GIF 请先转换为 WebP。");
+      log.warn("media/cover", "封面格式不受支持，已拒绝", {
         data: { name: file.name, reason },
       });
       toast.error(reason);

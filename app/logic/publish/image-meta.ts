@@ -516,12 +516,12 @@ export function inspectImageBytes(bytes: Uint8Array): ImageMeta {
 }
 
 /**
- * 读取文件头部并识别内容。默认最多读 4MB：动图硬上限就是 4MB，
+ * 读取文件头部并识别内容。默认最多读 1MB：动图硬上限就是每张 1MB，
  * 超过这个体积的文件只需要知道“它是动图”就足够触发体积 fail。
  */
 export async function inspectImageFile(
     file: Blob,
-    maxBytes = 4 * 1024 * 1024,
+    maxBytes = 1024 * 1024,
 ): Promise<ImageMeta> {
     const limit = Math.max(0, Math.min(file.size, maxBytes));
     const bytes = new Uint8Array(await file.slice(0, limit).arrayBuffer());

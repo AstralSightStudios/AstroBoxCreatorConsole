@@ -31,7 +31,7 @@ interface ImageMeta {
 }
 
 /**
- * 动图/格式解析会读取最多 4MB 字节并逐帧扫描；图片改为进入页面即全部
+ * 动图/格式解析会读取最多 1MB 字节并逐帧扫描；图片改为进入页面即全部
  * 加载后，必须串行执行，避免十几张图同时解析把主线程卡住。
  */
 let imageInspectQueue: Promise<void> = Promise.resolve();

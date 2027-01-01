@@ -32,23 +32,24 @@ export const COVER_MAX_BYTES = 600 * 1024;
  * 超过 512px 的图标由上传流程自动等比缩放，不再拒绝并让创作者自己改图。
  */
 export const ICON_MAX_DIMENSION = 512;
-/** 图标压缩目标字节数。 */
-export const ICON_COMPRESS_TARGET_BYTES = 100 * 1024;
+/** 图标硬性体积上限，也是上传压缩目标。 */
+export const ICON_MAX_BYTES = 100 * 1024;
+/** 兼容既有导入；压缩目标与硬性上限保持同一个值。 */
+export const ICON_COMPRESS_TARGET_BYTES = ICON_MAX_BYTES;
 /** 封面压缩目标即体积上限，压缩后仍超标则拒绝。 */
 export const COVER_COMPRESS_TARGET_BYTES = COVER_MAX_BYTES;
-/** 静态预览图压缩目标字节数（无硬性上限，仅按此目标压缩）。 */
-export const PREVIEW_COMPRESS_TARGET_BYTES = 500 * 1024;
+/** 普通静态图片（不含 icon / cover）的硬性体积上限。 */
+export const PREVIEW_STATIC_MAX_BYTES = 600 * 1024;
+/** 静态预览图压缩目标即硬性上限。 */
+export const PREVIEW_COMPRESS_TARGET_BYTES = PREVIEW_STATIC_MAX_BYTES;
 
 /**
- * 动图预览不经过 canvas 压缩，必须单独设阈值。
+ * 动图预览不经过 canvas 压缩。
  *
- * 144fps 是峰值硬上限（任一帧间隔 < 1000/144ms 即超限）；2MB 是建议优化线，
- * 4MB 是硬上限——客户端内联图片上限也是 4MB，超过会回退 GitHub raw。
+ * 体积采用单一硬门槛：每张 1MB 以内，且必须是 WebP。帧率、帧数和时长仍单独
+ * 约束，避免只靠文件大小无法限制的播放压力。
  */
-export const PREVIEW_ANIMATED_WARN_BYTES = 2 * 1024 * 1024;
-export const PREVIEW_ANIMATED_MAX_BYTES = 4 * 1024 * 1024;
-export const PREVIEW_TOTAL_WARN_BYTES = 8 * 1024 * 1024;
-export const PREVIEW_TOTAL_MAX_BYTES = 12 * 1024 * 1024;
+export const PREVIEW_ANIMATED_MAX_BYTES = 1024 * 1024;
 export const PREVIEW_ANIMATED_WARN_FPS = 120;
 export const PREVIEW_ANIMATED_MAX_FPS = 144;
 export const PREVIEW_ANIMATED_WARN_FRAMES = 300;
@@ -59,6 +60,7 @@ export const PREVIEW_ANIMATED_MAX_DURATION_MS = 10_000;
 export interface PreviewIssue {
     level: "warn" | "fail";
     message: string;
+    kind: "size" | "format" | "fps" | "frames" | "duration";
 }
 
 function formatPreviewBytes(bytes: number): string {
@@ -69,34 +71,43 @@ function formatPreviewBytes(bytes: number): string {
 }
 
 /** 动图的体积/帧率/帧数/时长问题。返回全部命中项，调用方自行决定展示哪些。 */
-export function getAnimatedPreviewIssues(meta: ImageMeta, sizeBytes: number): PreviewIssue[] {
+export function getAnimatedPreviewIssues(
+    meta: ImageMeta,
+    sizeBytes: number,
+    allowLegacyGif = false,
+): PreviewIssue[] {
     if (!meta.animated) return [];
     const issues: PreviewIssue[] = [];
 
     if (sizeBytes > PREVIEW_ANIMATED_MAX_BYTES) {
         issues.push({
             level: "fail",
-            message: `动图体积 ${formatPreviewBytes(sizeBytes)} 超过上限 ${formatPreviewBytes(PREVIEW_ANIMATED_MAX_BYTES)}`,
+            message: `动图体积 ${formatPreviewBytes(sizeBytes)} 超过每张 ${formatPreviewBytes(PREVIEW_ANIMATED_MAX_BYTES)} 的上限`,
+            kind: "size",
         });
-    } else if (sizeBytes > PREVIEW_ANIMATED_WARN_BYTES) {
+    }
+    if (meta.format !== "webp" && !(allowLegacyGif && meta.format === "gif")) {
         issues.push({
-            level: "warn",
-            message: `动图体积 ${formatPreviewBytes(sizeBytes)} 超过建议值 ${formatPreviewBytes(PREVIEW_ANIMATED_WARN_BYTES)}`,
+            level: "fail",
+            message: `动图仅支持 WebP 格式，当前为 ${meta.format.toUpperCase()}`,
+            kind: "format",
         });
     }
 
-    // 文件被截断（例如超过 4MB 只读了头部）时帧数/时长不完整，不能据此判 fail。
+    // 文件被截断（例如超过 1MB 只读了头部）时帧数/时长不完整，不能据此判 fail。
     // 体积仍然可靠，由上面的体积/审核详情负责。
     if (!meta.partial) {
         if (meta.peakFps != null && meta.peakFps > PREVIEW_ANIMATED_MAX_FPS + 0.001) {
             issues.push({
                 level: "fail",
                 message: `峰值帧率 ${meta.peakFps.toFixed(1)}fps 超过上限 ${PREVIEW_ANIMATED_MAX_FPS}fps`,
+                kind: "fps",
             });
         } else if (meta.peakFps != null && meta.peakFps > PREVIEW_ANIMATED_WARN_FPS) {
             issues.push({
                 level: "warn",
                 message: `峰值帧率 ${meta.peakFps.toFixed(1)}fps 偏高（建议 ≤${PREVIEW_ANIMATED_WARN_FPS}fps）`,
+                kind: "fps",
             });
         }
 
@@ -104,11 +115,13 @@ export function getAnimatedPreviewIssues(meta: ImageMeta, sizeBytes: number): Pr
             issues.push({
                 level: "fail",
                 message: `动图 ${meta.frames} 帧，超过上限 ${PREVIEW_ANIMATED_MAX_FRAMES} 帧`,
+                kind: "frames",
             });
         } else if (meta.frames != null && meta.frames > PREVIEW_ANIMATED_WARN_FRAMES) {
             issues.push({
                 level: "warn",
                 message: `动图 ${meta.frames} 帧，超过建议值 ${PREVIEW_ANIMATED_WARN_FRAMES} 帧`,
+                kind: "frames",
             });
         }
 
@@ -116,11 +129,13 @@ export function getAnimatedPreviewIssues(meta: ImageMeta, sizeBytes: number): Pr
             issues.push({
                 level: "fail",
                 message: `动图时长 ${(meta.durationMs / 1000).toFixed(1)}s，超过上限 ${PREVIEW_ANIMATED_MAX_DURATION_MS / 1000}s`,
+                kind: "duration",
             });
         } else if (meta.durationMs != null && meta.durationMs > PREVIEW_ANIMATED_WARN_DURATION_MS) {
             issues.push({
                 level: "warn",
                 message: `动图时长 ${(meta.durationMs / 1000).toFixed(1)}s，超过建议值 ${PREVIEW_ANIMATED_WARN_DURATION_MS / 1000}s`,
+                kind: "duration",
             });
         }
     }
@@ -129,40 +144,22 @@ export function getAnimatedPreviewIssues(meta: ImageMeta, sizeBytes: number): Pr
 }
 
 /** 发布页只提示最严重的一条；审核页用 getAnimatedPreviewIssues 展示全部。 */
-export function checkAnimatedPreview(meta: ImageMeta, sizeBytes: number): PreviewIssue | null {
-    const issues = getAnimatedPreviewIssues(meta, sizeBytes);
+export function checkAnimatedPreview(
+    meta: ImageMeta,
+    sizeBytes: number,
+    allowLegacyGif = false,
+): PreviewIssue | null {
+    const issues = getAnimatedPreviewIssues(meta, sizeBytes, allowLegacyGif);
     return issues.find((issue) => issue.level === "fail") ?? issues[0] ?? null;
 }
 
-/** 静态预览体积。压缩目标 500KB，硬上限 1MB。 */
+/** 普通静态图片体积：只保留一个 600KB 硬门槛。 */
 export function checkStaticPreviewSize(sizeBytes: number): PreviewIssue | null {
-    if (sizeBytes > PREVIEW_COMPRESS_TARGET_BYTES * 2) {
+    if (sizeBytes > PREVIEW_STATIC_MAX_BYTES) {
         return {
             level: "fail",
-            message: `静态预览 ${formatPreviewBytes(sizeBytes)} 超过上限 ${formatPreviewBytes(PREVIEW_COMPRESS_TARGET_BYTES * 2)}`,
-        };
-    }
-    if (sizeBytes > PREVIEW_COMPRESS_TARGET_BYTES) {
-        return {
-            level: "warn",
-            message: `静态预览 ${formatPreviewBytes(sizeBytes)} 超过建议值 ${formatPreviewBytes(PREVIEW_COMPRESS_TARGET_BYTES)}`,
-        };
-    }
-    return null;
-}
-
-/** 所有预览图加起来的体积上限。 */
-export function checkPreviewTotalSize(totalBytes: number): PreviewIssue | null {
-    if (totalBytes > PREVIEW_TOTAL_MAX_BYTES) {
-        return {
-            level: "fail",
-            message: `预览图总体积 ${formatPreviewBytes(totalBytes)} 超过上限 ${formatPreviewBytes(PREVIEW_TOTAL_MAX_BYTES)}`,
-        };
-    }
-    if (totalBytes > PREVIEW_TOTAL_WARN_BYTES) {
-        return {
-            level: "warn",
-            message: `预览图总体积 ${formatPreviewBytes(totalBytes)} 超过建议值 ${formatPreviewBytes(PREVIEW_TOTAL_WARN_BYTES)}`,
+            message: `静态图片 ${formatPreviewBytes(sizeBytes)} 超过 ${formatPreviewBytes(PREVIEW_STATIC_MAX_BYTES)} 上限`,
+            kind: "size",
         };
     }
     return null;
@@ -241,13 +238,20 @@ export interface ImageDimensions {
  */
 export const BANNED_IMAGE_EXTENSIONS: readonly string[] = ["svg"];
 
-/** 媒体选择器的 accept 值：位图白名单，SVG 不进候选。 */
+/** 媒体选择器的 accept 值：位图白名单，SVG 与 GIF 不进候选。 */
 export const PUBLISH_IMAGE_ACCEPT =
-  "image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif";
+  "image/png,image/jpeg,image/webp,image/bmp,image/avif";
 
 /** 禁用格式的说明，命中时的提示与审核结论共用同一句，避免两处各写一份。 */
 export const BANNED_IMAGE_NOTICE =
   "SVG 矢量图在 WebKit、Chromium 与各家 WebView 上渲染差异很大，跨设备显示不一致，资源图片不支持 SVG。";
+
+/** 新上传 GIF 的统一说明；编辑时回填的既有 GIF 不套用此提示。 */
+export const GIF_IMAGE_NOTICE =
+  "GIF 动图已禁用，请转换为 WebP 后重新上传；既有资源中的 GIF 不会被自动删除。";
+
+/** 上传入口拒绝的图片后缀。审核自动检查会额外放行编辑资源中未变更的既有 GIF。 */
+export const REJECTED_UPLOAD_IMAGE_EXTENSIONS: readonly string[] = ["svg", "gif"];
 
 /** 取文件名的小写扩展名；传入仓库路径时只取末段，无有效扩展名返回空串。 */
 function extensionOf(name?: string | null): string {
@@ -263,11 +267,27 @@ export function isBannedImageName(name?: string | null): boolean {
   return BANNED_IMAGE_EXTENSIONS.includes(extensionOf(name));
 }
 
+/** 文件名（或仓库路径）是否声明为 GIF。 */
+export function isGifImageName(name?: string | null): boolean {
+  return extensionOf(name) === "gif";
+}
+
+/** 新上传是否命中禁用格式（SVG 或 GIF）。 */
+export function isRejectedUploadImageName(name?: string | null): boolean {
+  return REJECTED_UPLOAD_IMAGE_EXTENSIONS.includes(extensionOf(name));
+}
+
 /** 图片格式检查：命中禁用格式返回文案，通过返回 null。 */
 export function checkImageFormat(name?: string | null): string | null {
   const ext = extensionOf(name);
   if (!BANNED_IMAGE_EXTENSIONS.includes(ext)) return null;
   return `${BANNED_IMAGE_NOTICE}请改用 PNG / JPEG 后重新上传。`;
+}
+
+/** 新上传图片的格式检查；GIF 需转换为 WebP，SVG 仍彻底禁用。 */
+export function checkUploadImageFormat(name?: string | null): string | null {
+  if (isGifImageName(name)) return GIF_IMAGE_NOTICE;
+  return checkImageFormat(name);
 }
 
 /**
@@ -278,6 +298,7 @@ export function checkImageFormat(name?: string | null): string | null {
  * 带一段 XML 声明与注释的写法。
  */
 export const SVG_SNIFF_BYTES = 256;
+export const GIF_SNIFF_BYTES = 6;
 
 function bytesStartWith(bytes: Uint8Array, magic: number[], offset = 0): boolean {
   if (bytes.length < offset + magic.length) return false;
@@ -320,6 +341,13 @@ export function isSvgContent(bytes: Uint8Array): boolean {
     bytes.subarray(start, Math.min(bytes.length, start + SVG_SNIFF_BYTES)),
   );
   return /<svg[\s>]/i.test(head);
+}
+
+/** 按 GIF87a / GIF89a 文件头识别 GIF，防止改后缀绕过上传限制。 */
+export function isGifContent(bytes: Uint8Array): boolean {
+  if (bytes.length < GIF_SNIFF_BYTES) return false;
+  const signature = String.fromCharCode(...bytes.subarray(0, GIF_SNIFF_BYTES));
+  return signature === "GIF87a" || signature === "GIF89a";
 }
 
 /**
@@ -381,6 +409,13 @@ function formatBytes(bytes: number): string {
 export function checkCoverFileSize(bytes: number): string | null {
   if (bytes > COVER_MAX_BYTES)
     return `封面大小超过 ${formatBytes(COVER_MAX_BYTES)}（当前 ${formatBytes(bytes)}），请压缩后重新上传。`;
+  return null;
+}
+
+/** 图标体积检查，单位为字节。 */
+export function checkIconFileSize(bytes: number): string | null {
+  if (bytes > ICON_MAX_BYTES)
+    return `图标大小超过 ${formatBytes(ICON_MAX_BYTES)}（当前 ${formatBytes(bytes)}），请压缩后重新上传。`;
   return null;
 }
 

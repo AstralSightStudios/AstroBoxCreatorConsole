@@ -56,9 +56,8 @@ import { indexItemIconUrl } from "~/logic/catalog/index-v2";
 import { ResourceIcon } from "~/routes/manage-resources/components/ResourceVisuals";
 import { pickFiles } from "~/logic/publish/file-picker";
 import {
-  BANNED_IMAGE_NOTICE,
   checkIconShape,
-  checkImageFormat,
+  checkUploadImageFormat,
   ICON_COMPRESS_TARGET_BYTES,
   ICON_MAX_DIMENSION,
   PUBLISH_IMAGE_ACCEPT,
@@ -416,8 +415,8 @@ export function SeriesSection({
     const { rejected } = await partitionAllowedImages([file]);
     if (rejected.length > 0) {
       toast.error(
-        checkImageFormat(file.name) ??
-          t("{1}请改用 PNG / JPEG 后重新上传。", [BANNED_IMAGE_NOTICE]),
+        checkUploadImageFormat(file.name) ??
+          t("系列型号图仅支持 PNG / JPEG / WebP / BMP / AVIF；GIF 请先转换为 WebP。"),
       );
       return;
     }

@@ -64,17 +64,14 @@ import {
 import {
   BANNED_IMAGE_NOTICE,
   COVER_MAX_BYTES,
-  ICON_COMPRESS_TARGET_BYTES,
+  ICON_MAX_BYTES,
   PREVIEW_ANIMATED_MAX_BYTES,
-  PREVIEW_ANIMATED_WARN_BYTES,
-  PREVIEW_COMPRESS_TARGET_BYTES,
-  PREVIEW_TOTAL_MAX_BYTES,
-  PREVIEW_TOTAL_WARN_BYTES,
+  PREVIEW_STATIC_MAX_BYTES,
   SVG_SNIFF_BYTES,
-  checkPreviewTotalSize,
   getAnimatedPreviewIssues,
   hasCoverRatio,
   isBannedImageName,
+  isGifImageName,
   isSvgContent,
   publishPreviewsMin,
 } from "~/logic/publish/pre-publish-checks";
@@ -222,6 +219,8 @@ export interface ImageSizeInfo {
   ratioValid?: boolean;
   /** 命中禁用格式（SVG）。审核明细行据此标红，跳转按钮也会亮起。 */
   bannedFormat?: boolean;
+  /** 图片格式不合规原因：新增 GIF、非 WebP 动图等。 */
+  formatIssue?: "gif" | "animated-not-webp";
   /** 按文件头识别的真实格式。 */
   format?: ImageFormat;
   /** 动图标记与容器内的帧信息。 */
@@ -884,26 +883,6 @@ function resolveCanonicalSet(
   return { canonicals, unknowns };
 }
 
-// ---------------------------------------------------------------------------
-// 体积阈值
-//
-// 与发布流程（app/logic/publish/pre-publish-checks.ts + new.tsx 的
-// compressImageFile 调用）保持一致，避免「创作者按发布页提示压到刚好达标、
-// 审核页却判过大」这种自相矛盾：
-//   - warn 阈值 = 发布流程的压缩目标字节数，超过即说明没走压缩或压不动；
-//   - fail 阈值 = 发布流程的硬性上限（封面 COVER_MAX_BYTES 会直接拒绝上传），
-//     其余两类取压缩目标的 2 倍作为「明显异常」线。
-// ---------------------------------------------------------------------------
-
-/** 封面没有独立的压缩目标（压缩目标即硬上限），留出 80% 作为「偏大」提示带。 */
-const COVER_WARN = Math.floor(COVER_MAX_BYTES * 0.8);
-
-const ICON_WARN = ICON_COMPRESS_TARGET_BYTES; // 100KB
-const COVER_FAIL = COVER_MAX_BYTES; // 600KB，发布页超此值直接拒绝
-const PREVIEW_WARN = PREVIEW_COMPRESS_TARGET_BYTES; // 500KB
-const ICON_FAIL = ICON_COMPRESS_TARGET_BYTES * 2; // 200KB
-const PREVIEW_FAIL = PREVIEW_COMPRESS_TARGET_BYTES * 2; // 1000KB
-
 const PACKAGE_FULL_FETCH_LIMIT = 25 * 1024 * 1024; // 超过则不下载完整包做内容校验
 const PACKAGE_HEAD_SCAN = 2 * 1024 * 1024; // 超限时仅取头部做魔数识别
 /** 包体最大 25MB，并发下载时单独放宽超时，避免慢网误判为失败。 */
@@ -926,21 +905,21 @@ function imageSizeOverLimit(
   label: string,
   size: number,
   animated = false,
-): "warn" | "fail" | undefined {
+): "fail" | undefined {
   if (label === "icon") {
-    if (size > ICON_FAIL) return "fail";
-    if (size > ICON_WARN) return "warn";
+    return size > ICON_MAX_BYTES ? "fail" : undefined;
   } else if (label === "cover") {
-    if (size > COVER_FAIL) return "fail";
-    if (size > COVER_WARN) return "warn";
+    return size > COVER_MAX_BYTES ? "fail" : undefined;
   } else if (animated) {
-    if (size > PREVIEW_ANIMATED_MAX_BYTES) return "fail";
-    if (size > PREVIEW_ANIMATED_WARN_BYTES) return "warn";
+    return size > PREVIEW_ANIMATED_MAX_BYTES ? "fail" : undefined;
   } else {
-    if (size > PREVIEW_FAIL) return "fail";
-    if (size > PREVIEW_WARN) return "warn";
+    return size > PREVIEW_STATIC_MAX_BYTES ? "fail" : undefined;
   }
-  return undefined;
+}
+
+function formatImageLimit(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${bytes / (1024 * 1024)} MB`;
+  return `${bytes / 1024} KB`;
 }
 
 // ---------------------------------------------------------------------------
@@ -2421,7 +2400,7 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
   // --- check: 图片宽高比 + 内容识别（格式 / SVG / 动图） ---
   // 一次下载同时取宽高与字节头元数据，避免过去宽高比和内容识别各下一遍。
   //
-  // 预览图读取上限用动图硬上限（4MB）：超过 4MB 的动图本来就会被体积检查拦下，
+  // 预览图读取上限用单张动图硬上限（1MB）：超过上限的动图本来就会被体积检查拦下，
   // 不需要为了帧率再拉完整文件。icon/cover 只需要头部，用 SVG_SNIFF_BYTES。
   const sniffTargets = imageSizes.filter((img) => Boolean(img.url));
   const inspectedImages = await mapWithConcurrency(
@@ -2476,6 +2455,44 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
     }
   });
 
+  // 编辑既有资源时，旧 manifest 中原本就存在的 GIF 不要求顺带迁移。只有当前
+  // 出现 GIF 时才多读一次基准 manifest，避免每次自动检查都白跑一条网络请求。
+  const preservedGifPaths = new Set<string>();
+  const hasCurrentGif = imageSizes.some(
+    (img) => img.format === "gif" || isGifImageName(img.path),
+  );
+  if (hasCurrentGif && preview.baseEntry?.repo_commit_hash) {
+    try {
+      const { manifest: baseManifest } = await fetchManifestForCatalogEntry({
+        entry: preview.baseEntry,
+        token,
+        ref: preview.baseEntry.repo_commit_hash,
+      });
+      const addBasePath = (path?: string) => {
+        const value = (path || "").trim();
+        if (value) preservedGifPaths.add(value);
+      };
+      addBasePath(baseManifest.item?.icon);
+      addBasePath(baseManifest.item?.cover);
+      baseManifest.item?.preview?.forEach(addBasePath);
+    } catch {
+      // 基准 manifest 不可读时宁可把当前 GIF 当新增处理，也不能静默放行。
+    }
+  }
+
+  for (const img of imageSizes) {
+    const path = (img.path || "").trim();
+    const preservedGif =
+      Boolean(path) &&
+      preservedGifPaths.has(path) &&
+      (img.format === "gif" || isGifImageName(path));
+    if (img.format === "gif" || isGifImageName(path)) {
+      if (!preservedGif) img.formatIssue = "gif";
+    } else if (img.animated && img.format !== "webp") {
+      img.formatIssue = "animated-not-webp";
+    }
+  }
+
   // --- check: 图片宽高比 ---
   const ratioTargets = imageSizes.filter((i) => i.label === "icon" || i.label === "cover");
   const ratioInvalid = ratioTargets.filter((i) => i.ratioValid === false);
@@ -2519,6 +2536,50 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
     anchorLabel: allSvgImages[0]?.label,
   });
 
+  // --- check: GIF 与新动图格式 ---
+  // GIF 一律停止新增；动图统一 WebP。编辑时原本就在基准 manifest 中的 GIF
+  // 不自动删除，也不要求本次无关修改顺带迁移。
+  const invalidFormatImages = imageSizes.filter((img) => img.formatIssue);
+  const newGifImages = invalidFormatImages.filter((img) => img.formatIssue === "gif");
+  const nonWebpAnimated = invalidFormatImages.filter(
+    (img) => img.formatIssue === "animated-not-webp",
+  );
+  const preservedGifCount = imageSizes.filter(
+    (img) =>
+      (img.format === "gif" || isGifImageName(img.path)) &&
+      Boolean((img.path || "").trim()) &&
+      preservedGifPaths.has((img.path || "").trim()),
+  ).length;
+  checks.push({
+    title: "图片格式符合要求（禁止新增 GIF，动图必须为 WebP）",
+    status: invalidFormatImages.length > 0 ? "fail" : "pass",
+    detail: (() => {
+      if (invalidFormatImages.length === 0) {
+        return preservedGifCount > 0
+          ? `未新增 GIF，动图均为 WebP；保留 ${preservedGifCount} 张既有 GIF`
+          : "未使用 GIF，动图均为 WebP";
+      }
+      const parts: string[] = [];
+      if (newGifImages.length > 0) {
+        parts.push(
+          `新增或非既有 GIF：${newGifImages
+            .map((img) => `${img.label}（${img.path || img.url}）`)
+            .join("、")}，请转换为 WebP`,
+        );
+      }
+      if (nonWebpAnimated.length > 0) {
+        parts.push(
+          `动图不是 WebP：${nonWebpAnimated
+            .map((img) => `${img.label}（${img.format?.toUpperCase() ?? "未知格式"}）`)
+            .join("、")}`,
+        );
+      }
+      return parts.join("；");
+    })(),
+    anchor: invalidFormatImages[0]?.label ? "images" : undefined,
+    anchorLabel: invalidFormatImages[0]?.label,
+  });
+
   // --- check: 扩展名与实际内容一致 ---
   // 典型事故：WebKit 的 canvas 不能编码 WebP，动图/静态 WebP 被压成 PNG 却仍叫
   // .webp。客户端 <img> 能显示，所以肉眼只看到“不动”或“图正常”，必须靠 magic 拦。
@@ -2540,42 +2601,33 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
     anchorLabel: mismatchedImages[0]?.label,
   });
 
-  // --- check: 图片体积合理（静态与动图分开） ---
-  const imageOverLimits: Array<{ label: string; over: "warn" | "fail" }> = [];
+  // --- check: 图片体积（单一硬门槛，不展示建议值 / 偏大提示带） ---
   for (const img of imageSizes) {
     img.overLimit = img.sizeBytes != null
       ? imageSizeOverLimit(img.label, img.sizeBytes, img.animated)
       : undefined;
-    if (img.overLimit) {
-      imageOverLimits.push({ label: img.label, over: img.overLimit });
-    }
   }
-  const hasFailImage = imageOverLimits.some((i) => i.over === "fail");
-  const hasWarnImage = imageOverLimits.some((i) => i.over === "warn");
   const missingImageSize = imageSizes.some((i) => i.sizeBytes == null);
   const overFailed = imageSizes.filter((i) => i.overLimit === "fail");
-  const overWarned = imageSizes.filter((i) => i.overLimit === "warn");
   checks.push({
-    title: `图片体积合理（icon ≤ ${formatBytes(ICON_WARN)} / cover ≤ ${formatBytes(COVER_WARN)} / 静态 preview ≤ ${formatBytes(PREVIEW_WARN)} / 动图 preview ≤ ${formatBytes(PREVIEW_ANIMATED_MAX_BYTES)}）`,
-    status: hasFailImage
-      ? "fail"
-      : hasWarnImage
-        ? "warn"
-        : missingImageSize
-          ? "warn"
-          : "pass",
+    title: `图片体积符合要求（icon ≤ ${formatImageLimit(ICON_MAX_BYTES)} / cover ≤ ${formatImageLimit(COVER_MAX_BYTES)} / 静态图片 ≤ ${formatImageLimit(PREVIEW_STATIC_MAX_BYTES)} / 动图每张 ≤ ${formatImageLimit(PREVIEW_ANIMATED_MAX_BYTES)}）`,
+    status: overFailed.length > 0 ? "fail" : missingImageSize ? "warn" : "pass",
     detail: (() => {
       const parts: string[] = [];
-      if (overFailed.length > 0)
+      for (const img of overFailed) {
+        const limit = img.label === "icon"
+          ? ICON_MAX_BYTES
+          : img.label === "cover"
+            ? COVER_MAX_BYTES
+            : img.animated
+              ? PREVIEW_ANIMATED_MAX_BYTES
+              : PREVIEW_STATIC_MAX_BYTES;
         parts.push(
-          `${overFailed.length} 张超出上限（${Array.from(new Set(overFailed.map((i) => i.label))).join("、")}）`,
+          `${img.label} 当前 ${formatBytes(img.sizeBytes)}，超过 ${formatImageLimit(limit)}`,
         );
-      if (overWarned.length > 0)
-        parts.push(
-          `${overWarned.length} 张偏大（${Array.from(new Set(overWarned.map((i) => i.label))).join("、")}）`,
-        );
+      }
       if (missingImageSize) parts.push("部分图片未取到体积");
-      return parts.length > 0 ? parts.join("；") : "所有图片体积均在发布流程上限内";
+      return parts.length > 0 ? parts.join("；") : "所有图片均未超过对应体积上限";
     })(),
     anchor: overFailed[0]?.label ? "images" : undefined,
     anchorLabel: overFailed[0]?.label,
@@ -2618,6 +2670,7 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
       0, // 体积由上面的“图片体积合理”统一判定，避免重复报错
     );
     for (const issue of issues) {
+      if (issue.kind === "size" || issue.kind === "format") continue;
       animatedProblems.push({ img, level: issue.level, message: issue.message });
       if (issue.level === "fail" || img.timingLimit !== "fail") {
         img.timingLimit = issue.level;
@@ -2657,19 +2710,6 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
       ? "images"
       : undefined,
     anchorLabel: (animatedFail[0] ?? animatedWarn[0])?.img.label,
-  });
-
-  // --- check: 预览图总体积 ---
-  const totalPreviewBytes = imageSizes
-    .filter((img) => img.label.startsWith("preview"))
-    .reduce((sum, img) => sum + (img.sizeBytes ?? 0), 0);
-  const totalPreviewIssue = checkPreviewTotalSize(totalPreviewBytes);
-  checks.push({
-    title: `预览图总体积（建议 ≤ ${formatBytes(PREVIEW_TOTAL_WARN_BYTES)} / 上限 ${formatBytes(PREVIEW_TOTAL_MAX_BYTES)}）`,
-    status: totalPreviewIssue?.level ?? "pass",
-    detail: totalPreviewIssue
-      ? totalPreviewIssue.message
-      : `当前预览图总体积 ${formatBytes(totalPreviewBytes)}`,
   });
 
   // --- check: 外部链接 links 完整、URL 合法且 icon 合法 ---

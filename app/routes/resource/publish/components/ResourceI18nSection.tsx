@@ -6,12 +6,14 @@ import { useProxiedMediaUrl } from "~/logic/media-proxy";
 import { pickFiles } from "~/logic/publish/file-picker";
 import { extensionForFormat, inspectImageFile } from "~/logic/publish/image-meta";
 import {
+  PUBLISH_IMAGE_ACCEPT,
   checkAnimatedPreview,
   checkCoverFileSize,
   checkCoverRatio,
+  checkIconFileSize,
   checkIconShape,
-  checkImageFormat,
   checkStaticPreviewSize,
+  checkUploadImageFormat,
   COVER_COMPRESS_TARGET_BYTES,
   ICON_COMPRESS_TARGET_BYTES,
   ICON_MAX_DIMENSION,
@@ -35,7 +37,11 @@ const MEDIA_LABEL: Record<MediaKind, string> = { icon: "图标", cover: "封面"
 
 async function prepareMedia(file: File, kind: MediaKind): Promise<UploadItem> {
   const meta = await inspectImageFile(file);
-  const error = checkImageFormat(file.name) ?? (meta.format === "svg" || meta.format === "unknown" ? ccT("不支持的图片格式。") : null);
+  const error =
+    checkUploadImageFormat(file.name) ??
+    (meta.format === "svg" || meta.format === "gif" || meta.format === "unknown"
+      ? ccT("不支持的图片格式；GIF 请先转换为 WebP。")
+      : null);
   if (error) throw new Error(error);
   if (meta.animated) {
     if (kind !== "preview") throw new Error(ccT("{1}不支持动图。", [MEDIA_LABEL[kind]]));
@@ -50,7 +56,12 @@ async function prepareMedia(file: File, kind: MediaKind): Promise<UploadItem> {
     : kind === "icon"
       ? await compressIconImage(file, ICON_COMPRESS_TARGET_BYTES, ICON_MAX_DIMENSION)
       : await compressImageFile(file, kind === "cover" ? COVER_COMPRESS_TARGET_BYTES : PREVIEW_COMPRESS_TARGET_BYTES);
-  const sizeError = kind === "cover" ? checkCoverFileSize(processed.size) : null;
+  const sizeError =
+    kind === "icon"
+      ? checkIconFileSize(processed.size)
+      : kind === "cover"
+        ? checkCoverFileSize(processed.size)
+        : null;
   if (sizeError) throw new Error(sizeError);
   const imageMeta = await inspectImageFile(processed);
   const extension = extensionForFormat(imageMeta.format);
@@ -159,7 +170,7 @@ export function ResourceI18nSection({
     setPicking(true);
     setError("");
     try {
-      const files = await pickFiles({ accept: "image/*", multiple: kind === "preview" });
+      const files = await pickFiles({ accept: PUBLISH_IMAGE_ACCEPT, multiple: kind === "preview" });
       const prepared: UploadItem[] = [];
       for (const file of files) prepared.push(await prepareMedia(file, kind));
       if (!prepared.length) return;

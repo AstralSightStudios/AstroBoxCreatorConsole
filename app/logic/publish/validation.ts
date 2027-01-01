@@ -3,14 +3,16 @@ import { inspectNsfw, visibleTags } from "./nsfw";
 import { inspectVisibility } from "./visibility";
 import {
   BANNED_IMAGE_NOTICE,
+  GIF_IMAGE_NOTICE,
   checkAnimatedPreview,
   checkCoverFileSize,
   checkCoverRatio,
   checkIconDimensions,
+  checkIconFileSize,
   checkPreviewCount,
-  checkPreviewTotalSize,
   checkStaticPreviewSize,
   isBannedImageName,
+  isGifImageName,
   publishPreviewsMin,
 } from "./pre-publish-checks";
 import type { ImageMeta } from "./image-meta";
@@ -32,6 +34,7 @@ export interface ValidationUploadItem {
   id?: string;
   name?: string;
   file?: Blob;
+  source?: "upload" | "existing";
   width?: number;
   height?: number;
   skipUpload?: boolean;
@@ -311,58 +314,89 @@ function validateUrlUnsafeFilenames(
 }
 
 /**
- * 资源图片禁用 SVG。
+ * 资源图片格式兜底。
  *
- * 上传入口已经拦过一次，这里是提交前的兜底：草稿恢复、编辑模式从仓库回填
- * 已有文件都可能把 SVG 带进来，而这两条路径都不经过 pickFiles。只看文件名
- * 即可——仓库里的路径与本地文件名同为 `<名字>.svg`，不必读内容。
+ * SVG 始终禁止；新增 GIF 也禁止，但编辑模式从仓库回填的既有 GIF 必须原样保留，
+ * 不能因为本次只改描述或包体就强迫创作者顺带迁移。用户重新选择文件时
+ * `source` 会变成 upload，因此“不能新加 GIF、旧 GIF 不自动删”在提交侧也成立。
  */
-function validateBannedImageFormats(
+function validateImageFormats(
   input: PublishValidationInput,
 ): PublishValidationIssue[] {
-  const offenders: Array<{ label: string; name: string; field: PublishFieldKey }> = [];
-  const collect = (field: PublishFieldKey, label: string, name?: string) => {
-    if (isBannedImageName(name)) offenders.push({ field, label, name: name || "" });
+  type Offender = {
+    label: string;
+    name: string;
+    field: PublishFieldKey;
+    previewId?: string;
+  };
+  const svgOffenders: Offender[] = [];
+  const gifOffenders: Offender[] = [];
+  const collect = (field: PublishFieldKey, label: string, item?: ValidationUploadItem | null) => {
+    if (!item) return;
+    const name = item.name || "";
+    const previewId = field === "previews" ? item.id : undefined;
+    if (isBannedImageName(name) || item.imageMeta?.format === "svg") {
+      svgOffenders.push({ field, label, name, previewId });
+    }
+    const existing =
+      item.source === "existing" || item.skipUpload === true;
+    if (
+      !existing &&
+      (isGifImageName(name) || item.imageMeta?.format === "gif")
+    ) {
+      gifOffenders.push({ field, label, name, previewId });
+    }
   };
   input.previews.forEach((item, index) =>
     collect(
       "previews",
       `预览图${input.previews.length > 1 ? ` ${index + 1}` : ""}`,
-      item.name,
+      item,
     ),
   );
-  collect("icon", "图标", input.icon?.name);
-  collect("cover", "封面", input.cover?.name);
-  if (offenders.length === 0) return [];
-  return [
-    {
-      field: offenders[0].field,
-      message: `${BANNED_IMAGE_NOTICE}以下文件需换成 PNG / JPEG 后重新上传：${offenders
+  collect("icon", "图标", input.icon);
+  collect("cover", "封面", input.cover);
+  const issues: PublishValidationIssue[] = [];
+  if (svgOffenders.length > 0) {
+    issues.push({
+      field: svgOffenders[0]!.field,
+      previewId: svgOffenders[0]!.previewId,
+      message: `${BANNED_IMAGE_NOTICE}以下文件需换成 PNG / JPEG 后重新上传：${svgOffenders
         .map((item) => `${item.label}「${item.name}」`)
         .join("、")}`,
-    },
-  ];
+    });
+  }
+  if (gifOffenders.length > 0) {
+    issues.push({
+      field: gifOffenders[0]!.field,
+      previewId: gifOffenders[0]!.previewId,
+      message: `${GIF_IMAGE_NOTICE}请将以下文件转换为 WebP：${gifOffenders
+        .map((item) => `${item.label}「${item.name}」`)
+        .join("、")}`,
+    });
+  }
+  return issues;
 }
 
 /**
  * 预览图逐张体积校验。
  *
- * 静态图走压缩目标（500KB/1MB）；动图不经过 canvas，按 2MB 建议值 / 4MB
- * 硬上限判定。没有 imageMeta 的存量/远端素材跳过逐张判定，由审核页兜底。
+ * 静态图每张不超过 600KB；动图不经过 canvas，每张不超过 1MB 且必须为 WebP。
+ * 没有 imageMeta 的存量/远端素材跳过逐张判定，由审核页兜底。
  */
 function validatePreviewMedia(
   previews: ValidationUploadItem[],
 ): PublishValidationIssue[] {
   const issues: PublishValidationIssue[] = [];
-  let totalBytes = 0;
 
   previews.forEach((item, index) => {
     const size = item.file?.size ?? 0;
-    if (size > 0) totalBytes += size;
     if (!item.imageMeta) return;
 
+    const existingLegacyMedia =
+      item.source === "existing" || item.skipUpload === true;
     const issue = item.imageMeta.animated
-      ? checkAnimatedPreview(item.imageMeta, size)
+      ? checkAnimatedPreview(item.imageMeta, size, existingLegacyMedia)
       : checkStaticPreviewSize(size);
     if (issue?.level === "fail") {
       issues.push({
@@ -372,11 +406,6 @@ function validatePreviewMedia(
       });
     }
   });
-
-  const totalIssue = checkPreviewTotalSize(totalBytes);
-  if (totalIssue?.level === "fail") {
-    issues.push({ field: "previews", message: totalIssue.message });
-  }
   return issues;
 }
 
@@ -437,10 +466,14 @@ export function validatePublish(
     }
     const iconError = checkIconDimensions(input.icon);
     if (iconError) push("icon", iconError);
+    if (input.icon.file) {
+      const sizeError = checkIconFileSize(input.icon.file.size);
+      if (sizeError) push("icon", sizeError);
+    }
   }
   // 格式硬拦截放在尺寸/体积之前：SVG 无论规格是否合规都不能提交，
   // 让创作者先换格式，再去调宽高比。
-  issues.push(...validateBannedImageFormats(input));
+  issues.push(...validateImageFormats(input));
   // 复用封面的预览图只是同一条仓库素材，不计入最低数量：否则「封面 + 两张
   // 截图」就能凑够三张，商店页实际仍只有两张截图。
   // 表盘、模块与资源包只需一张预览图，下限按资源类型取值。

@@ -3,6 +3,7 @@ import {
   BANNED_IMAGE_EXTENSIONS,
   COVER_COMPRESS_TARGET_BYTES,
   COVER_MAX_BYTES,
+  ICON_MAX_BYTES,
   ICON_COMPRESS_TARGET_BYTES,
   ICON_MAX_DIMENSION,
   PUBLISH_PREVIEWS_MIN,
@@ -11,11 +12,15 @@ import {
   checkCoverFileSize,
   checkCoverRatio,
   checkIconDimensions,
+  checkIconFileSize,
   checkIconShape,
   checkImageFormat,
   checkPreviewCount,
+  checkUploadImageFormat,
   hasCoverRatio,
   isBannedImageName,
+  isGifContent,
+  isGifImageName,
   isSvgContent,
   publishPreviewsMin,
   rowHasPackage,
@@ -204,8 +209,16 @@ describe("pre-publish checks: constants stay consistent", () => {
   });
 
   test("icon compression target is well below the icon dimension budget", () => {
+    expect(ICON_COMPRESS_TARGET_BYTES).toBe(ICON_MAX_BYTES);
     expect(ICON_COMPRESS_TARGET_BYTES).toBeLessThan(COVER_MAX_BYTES);
     expect(ICON_COMPRESS_TARGET_BYTES).toBeGreaterThan(0);
+  });
+});
+
+describe("pre-publish checks: 图标体积", () => {
+  test("100KB 为唯一硬门槛", () => {
+    expect(checkIconFileSize(100 * 1024)).toBeNull();
+    expect(checkIconFileSize(100 * 1024 + 1)).toContain("100 KB");
   });
 });
 
@@ -272,6 +285,23 @@ describe("pre-publish checks: SVG 禁用", () => {
     expect(isSvgContent(encode('<?xml version="1.0"?><rss><item/></rss>'))).toBe(false);
     // 头部被截断到半个标签时不应判定为 SVG
     expect(isSvgContent(new Uint8Array([0x3c, 0x73]))).toBe(false);
+  });
+});
+
+describe("pre-publish checks: GIF 禁用与 WebP 动图", () => {
+  test("新增 GIF 按后缀和内容识别", () => {
+    expect(isGifImageName("preview.GIF")).toBe(true);
+    expect(isGifImageName("media/anim.gif")).toBe(true);
+    expect(isGifImageName("preview.webp")).toBe(false);
+    expect(isGifContent(new Uint8Array([...Array.from("GIF89a")].map((c) => c.charCodeAt(0))))).toBe(true);
+    expect(isGifContent(new Uint8Array([0x52, 0x49, 0x46, 0x46]))).toBe(false);
+  });
+
+  test("上传校验拒绝 GIF 并明确要求 WebP", () => {
+    expect(checkUploadImageFormat("preview.gif")).toContain("WebP");
+    expect(checkUploadImageFormat("preview.webp")).toBeNull();
+    // SVG 的既有规则不回归。
+    expect(checkUploadImageFormat("icon.svg")).toContain("SVG");
   });
 });
 

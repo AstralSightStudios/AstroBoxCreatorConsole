@@ -139,13 +139,12 @@ export async function pathToFile(path: string): Promise<File> {
 
 /** MIME 通配符/具体类型到原生对话框扩展名的映射。 */
 const MIME_EXTENSIONS: Record<string, string[]> = {
-  // 不含 svg：资源图片禁用矢量格式，理由见 pre-publish-checks 的 BANNED_IMAGE_EXTENSIONS。
+  // 不含 svg / gif：资源图片禁用 SVG，新上传的 GIF 需转换为 WebP。
   // 这里只影响原生对话框的候选列表，真正的拦截在上传与提交校验两处。
-  "image/*": ["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif"],
+  "image/*": ["png", "jpg", "jpeg", "webp", "bmp", "avif"],
   "image/png": ["png"],
   "image/jpeg": ["jpg", "jpeg"],
   "image/webp": ["webp"],
-  "image/gif": ["gif"],
   "image/bmp": ["bmp"],
   "image/avif": ["avif"],
   "video/*": ["mp4", "webm", "mov"],

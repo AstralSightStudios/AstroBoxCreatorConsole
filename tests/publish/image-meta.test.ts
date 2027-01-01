@@ -7,7 +7,6 @@ import {
 } from "../../app/logic/publish/image-meta";
 import {
   checkAnimatedPreview,
-  checkPreviewTotalSize,
   checkStaticPreviewSize,
   getAnimatedPreviewIssues,
 } from "../../app/logic/publish/pre-publish-checks";
@@ -268,34 +267,34 @@ describe("image format helpers", () => {
 });
 
 describe("animated preview limits", () => {
-  test("2MB 以内、峰值 60fps 通过", () => {
+  test("每张 1MB 以内、WebP 且峰值 60fps 通过", () => {
     expect(
       getAnimatedPreviewIssues(
         { format: "webp", animated: true, frames: 180, durationMs: 3000, peakFps: 60 },
-        1.5 * 1024 * 1024,
+        1024 * 1024,
       ),
     ).toHaveLength(0);
   });
 
-  test("超过 2MB 给 warn，超过 4MB 给 fail；144fps 不 fail，150fps fail", () => {
+  test("超过 1MB 或不是 WebP 即 fail；144fps 不 fail，150fps fail", () => {
     expect(
       checkAnimatedPreview(
         { format: "webp", animated: true, frames: 180, durationMs: 1250, peakFps: 144 },
-        1024 * 1024,
+        1024 * 1024 + 1,
       )?.level,
-    ).toBe("warn");
+    ).toBe("fail");
 
     expect(
       checkAnimatedPreview(
-        { format: "webp", animated: true, frames: 180, durationMs: 3000, peakFps: 60 },
-        2.5 * 1024 * 1024,
+        { format: "gif", animated: true, frames: 180, durationMs: 3000, peakFps: 60 },
+        512 * 1024,
       )?.level,
-    ).toBe("warn");
+    ).toBe("fail");
 
     expect(
       checkAnimatedPreview(
         { format: "webp", animated: true, frames: 700, durationMs: 12000, peakFps: 150 },
-        5 * 1024 * 1024,
+        2 * 1024 * 1024,
       )?.level,
     ).toBe("fail");
   });
@@ -325,27 +324,17 @@ describe("animated preview limits", () => {
           peakFps: 200,
           partial: true,
         },
-        5 * 1024 * 1024,
+        2 * 1024 * 1024,
       )?.level,
     ).toBe("fail");
   });
 
-  test("总体积阈值", () => {
-    expect(checkPreviewTotalSize(9 * 1024 * 1024)?.level).toBe("warn");
-    expect(checkPreviewTotalSize(13 * 1024 * 1024)?.level).toBe("fail");
-  });
+  test("普通静态图片只保留 600KB 单门槛", () => {
+    expect(checkStaticPreviewSize(600 * 1024)).toBeNull();
 
-  test("static preview size thresholds and non-ambiguous formatting", () => {
-    expect(checkStaticPreviewSize(500 * 1024)).toBeNull();
-
-    const justOverWarn = checkStaticPreviewSize(500 * 1024 + 1);
-    expect(justOverWarn?.level).toBe("warn");
-    expect(justOverWarn?.message).toContain("501KB");
-    expect(justOverWarn?.message).toContain("500KB");
-
-    const justOverFail = checkStaticPreviewSize(1000 * 1024 + 1);
-    expect(justOverFail?.level).toBe("fail");
-    expect(justOverFail?.message).toContain("1001KB");
-    expect(justOverFail?.message).toContain("1000KB");
+    const justOver = checkStaticPreviewSize(600 * 1024 + 1);
+    expect(justOver?.level).toBe("fail");
+    expect(justOver?.message).toContain("601KB");
+    expect(justOver?.message).toContain("600KB");
   });
 });
