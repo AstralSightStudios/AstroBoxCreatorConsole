@@ -111,7 +111,7 @@ const DOWNLOAD_FIELD_HELP: FieldHelpItem[] = [
     label: "加密上传",
     icon: <LockIcon size={16} weight="duotone" />,
     description:
-      "开启后包体加密上传，用户需要激活才能使用。一键填充后多台设备共用同一份包体，加密状态也随之共用：任意一行切换开关，所有共用该包体的设备行都会一起切换。",
+      "开启后包体加密上传，用户需要激活才能使用。付费或强制付费资源导入新包体时会自动开启；一键填充后多台设备共用同一份包体，加密状态也随之共用：任意一行切换开关，所有共用该包体的设备行都会一起切换。",
   },
   {
     group: "附加选项",
@@ -174,6 +174,8 @@ interface DownloadsSectionProps {
   allowEncryption?: boolean;
   allowV2?: boolean;
   preferV2?: boolean;
+  /** 付费 / 强制付费资源的新导入包体默认开启加密上传。 */
+  autoEncryptPaidPackages?: boolean;
   /** 合法插件接管且禁止常规下载兜底时，正式包体可选，设备和版本仍保留。 */
   packageOptional?: boolean;
   /** 包体选择器接受的扩展名（逗号分隔）。仅作提示，真实识别靠包体格式。 */
@@ -229,6 +231,7 @@ export function DownloadsSection({
   allowEncryption = true,
   allowV2 = false,
   preferV2 = false,
+  autoEncryptPaidPackages = false,
   packageOptional = false,
   fileAccept,
   disabledDeviceTitle,
@@ -396,13 +399,26 @@ export function DownloadsSection({
       const uploadItem = createUploadItem(resolved);
       const packageHash = await computePackageHash(resolved);
       const readable = info.readable;
+      const currentRow = downloads.find((row) => row.uid === uid);
+      const preferV2Import =
+        preferV2 &&
+        allowV2 &&
+        allowEncryption &&
+        isVip &&
+        (currentRow ? !canTogglePackageEncryption(currentRow) : false);
+      const autoEncryptImport =
+        (autoEncryptPaidPackages && allowEncryption && isVip) ||
+        preferV2Import;
       onUpdateRow(uid, (row) => ({
         ...row,
         file: uploadItem,
         existingFileName: undefined,
         existingV2Hash: undefined,
-        ...(preferV2 && allowV2 && allowEncryption && isVip && !canTogglePackageEncryption(row)
-          ? { encryptOnUpload: true, cryptoVersion: 2 as const }
+        ...(autoEncryptImport
+          ? {
+              encryptOnUpload: true,
+              ...(preferV2Import ? { cryptoVersion: 2 as const } : {}),
+            }
           : {}),
         versionLocked: readable && info.versionCode !== undefined,
         versionSource: readable ? "package" : row.versionSource,

@@ -239,6 +239,10 @@ import {
   type PaidTypeConsistencyCheck,
 } from "~/logic/publish/paid-type-consistency";
 import {
+  applyPaidPackageEncryptionDefaults,
+  shouldAutoEncryptPaidPackages,
+} from "~/logic/publish/paid-encryption";
+import {
   COVER_COMPRESS_TARGET_BYTES,
   ICON_COMPRESS_TARGET_BYTES,
   ICON_MAX_DIMENSION,
@@ -410,6 +414,7 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   const displayAccount = useDisplayAccount();
   const communityRepoAccess = useCommunityRepoManageAccess();
   const isVip = hasCreatorPlusOrAbove(displayAccount.plan);
+  const encryptionAvailable = isVip && !sandbox;
   const isEditMode = mode === "edit";
   const isInitialSeriesRoute = !isEditMode && searchParams.get("type") === "series";
   const isForSeriesChild = !isEditMode && searchParams.get("forSeries") === "1";
@@ -879,6 +884,10 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
   >(undefined);
   const [seriesPaidType, setSeriesPaidType] = useState("");
   const effectivePaidType = resourceType === "series" ? seriesPaidType : paidType;
+  const autoEncryptPaidPackages = shouldAutoEncryptPaidPackages(
+    effectivePaidType,
+    encryptionAvailable,
+  );
   const tags = useMemo(() => parseTagText(tagsInput), [tagsInput]);
   // 敏感内容标记和普通标签一起存在目录行的 tags 里，但它不是给人看的标签：
   // 界面上用开关表示，标签列表里不显示。
@@ -932,6 +941,22 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
     if (!downloads.some((row) => row.encryptOnUpload)) return;
     setEnableAstroBoxCreatorFeatures(true);
   }, [downloads]);
+
+  /**
+   * 付费 / 强制付费资源默认保护正式包体。这里只在付费类型或加密权限变化时
+   * 补齐当前已导入的新包体；不监听 downloads，因此用户仍可在之后手动关闭，
+   * 不会被 effect 反复强制打开。付费类型选好后再导入包体的场景由
+   * DownloadsSection 的 autoEncryptPaidPackages 在上传入口默认开启。
+   */
+  useEffect(() => {
+    setDownloads((rows) =>
+      applyPaidPackageEncryptionDefaults(
+        rows,
+        effectivePaidType,
+        encryptionAvailable,
+      ),
+    );
+  }, [effectivePaidType, encryptionAvailable]);
 
   const [extRaw, setExtRaw] = useState("{}");
   const [resourceI18n, setResourceI18n] = useState<ResourceI18n<LocalizedMedia>>();
@@ -4584,13 +4609,14 @@ function ResourceComposerPage({ mode = "new" }: { mode?: "new" | "edit" }) {
                 <DownloadsSection
                   allowV2={(resourceType === "quick_app" || resourceType === "watchface") && !parsedExt?.pluginInstall}
                   preferV2={location.state?.preferV2 === true}
+                  autoEncryptPaidPackages={autoEncryptPaidPackages}
                   downloads={downloads}
                   packageOptional={canOmitDownloadPackage(parsedExt)}
                   sortedDeviceOptions={sortedDeviceOptions}
                   isDeviceLoading={isDeviceLoading}
                   deviceError={deviceError}
                   isVip={isVip}
-                  allowEncryption={!sandbox}
+                  allowEncryption={encryptionAvailable}
                   resourceId={itemId}
                   externalAuthRepoProof={
                     editContext &&
