@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       skip_macos:
-        description: '跳过 macOS 构建（macOS runner 长时间排队时勾选）'
+        description: '跳过 macOS 构建（仅手动构建，正式 tag 始终构建 macOS）'
         required: false
         type: boolean
         default: false
@@ -67,18 +67,22 @@ jobs:
   build-tauri:
     needs: build-frontend
     timeout-minutes: 45
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
-      # macOS runner 经常排队数小时；手动触发可勾选 skip_macos，
-      # 或在仓库变量里设 SKIP_MACOS=true，让 tag 构建也跳过 macOS。
+      # macOS runner 经常排队；手动触发可勾选 skip_macos 或设置
+      # SKIP_MACOS=true。正式 tag 始终构建 macOS，避免手动发布缺平台包。
       matrix:
-        platform: ${{ fromJSON((inputs.skip_macos == true || vars.SKIP_MACOS == 'true') && '["ubuntu-22.04", "windows-latest"]' || '["macos-latest", "ubuntu-22.04", "windows-latest"]') }}
+        platform: ${{ fromJSON((github.event_name == 'workflow_dispatch' && (inputs.skip_macos == true || vars.SKIP_MACOS == 'true')) && '["ubuntu-22.04", "windows-latest"]' || '["macos-latest", "ubuntu-22.04", "windows-latest"]') }}
 
     runs-on: ${{ matrix.platform }}
     env:
       ABCC_CI_RUN_NUMBER: ${{ github.run_number }}
       ABCC_CI_RUN_ATTEMPT: ${{ github.run_attempt }}
       ABCC_BUILD_COMMIT: ${{ github.sha }}
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
 
     steps:
       - name: Checkout repository
@@ -108,17 +112,10 @@ jobs:
         run: |
           version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid version for beta artifact name: $version"
+            echo "::error::Invalid build version: $version"
             exit 1
           fi
-          case "${{ matrix.platform }}" in
-            macos-latest) platform=macos ;;
-            windows-latest) platform=windows ;;
-            ubuntu-22.04) platform=linux ;;
-            *) echo "::error::Unknown platform: ${{ matrix.platform }}"; exit 1 ;;
-          esac
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "artifact_name=astrobox-creator-console-${version}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-${platform}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -145,10 +142,26 @@ jobs:
         with:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
+      - name: Cache Cargo registry
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-registry-
+
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+          key: ${{ matrix.platform }}
+          cache-on-failure: true
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Build Tauri app
         shell: bash
@@ -159,6 +172,10 @@ jobs:
           else
             bun tauri build --config '{"build":{"beforeBuildCommand":null}}'
           fi
+
+      - name: Show sccache stats
+        shell: bash
+        run: ${SCCACHE_PATH} --show-stats
 
       - name: Build and verify custom macOS DMGs
         if: matrix.platform == 'macos-latest'
@@ -238,23 +255,36 @@ jobs:
           esac
           ls -la release-artifacts/
 
-      # 仅作为构建 job 与发布 job 之间的临时传递，用户下载请走 RC Release。
-      - name: Upload build artifacts (temporary handoff)
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ steps.build_metadata.outputs.artifact_name }}
-          path: release-artifacts/*
-          retention-days: 1
-          if-no-files-found: error
+      - name: Normalize release asset names
+        shell: bash
+        run: |
+          bash ./scripts/rename-release-assets.sh \
+            release-artifacts \
+            "${{ steps.build_metadata.outputs.version }}" \
+            "$GITHUB_RUN_NUMBER" \
+            "$GITHUB_RUN_ATTEMPT"
+          ls -la release-artifacts/
+
+      - name: Upload packages to RC release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view rc --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload rc release-artifacts/* --repo "$GITHUB_REPOSITORY"
 
   build-android:
     needs: build-frontend
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    permissions:
+      contents: write
     env:
       ABCC_CI_RUN_NUMBER: ${{ github.run_number }}
       ABCC_CI_RUN_ATTEMPT: ${{ github.run_attempt }}
       ABCC_BUILD_COMMIT: ${{ github.sha }}
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
 
     steps:
       - name: Checkout repository
@@ -299,10 +329,10 @@ jobs:
         run: |
           version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
           if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid version for beta artifact name: $version"
+            echo "::error::Invalid Android build version: $version"
             exit 1
           fi
-          echo "artifact_name=astrobox-creator-console-${version}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-android" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -329,10 +359,26 @@ jobs:
         with:
           targets: aarch64-linux-android
 
+      - name: Cache Cargo registry
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ runner.os }}-cargo-registry-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-registry-
+
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+          key: android
+          cache-on-failure: true
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Build Android app
         run: bun tauri android build --target aarch64 --config '{"build":{"beforeBuildCommand":null}}'
@@ -344,6 +390,10 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
+      - name: Show sccache stats
+        shell: bash
+        run: ${SCCACHE_PATH} --show-stats
+
       - name: Stage APK (flat)
         shell: bash
         run: |
@@ -351,18 +401,26 @@ jobs:
           cp src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk release-artifacts/
           ls -la release-artifacts/
 
-      # 仅作为构建 job 与发布 job 之间的临时传递，用户下载请走 RC Release。
-      - name: Upload APK (temporary handoff)
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ steps.build_metadata.outputs.artifact_name }}
-          path: release-artifacts/*
-          retention-days: 1
-          if-no-files-found: error
+      - name: Normalize release asset names
+        shell: bash
+        run: |
+          bash ./scripts/rename-release-assets.sh \
+            release-artifacts \
+            "${{ steps.build_metadata.outputs.version }}" \
+            "$GITHUB_RUN_NUMBER" \
+            "$GITHUB_RUN_ATTEMPT"
+          ls -la release-artifacts/
 
-  # 参考 MeiloX 的滚动预发布：所有平台的构建合并到一个固定 tag 的 RC
-  # prerelease。用户从 Release 页面直接下载，避开 Actions artifacts 既要登录、
-  # 又是 zip 包、还会过期的问题；客户端的 Beta 检测也改为读这个 release。
+      - name: Upload APK to RC release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view rc --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload rc release-artifacts/* --repo "$GITHUB_REPOSITORY"
+
+  # 固定 tag 的滚动预发布同时作为跨平台构建产物中转站。各构建 job 直接把
+  # 最终安装包上传到这里；本 job 只负责校验完整性、清理旧附件和更新说明。
   publish-rc:
     needs: [build-tauri, build-android]
     runs-on: ubuntu-22.04
@@ -377,24 +435,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      - name: Download all platform builds
-        uses: actions/download-artifact@v8
-        with:
-          pattern: astrobox-creator-console-*
-          path: release-assets
-          merge-multiple: true
-
-      - name: Verify release assets
-        shell: bash
-        run: |
-          shopt -s nullglob
-          files=(release-assets/*)
-          if [[ ${#files[@]} -eq 0 ]]; then
-            echo "::error::No files found for the RC release"
-            exit 1
-          fi
-          printf '%s\n' "${files[@]}"
 
       - name: Read version metadata
         id: rc_metadata
@@ -429,19 +469,115 @@ jobs:
             echo "${delimiter}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Normalize release asset names
+      - name: Verify RC release assets
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SKIP_MACOS: ${{ github.event_name == 'workflow_dispatch' && (inputs.skip_macos == true || vars.SKIP_MACOS == 'true') }}
         run: |
-          bash ./scripts/rename-release-assets.sh \
-            release-assets \
-            "${{ steps.rc_metadata.outputs.version }}" \
-            "$GITHUB_RUN_NUMBER" \
-            "$GITHUB_RUN_ATTEMPT"
-          ls -la release-assets/
+          set -euo pipefail
+          prefix="AstroBoxCreatorConsole-${{ steps.rc_metadata.outputs.version }}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-"
+          mapfile -t actual < <(
+            gh release view rc --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '.assets[].name'
+          )
+          required=(
+            "${prefix}universal.apk"
+            "${prefix}x64.exe"
+            "${prefix}x64.msi"
+            "${prefix}amd64.deb"
+            "${prefix}x86_64.AppImage"
+            "${prefix}x86_64.rpm"
+            "${prefix}linux-x86_64"
+          )
+          if [[ "${SKIP_MACOS}" != "true" ]]; then
+            required+=(
+              "${prefix}aarch64.dmg"
+              "${prefix}x64.dmg"
+            )
+          fi
+
+          missing=0
+          for asset in "${required[@]}"; do
+            if ! printf '%s\n' "${actual[@]}" | grep -Fxq "$asset"; then
+              echo "::error::Missing RC release asset: $asset"
+              missing=1
+            fi
+          done
+          if [[ "$missing" -ne 0 ]]; then
+            exit 1
+          fi
+
+          arch_asset="${prefix}x86_64.pkg.tar.zst"
+          if ! printf '%s\n' "${actual[@]}" | grep -Fxq "$arch_asset"; then
+            echo "::warning::Arch Linux package is missing; other RC packages are complete."
+          fi
+          printf '%s\n' "${actual[@]}" | grep -F "${prefix}" || true
+
+      - name: Check RC run freshness
+        id: run_state
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest_run=0
+          latest_attempt=0
+          while IFS= read -r asset; do
+            if [[ "$asset" =~ ^AstroBoxCreatorConsole-(.+)-([0-9]+)\.([0-9]+)- ]]; then
+              run="${BASH_REMATCH[2]}"
+              attempt="${BASH_REMATCH[3]}"
+              if (( run > latest_run || (run == latest_run && attempt > latest_attempt) )); then
+                latest_run="$run"
+                latest_attempt="$attempt"
+              fi
+            fi
+          done < <(
+            gh release view rc --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '.assets[].name'
+          )
+          if (( latest_run > GITHUB_RUN_NUMBER ||
+                (latest_run == GITHUB_RUN_NUMBER && latest_attempt > GITHUB_RUN_ATTEMPT) )); then
+            echo "::notice::RC already contains a newer build #${latest_run}.${latest_attempt}; keeping its metadata."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Remove stale RC assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          prefix="AstroBoxCreatorConsole-${{ steps.rc_metadata.outputs.version }}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-"
+          while IFS= read -r asset; do
+            [[ -z "$asset" ]] && continue
+            keep=false
+            if [[ "$asset" == "${prefix}"* ]]; then
+              keep=true
+            elif [[ "$asset" =~ ^AstroBoxCreatorConsole-(.+)-([0-9]+)\.([0-9]+)- ]]; then
+              run="${BASH_REMATCH[2]}"
+              attempt="${BASH_REMATCH[3]}"
+              if (( run > GITHUB_RUN_NUMBER ||
+                    (run == GITHUB_RUN_NUMBER && attempt >= GITHUB_RUN_ATTEMPT) )); then
+                keep=true
+              fi
+            fi
+            if [[ "$keep" != true ]]; then
+              echo "删除旧附件: $asset"
+              gh release delete-asset rc "$asset" \
+                --repo "$GITHUB_REPOSITORY" --yes
+            fi
+          done < <(
+            gh release view rc --repo "$GITHUB_REPOSITORY" --json assets \
+              --jq '.assets[].name'
+          )
 
       # release-action 更新已有 release 时不会移动 tag，先手动把 rc 指到本次提交，
       # 这样 release 的 target_commitish 才能用于按 commit 比较更新。
       - name: Move RC tag to built commit
+        if: steps.run_state.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -456,14 +592,13 @@ jobs:
               -f ref="refs/tags/rc" -f sha="$GITHUB_SHA" > /dev/null
           fi
 
-      - name: Publish rolling RC prerelease
+      - name: Update rolling RC prerelease
+        if: steps.run_state.outputs.publish == 'true'
         uses: ncipollo/release-action@v1
         with:
-          artifacts: release-assets/*
-          artifactErrorsFailBuild: true
           allowUpdates: true
-          removeArtifacts: true
-          replacesArtifacts: true
+          removeArtifacts: false
+          replacesArtifacts: false
           body: ${{ steps.rc_metadata.outputs.body }}
           commit: ${{ github.sha }}
           generateReleaseNotes: false
