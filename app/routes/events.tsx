@@ -519,7 +519,6 @@ export default function CreatorEventsPage() {
               <div className="grid min-w-0 grid-cols-1 gap-3">
                 <Text size="1" color="gray">{t("探索主卡")}</Text>
                 <DiscoverCardPreview title={title} tag={badgeLabel} introduction={subtitle} coverUrl={coverUrl}
-                  coverAspect="5 / 4"
                   accentColor="#1a1a2e" resourceIds={[...new Set([...selectedResources, ...manualResourceIds.split(/[\s,，]+/).filter(Boolean)])]} />
                 <Text size="1" color="gray">{t("活动弹窗")}</Text>
                 <div className="relative flex aspect-[5/4] w-full flex-col justify-end overflow-hidden rounded-3xl bg-gray-900 p-3 text-white [overflow-wrap:anywhere] @min-[24rem]:p-5">
