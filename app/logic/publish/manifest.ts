@@ -484,7 +484,7 @@ export function buildManifest(input: ManifestBuildInput): ManifestBuildResult {
     );
 
     const downloadsObject = buildDownloadsObject(downloadAssets);
-    if (canOmitDownloadPackage(input.ext)) {
+    if (input.resourceType === "other" || canOmitDownloadPackage(input.ext)) {
         for (const row of input.downloads) {
             const platformId = row.platformId.trim();
             if (!platformId || row.file) continue;

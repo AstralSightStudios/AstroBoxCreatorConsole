@@ -520,7 +520,12 @@ export function validatePublish(
     }
   } else {
     if (input.downloads.length === 0) push("downloads", "请至少添加一个正式下载设备。");
-    issues.push(...validateDownloadRows(input.downloads, "正式下载", "downloads", canOmitDownloadPackage(input.ext)));
+    issues.push(...validateDownloadRows(
+      input.downloads,
+      "正式下载",
+      "downloads",
+      input.resourceType === "other" || canOmitDownloadPackage(input.ext),
+    ));
     if (input.resourceType === "other" && input.trialDownloads.length) {
       push("trialDownloads", "其它类型的试用由插件提供，请移除常规试用下载。");
     }

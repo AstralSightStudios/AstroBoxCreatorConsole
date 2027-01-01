@@ -960,6 +960,9 @@ interface UniquePackage {
 function dedupePackages(preview: PrResourcePreview): UniquePackage[] {
   const map = new Map<string, UniquePackage>();
   for (const pkg of preview.packages) {
+    // other 类型的插件接管元数据没有常规包体（file_name 为空），不能当成
+    // 仓库文件去下载；服务端预览也会跳过这一类条目。
+    if (!pkg.fileName.trim()) continue;
     const key = `${pkg.kind}|${pkg.fileName}|${pkg.url}`;
     const existing = map.get(key);
     if (existing) {
@@ -2886,7 +2889,14 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
   const inspections = new Map<UniquePackage, KernInspection>();
   const packageChecks: PackageCheckResult[] = [];
 
-  if (uniquePackages.length === 0) {
+  if (restype === "other") {
+    checks.push({
+      title: "包体类型与资源类别匹配",
+      status: "pass",
+      detail: "其它类型资源由插件接管安装，无需常规包体",
+    });
+    pushDisplayNameCheck(checks, restype, manifestName || csvName, []);
+  } else if (uniquePackages.length === 0) {
     checks.push({
       title: "包体类型与资源类别匹配",
       status: restype === "series" ? "pass" : "warn",
