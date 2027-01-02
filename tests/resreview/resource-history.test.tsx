@@ -1,4 +1,5 @@
 import { expect, mock, test } from "bun:test";
+import { Theme } from "@radix-ui/themes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { communityRepoRef, type HistoryPull } from "../../app/api/github/pr-review";
@@ -78,7 +79,9 @@ test("审核历史默认只显示普通提交、NEEDFIX 和 FIXED，普通时间
     { sha: "fourth", commit: { message: "Merge 851dcca into astrobox-submit-1797687799840" } },
   ];
   const history = renderToStaticMarkup(
-    <CommentTimeline comments={comments} commits={commits} renderCommitChanges={(commit) => <div>diff-{commit.sha}</div>} />,
+    <Theme>
+      <CommentTimeline comments={comments} commits={commits} renderCommitChanges={(commit) => <div>diff-{commit.sha}</div>} />
+    </Theme>,
   );
   expect(history.match(/data-node-index=/g)).toHaveLength(4);
   expect(history).toContain("diff-first");
@@ -88,7 +91,7 @@ test("审核历史默认只显示普通提交、NEEDFIX 和 FIXED，普通时间
   expect(history).toContain('data-comment-id="1"');
   expect(history).toContain('data-comment-id="2"');
   expect(history).not.toContain('data-comment-id="3"');
-  const regular = renderToStaticMarkup(<CommentTimeline comments={comments} commits={commits} />);
+  const regular = renderToStaticMarkup(<Theme><CommentTimeline comments={comments} commits={commits} /></Theme>);
   expect(regular).toContain('data-comment-id="3"');
   expect(regular).toContain('data-commit-id="third"');
   expect(regular).not.toContain("data-node-index=");
