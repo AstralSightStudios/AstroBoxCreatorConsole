@@ -4,7 +4,11 @@ import { ScrollArea } from "~/components/scroll-area";
 import { isImagePath, isVideoPath } from "../utils";
 import { ProxiedImage, ProxiedVideo } from "./ProxiedMedia";
 
-export function FileEntry({ file, onComment }: { file: GithubPullFile; onComment?: (path: string) => void }) {
+export function FileEntry({ file, onComment, showStatus }: {
+  file: GithubPullFile;
+  onComment?: (path: string) => void;
+  showStatus?: boolean;
+}) {
   const showImage = isImagePath(file.filename) && file.raw_url;
   const showVideo = isVideoPath(file.filename) && file.raw_url;
 
@@ -12,6 +16,7 @@ export function FileEntry({ file, onComment }: { file: GithubPullFile; onComment
     <div className="min-w-0 overflow-hidden rounded-lg border border-white/10 bg-black/20 p-3">
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
         <span className="min-w-0 break-all font-mono-sarasa text-white">{file.filename}</span>
+        {showStatus && <span className="text-xs text-white/55">{file.status}</span>}
         <span className="text-emerald-300">+{file.additions}</span>
         <span className="text-red-300">-{file.deletions}</span>
         <div className="ml-auto flex items-center">
@@ -42,6 +47,9 @@ export function FileEntry({ file, onComment }: { file: GithubPullFile; onComment
       {showImage && <ProxiedImage rawUrl={file.raw_url!} filename={file.filename} />}
       {showVideo && <ProxiedVideo rawUrl={file.raw_url!} />}
       {!showImage && !showVideo && file.patch && <DiffBlock patch={file.patch} />}
+      {showStatus && !showImage && !showVideo && !file.patch && (
+        <p className="mt-1 text-xs text-white/50">未提供文本差异</p>
+      )}
     </div>
   );
 }

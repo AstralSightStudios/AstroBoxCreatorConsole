@@ -12,6 +12,7 @@ import { buildResourceRawUrl } from "../utils";
 import { LoadingIndicator } from "./LoadingIndicator";
 import { useEagerMedia } from "./ResourceImagesSection";
 import { CoverComparisonPreview } from "./CoverComparisonPreview";
+import { SnapshotDetails } from "./SnapshotDetails";
 
 const fieldNames: Record<keyof CatalogEntry, string> = {
   id: "资源 ID", name: "资源名称", restype: "资源类型", repo_owner: "仓库所有者",
@@ -73,7 +74,11 @@ function Cover({ snapshot, label, onPreview }: {
   );
 }
 
-export function ResourceRevisionDiff({ record, repo }: { record: HistoryRecord; repo: GithubRepoRef }) {
+export function ResourceRevisionDiff({ record, repo, variant = "full" }: {
+  record: HistoryRecord;
+  repo: GithubRepoRef;
+  variant?: "full" | "summary" | "snapshot";
+}) {
   const { t } = useCcI18n();
   const [previewOpen, setPreviewOpen] = useState(false);
   const baseline = useQuery({
@@ -95,13 +100,13 @@ export function ResourceRevisionDiff({ record, repo }: { record: HistoryRecord; 
     retry: false,
   });
   if (loading) return <LoadingIndicator className="py-4" />;
-  const changes = previous && record.next ? diffCatalogEntries(previous, record.next) : [];
+  const changes = variant === "full" && previous && record.next ? diffCatalogEntries(previous, record.next) : [];
   const description = before.description !== undefined && after.description !== undefined
     ? descriptionChange(before.description, after.description) : null;
   const compared = !!previous && !!record.next;
   const columns = compared ? [before, after] : [record.next ? after : before];
   return (
-    <div className="space-y-3 px-3 pb-3 text-sm">
+    <div className={variant === "snapshot" ? "space-y-3 text-sm" : "space-y-3 px-3 pb-3 text-sm"}>
       {record.mode === "create" && <p className="text-white/60">{t("首次投稿，没有上一版。")}</p>}
       {record.mode === "delete" && <p className="text-white/60">{t("本次申请删除资源，以下为删除前内容。")}</p>}
       {record.mode === "edit" && !previous && (
@@ -162,6 +167,11 @@ export function ResourceRevisionDiff({ record, repo }: { record: HistoryRecord; 
           <span>{t("封面")} · {cover.isError ? t("无法比较") : cover.isPending ? t("加载中") : cover.data ? t("已更改") : t("未更改")}</span>
           <span>{t("简介")} · {!description ? t("无法比较") : description.added || description.removed ? t("已更改") : t("未更改")}</span>
         </div>
+      )}
+      {variant === "snapshot" && (
+        <SnapshotDetails mode={record.mode} fieldNames={fieldNames}
+          before={{ entry: previous, manifest: before.manifest.data }}
+          after={{ entry: record.next, manifest: after.manifest.data }} />
       )}
       {changes.map(({ field, oldValue, newValue }) => (
         <div key={field} className="grid grid-cols-2 gap-x-3 border-t border-white/10 pt-1.5 text-xs">

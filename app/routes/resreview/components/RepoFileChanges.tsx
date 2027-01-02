@@ -64,7 +64,7 @@ export function RepoFileChanges({
           setFileItems(
             orderReviewPaths(files).map((path) => ({
               path,
-              expanded: referencedFiles.includes(path),
+              expanded: defaultExpanded && referencedFiles.includes(path),
               referenced: referencedFiles.includes(path),
             })),
           );
@@ -171,6 +171,9 @@ function RepoFileRow({
 
   const showImage = isImagePath(item.path);
   const isText = TEXT_EXT.test(item.path);
+  const statuses: Record<string, string> = {
+    added: "新增", modified: "修改", removed: "删除", renamed: "重命名", copied: "复制",
+  };
 
   useEffect(() => {
     if (!item.expanded) return;
@@ -221,6 +224,13 @@ function RepoFileRow({
         <span className="min-w-0 flex-1 break-all font-mono-sarasa text-white">
           {item.path}
         </span>
+        {diffFile && (
+          <span className="shrink-0 text-xs text-white/60">
+            {t(statuses[diffFile.status] ?? diffFile.status)}
+            {diffFile.changes > 0 && <span className="ml-1 text-emerald-300">+{diffFile.additions}</span>}
+            {diffFile.changes > 0 && <span className="ml-1 text-rose-300">−{diffFile.deletions}</span>}
+          </span>
+        )}
         {showUnreferenced && !item.referenced && (
           <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-200/70">
             {t("未引用")}</span>
@@ -230,7 +240,7 @@ function RepoFileRow({
             className="shrink-0 rounded-md p-1.5 text-white/40 hover:bg-white/10 hover:text-blue-300 transition"
             onClick={(e) => {
               e.stopPropagation();
-              const url = `https://github.com/${owner}/${repo}/blob/${commitHash}/${item.path}`;
+              const url = diffFile?.blob_url ?? `https://github.com/${owner}/${repo}/blob/${commitHash}/${item.path}`;
               openUrl(url).catch(() => window.open(url, "_blank", "noopener,noreferrer"));
             }}
             title="View this file"

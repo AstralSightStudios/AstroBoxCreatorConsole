@@ -187,3 +187,60 @@ test("内嵌改动历史置顶并默认展开当前 PR，去重后其他 PR 仍�
   expect(html.indexOf("当前标题")).toBeLessThan(html.indexOf("同名资源"));
   client.clear();
 });
+
+const { CommitChanges } = await import("../../app/routes/resreview/components/CommitChanges");
+const { SnapshotContent } = await import("../../app/routes/resreview/components/CommitSnapshot");
+const { manifestChanges } = await import("../../app/routes/resreview/components/SnapshotDetails");
+
+test("详情快照逐项比较设备、数组和扩展，保留空值与删除项", () => {
+  const changes = manifestChanges(
+    { downloads: { watch: { version: "1", size: 0 } }, links: ["旧"], ext: { a: false } },
+    { downloads: { watch: { version: "2", size: 0 } }, links: [], ext: { b: null } },
+  );
+  expect(changes).toEqual([
+    { path: "downloads.watch.version", before: "1", after: "2" },
+    { path: "links[0]", before: "旧", after: undefined },
+    { path: "ext.a", before: "false", after: undefined },
+    { path: "ext.b", before: undefined, after: "null" },
+  ]);
+  expect(manifestChanges({ a: 1, b: 2 }, { b: 2, a: 1 })).toEqual([]);
+});
+
+test("卡片仅保留快照按钮，抽屉按当前提交定位作品并列出全部文件", () => {
+  const repo = communityRepoRef();
+  const client = new QueryClient();
+  const files = [{
+    filename: "index_v2.csv", status: "modified", additions: 2, deletions: 2, changes: 4,
+    patch: ["-" + row("other", "x"), "+" + row("other", "y"), "-" + row("demo", "before"),
+      "+" + row("demo", "after").replace("cover.png", "next.png")].join("\n"),
+  }, { filename: "extra.bin", status: "added", additions: 0, deletions: 0, changes: 0 }];
+  const record = { ...submitted("edit", "demo", "demo"), pull: pr(1, true) };
+  const revision = findCommitRevision(files, record);
+  client.setQueryData(["history-commit-files", repo.owner, repo.name, "commit42"], files);
+  for (const hash of ["before", "after"]) {
+    client.setQueryData(["history-manifest", "owner", "repo", hash], {
+      item: { name: "作品", description: hash, cover: "cover.png" },
+      downloads: { watch: { version: hash } },
+    });
+  }
+  const props = { repo, sha: "commit42", record };
+  const render = (body: React.ReactNode) =>
+    renderToStaticMarkup(<Theme><QueryClientProvider client={client}>{body}</QueryClientProvider></Theme>);
+  const summary = render(<CommitChanges {...props} />);
+  expect(summary).toContain("详情快照");
+  expect(summary).toContain("改动文件");
+  expect(summary).not.toContain("提交版本");
+  expect(summary).not.toContain("封面路径");
+  expect(summary).not.toContain("清单变更");
+  const snapshot = render(<SnapshotContent {...props} files={files} revision={revision} />);
+  for (const label of ["封面路径", "提交版本", "downloads.watch.version", "extra.bin", "index_v2.csv", "资源仓库改动", "other", "demo"]) {
+    expect(snapshot).toContain(label);
+  }
+  const noRevision = render(<SnapshotContent {...props} files={files.slice(1)} />);
+  expect(noRevision).toContain("extra.bin");
+  expect(noRevision).not.toContain("清单变更");
+  const unknownBase = render(<ResourceRevisionDiff record={{ ...record, next: revision?.next,
+    previous: undefined, baseCommit: undefined }} repo={repo} variant="snapshot" />);
+  expect(unknownBase).not.toContain("目录变更");
+  client.clear();
+});

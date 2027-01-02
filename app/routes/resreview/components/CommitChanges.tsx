@@ -9,6 +9,7 @@ import { orderReviewFiles } from "../file-order";
 import { FileEntry } from "./FileEntry";
 import { LoadingIndicator } from "./LoadingIndicator";
 import { ResourceRevisionDiff } from "./ResourceRevisionDiff";
+import { CommitSnapshot } from "./CommitSnapshot";
 
 export function CommitChanges({ repo, sha, record }: {
   repo: GithubRepoRef;
@@ -42,9 +43,9 @@ export function CommitChanges({ repo, sha, record }: {
         </button>
       )}
       {files?.length === 0 && <p className="text-xs text-white/50">{t("本次提交没有文件改动")}</p>}
+      {revision && <ResourceRevisionDiff repo={repo} record={{ ...revision, pull: record.pull }} variant="summary" />}
+      {files && <CommitSnapshot repo={repo} sha={sha} record={record} files={files} revision={revision} />}
       {revision && (
-        <>
-          <ResourceRevisionDiff repo={repo} record={{ ...revision, pull: record.pull }} />
           <button
             type="button"
             aria-expanded={showFiles}
@@ -54,7 +55,6 @@ export function CommitChanges({ repo, sha, record }: {
             {t("改动文件")} · {files?.length}
             <CaretDownIcon className={showFiles ? "rotate-180" : ""} />
           </button>
-        </>
       )}
       {(!revision || showFiles) && files?.map((file) => <FileEntry key={file.filename} file={file} />)}
     </div>
