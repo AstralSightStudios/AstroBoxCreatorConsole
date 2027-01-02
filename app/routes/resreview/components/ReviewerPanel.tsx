@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient, useIsMutating } from "@tanstack/react-query";
-import { Badge, Select } from "@radix-ui/themes";
-import { Button, Dialog, TextArea } from "~/components/ScaleAwareThemes";
+import { Badge, IconButton } from "@radix-ui/themes";
+import { ArrowClockwise, ClockCounterClockwise, DotsThree, Eye, EyeSlash, Info } from "@phosphor-icons/react";
+import { Button, Dialog, DropdownMenu, Popover, TextArea } from "~/components/ScaleAwareThemes";
 import { toast } from "sonner";
-import { useUiScaleViewport } from "~/components/UiScaleContext";
+import { renderCommentMarkdownHtml } from "../utils/comment";
 import {
   levels,
   ReviewerApi,
@@ -27,64 +28,78 @@ function useMembers(actor: Reviewer, enabled: boolean, fresh = false) {
   });
 }
 
-const MIN_DRAFT_HEIGHT = 72;
+const panelClass = "@container flex min-w-0 flex-col gap-2.5 rounded-[14px] border border-white/10 bg-nav-item p-3 text-sm";
 
-function ReviewDraftArea({ value, onChange, placeholder }: {
+const MAX_DRAFT_LINES = 20;
+
+function ReviewDraftArea({ value, onChange, placeholder, preview }: {
   value: string;
   onChange: (text: string) => void;
   placeholder: string;
+  preview: boolean;
 }) {
-  const { factor, logicalHeight } = useUiScaleViewport();
-  const [height, setHeight] = useState(MIN_DRAFT_HEIGHT);
-  const drag = useRef<{ id: number; y: number; height: number } | null>(null);
-  const maxHeight = Math.max(160, Math.floor(logicalHeight * 0.6));
-  const visibleHeight = Math.min(height, maxHeight);
-  const resize = (next: number) =>
-    setHeight(Math.max(MIN_DRAFT_HEIGHT, Math.min(maxHeight, Math.round(next))));
+  const input = useRef<HTMLTextAreaElement>(null);
+  const wasPreview = useRef(false);
+
+  // scrollHeight includes padding and soft wraps. Measure without a scrollbar
+  // so removing a line can shrink the field even at the scrolling threshold.
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    if (preview) {
+      wasPreview.current = true;
+      return;
+    }
+    const resize = () => {
+      const style = getComputedStyle(el);
+      const limit = Math.ceil(parseFloat(style.lineHeight) * MAX_DRAFT_LINES
+        + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom));
+      const scrollTop = el.scrollTop;
+      el.style.overflowY = "hidden";
+      el.style.height = "auto";
+      const height = el.scrollHeight;
+      el.style.height = Math.min(limit, height) + "px";
+      el.style.overflowY = height > limit ? "auto" : "hidden";
+      el.scrollTop = scrollTop;
+    };
+    resize();
+    if (wasPreview.current) {
+      wasPreview.current = false;
+      if (value) el.focus({ preventScroll: true });
+    }
+    let width = el.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.offsetWidth === width) return;
+      width = el.offsetWidth;
+      resize();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [value, preview]);
 
   return (
     <>
       <TextArea
-        rows={3}
+        ref={input}
+        rows={2}
         maxLength={1500}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        aria-label={placeholder}
         placeholder={placeholder}
         resize="none"
-        style={{ height: visibleHeight }}
+        className={preview ? "hidden!" : "min-h-14!"}
       />
-      <div
-        role="separator"
-        tabIndex={0}
-        aria-label="调整审核回复框高度"
-        aria-valuemin={MIN_DRAFT_HEIGHT}
-        aria-valuemax={maxHeight}
-        aria-valuenow={visibleHeight}
-        title="上下拖动调整回复框高度"
-        className="flex h-7 cursor-ns-resize touch-none select-none items-center justify-center text-white/40 hover:bg-white/5 hover:text-white/70 focus-visible:outline-offset-[-2px]"
-        onPointerDown={(event) => {
-          if (!event.isPrimary || event.button !== 0) return;
-          event.preventDefault();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = { id: event.pointerId, y: event.clientY, height: visibleHeight };
-        }}
-        onPointerMove={(event) => {
-          const start = drag.current;
-          if (start?.id !== event.pointerId) return;
-          resize(start.height + (event.clientY - start.y) / factor);
-        }}
-        onLostPointerCapture={() => { drag.current = null; }}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown") resize(visibleHeight + 20);
-          else if (event.key === "ArrowUp") resize(visibleHeight - 20);
-          else if (event.key === "Home") resize(MIN_DRAFT_HEIGHT);
-          else if (event.key === "End") resize(maxHeight);
-          else return;
-          event.preventDefault();
-        }}
-      >
-        <span className="h-1 w-10 rounded-full bg-current" />
-      </div>
+      {preview && (
+        <div
+          role="region"
+          aria-label="Markdown 预览"
+          tabIndex={0}
+          style={{ maxHeight: `calc(${MAX_DRAFT_LINES}lh + 12px)` }}
+          className="min-h-14 overflow-auto rounded-md border border-white/10 bg-black/15 px-2 py-1.5 text-sm leading-5 select-text [overflow-wrap:anywhere] [&_:is(h1,h2,h3,h4,h5,h6)]:font-semibold [&_h1]:text-lg [&_h2]:text-base [&_code]:rounded [&_code]:bg-white/10 [&_code]:px-1 [&_pre_code]:bg-transparent [&_img]:max-w-full [&_td]:border [&_th]:border [&_td]:border-white/20 [&_th]:border-white/20 [&_td]:px-1 [&_th]:px-1"
+          dangerouslySetInnerHTML={{ __html: renderCommentMarkdownHtml(value) }}
+        />
+      )}
     </>
   );
 }
@@ -111,10 +126,18 @@ export function ReviewerPanel({
   const { text, setText, previousVersion, send, withdraw, pending } = useReviewDecision(actor, number, head.sha);
   const dispatching = useIsMutating({ mutationKey: ["review-dispatch", actor.id, number] }) > 0;
   const [confirm, setConfirm] = useState(false);
+  const historyId = useId();
+  const [preview, setPreview] = useState(false);
+  useEffect(() => {
+    if (!text.trim()) setPreview(false);
+  }, [text]);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [voteReason, setVoteReason] = useState("");
   const voteReasonSyncedKeyRef = useRef("");
   const members = useMembers(actor, leader);
   const query = useReviewerCase(actor, number, head.sha);
+  const polling = !!query.data?.poll;
+  useEffect(() => { setHistoryOpen(polling); }, [polling]);
   const myVote = query.data?.votes.find((v) => v.id === actor.id);
   const pollKey = `${number}:${head.sha}`;
   useEffect(() => {
@@ -177,28 +200,70 @@ export function ReviewerPanel({
   });
   const c = query.data;
   const canDraft = regular || actor.level === "junior";
+  const historyToggle = c && (
+    <button
+      type="button"
+      className="ml-auto inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded px-1 text-xs text-white/60 hover:bg-white/5 hover:text-white aria-expanded:text-sky-300"
+      aria-expanded={historyOpen}
+      aria-controls={historyId}
+      aria-label={`审核记录，共 ${c.history.length} 条`}
+      title="审核记录"
+      onClick={() => setHistoryOpen(open => !open)}
+    >
+      <ClockCounterClockwise size={15} />
+      <span className="@max-[340px]:hidden">记录</span>
+      {c.history.length}
+    </button>
+  );
+  const history = c && (
+    <div id={historyId} hidden={!historyOpen}>
+      {historyOpen && <History items={[...c.history].reverse()} />}
+    </div>
+  );
   const editor = canDraft && (
-    <div key="draft-editor" className="overflow-hidden rounded-lg border border-white/10">
+    <div key="draft-editor" className="flex min-w-0 flex-col gap-2">
       <ReviewAssistBar
+        compact
+        trailing={
+          <>
+            <Button
+              type="button"
+              size="1"
+              color={preview ? "blue" : "gray"}
+              variant={preview ? "solid" : "soft"}
+              aria-label={preview ? "返回输入" : "Markdown 预览"}
+              title={preview ? "返回输入" : "Markdown 预览"}
+              aria-pressed={preview}
+              disabled={!text.trim()}
+              onClick={() => setPreview(show => !show)}
+            >
+              {preview ? <EyeSlash size={14} /> : <Eye size={14} />}
+              <span className="@max-[400px]:sr-only">{preview ? "返回" : "预览"}</span>
+            </Button>
+            {historyToggle}
+          </>
+        }
         context={context}
         draft={text}
         onInsert={(s) => setText((old) => [old, s].filter(Boolean).join("\n"))}
       />
+      {history}
       {previousVersion && (
         <p className="px-3 py-2 text-xs text-amber-200/85" role="status">
           作者已更新投稿，已保留上一版本的草稿，请核对后再提交。
         </p>
       )}
       <ReviewDraftArea
+        preview={preview}
         value={text}
         onChange={setText}
-        placeholder={c?.pending && leader ? "填写否决理由" : "填写公开审核理由或公投议题，提交前请核对操作范围"}
+        placeholder={c?.pending && leader ? "填写否决理由" : "填写公开审核理由或公投议题…"}
       />
     </div>
   );
   if (!c) {
     return (
-      <section className="flex flex-col gap-3 rounded-[14px] border border-white/10 bg-nav-item p-4 text-sm">
+      <section className={panelClass}>
         <div role="status" className="flex items-center gap-2 text-white/60">
           {query.error?.message ?? "正在核对投稿归属和变更范围…"}
           {query.error && (
@@ -240,17 +305,17 @@ export function ReviewerPanel({
     (leader || (!c.locked && !claimedByOther && (!c.assigned || c.assigned === actor.id)));
   const identityPending = !!c.identity && !c.identity.verifiedBy && regular && canActOnCase;
   return (
-    <section className="flex flex-col gap-3 rounded-[14px] border border-white/10 bg-nav-item p-4 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <strong>审核组</strong>
+    <section className={panelClass} aria-label="审核组">
+      <div className="flex flex-wrap items-center gap-1.5 @max-[336px]:gap-1">
         <Badge color="gray">{levels[actor.level]}</Badge>
         <Badge>
           {{ edit: "常规更新", sensitive: "敏感更新", create: "新增资源", manual: "需要人工核验" }[c.kind]}
         </Badge>
         {c.locked && <Badge color="amber">已锁定</Badge>}
+        {c.escalated && <Badge color="amber">已请求复核</Badge>}
         {c.claim && (
           <Badge color={c.claim.mine ? "green" : "amber"}>
-            {c.claim.mine ? "我已锁单" : (
+            {c.claim.mine ? "锁单" : (
               <>
                 <UserDisplayName username={c.claim.name} /> 审核中
               </>
@@ -260,20 +325,94 @@ export function ReviewerPanel({
         {c.deferred && <Badge color="gray">已退回等待作者</Badge>}
         {c.staleWarnedAt && <Badge color="amber">已发5天催办预警</Badge>}
         {c.assigned && <Badge color="gray">{c.assigned === actor.id ? "已指派给我" : "已指定审核员"}</Badge>}
-        <Button
-          size="1"
-          variant="ghost"
-          color="gray"
-          className="ml-auto!"
-          disabled={updating}
-          onClick={() => {
-            if (onRefreshDetail) onRefreshDetail();
-            else void query.refetch();
-          }}
-        >
-          刷新状态
-        </Button>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          {!canDraft && historyToggle}
+          <IconButton
+            size="1"
+            variant="ghost"
+            color="gray"
+            className="m-0! size-7!"
+            title="刷新状态"
+            aria-label="刷新状态"
+            disabled={updating}
+            onClick={() => onRefreshDetail ? onRefreshDetail() : void query.refetch()}
+          >
+            <ArrowClockwise size={16} className={refreshingDetail ? "animate-spin" : undefined} />
+          </IconButton>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              <IconButton size="1" variant="ghost" color="gray" className="m-0! size-7!" aria-label="更多审核操作" title="更多审核操作">
+                <DotsThree size={20} weight="bold" />
+              </IconButton>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end" size="2">
+              <DropdownMenu.Label>仅审核组</DropdownMenu.Label>
+              <DropdownMenu.Item
+                disabled={busy || (c.escalated && !regular)}
+                onSelect={() => run(c.escalated ? "resolveEscalation" : "escalate", "")}
+              >
+                {c.escalated ? (regular ? "完成复核" : "已请求复核") : "请求复核"}
+              </DropdownMenu.Item>
+              {actor.level !== "trial" && !hasAnyPending && !c.poll && (
+                <DropdownMenu.Item
+                  title="不新增修改意见，移出派单池。作者提交或回复后自动重新入池"
+                  disabled={busy || ((c.locked || claimedByOther) && !leader)}
+                  onSelect={() => run("deferToAuthor", "")}
+                >
+                  退回等待作者
+                </DropdownMenu.Item>
+              )}
+              {regular && !hasAnyPending && (!c.poll || c.mayEndPoll) && (
+                <DropdownMenu.Item
+                  disabled={busy || (!text.trim() && !c.poll) || ((c.locked || claimedByOther) && !leader)}
+                  onSelect={() => run(c.poll ? "endPoll" : "poll", c.poll ? "" : text)}
+                >
+                  {c.poll ? "结束公投" : "发起公投"}
+                </DropdownMenu.Item>
+              )}
+              {leader && (
+                <>
+                  <DropdownMenu.Separator />
+                  <DropdownMenu.Sub>
+                    <DropdownMenu.SubTrigger disabled={busy || hasAnyPending}>指定审核员</DropdownMenu.SubTrigger>
+                    <DropdownMenu.SubContent>
+                      <DropdownMenu.RadioGroup
+                        value={c.assigned || "none"}
+                        onValueChange={v => run("assign", v === "none" ? "" : v)}
+                      >
+                        <DropdownMenu.RadioItem value="none" disabled={busy || hasAnyPending}>不指定审核员</DropdownMenu.RadioItem>
+                        {members.data
+                          ?.filter(m => m.level !== "removed" && m.level !== "trial")
+                          .map(m => (
+                            <DropdownMenu.RadioItem key={m.id} value={m.id} disabled={busy || hasAnyPending}>
+                              <UserDisplayName username={m.name} />
+                            </DropdownMenu.RadioItem>
+                          ))}
+                      </DropdownMenu.RadioGroup>
+                    </DropdownMenu.SubContent>
+                  </DropdownMenu.Sub>
+                  <DropdownMenu.Item
+                    color="amber"
+                    disabled={busy || hasAnyPending}
+                    onSelect={() => run(c.locked ? "unlock" : "lock", "")}
+                  >
+                    {c.locked ? "解除锁定" : "暂停审核"}
+                  </DropdownMenu.Item>
+                  {claimedByOther && (
+                    <DropdownMenu.Item color="amber" disabled={busy} onSelect={() => forceRelease.mutate()}>
+                      释放他人锁单
+                    </DropdownMenu.Item>
+                  )}
+                </>
+              )}
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        </div>
       </div>
+      {!canDraft && history}
+      {identityPending && !c.allowed.includes("approve") && (
+        <p role="status" className="text-xs text-amber-200/85">请在「自动检查」确认第一作者身份后再通过。</p>
+      )}
       {(reason || missingChanges) && (
         <p role="status" className="text-xs text-amber-200/85">
           {reason || (query.isFetching ? "正在更新审核权限…" : "未获取到审核权限，请刷新状态后重试。")}
@@ -340,10 +479,6 @@ export function ReviewerPanel({
           ))}
         </div>
       )}
-      <details open={c.poll || undefined}>
-        <summary className="cursor-pointer text-white/70">审核记录 · {c.history.length}</summary>
-        <History items={[...c.history].reverse()} />
-      </details>
       {(c.poll || c.votes.length > 0) && (() => {
         const latestPollEntry = [...c.history].reverse().find((h) => h.action === "poll");
         const choiceColor = (choice: string): "green" | "amber" | "red" | "gray" =>
@@ -425,89 +560,11 @@ export function ReviewerPanel({
         );
       })()}
       {editor}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-white/60">仅审核组</span>
-        <Button
-          variant="soft"
-          color="gray"
-          size="1"
-          disabled={busy || (c.escalated && !regular)}
-          onClick={() => run(c.escalated ? "resolveEscalation" : "escalate", "")}
-        >
-          {c.escalated ? (regular ? "完成复核" : "已请求复核") : "请求复核"}
-        </Button>
-        {actor.level !== "trial" && !hasAnyPending && !c.poll && (
-          <Button
-            variant="soft"
-            color="gray"
-            size="1"
-            title="不新增修改意见，直接将此 PR 移出派单池并保持等待作者状态；作者下次提交或回复后会自动重新入池"
-            disabled={busy || ((c.locked || claimedByOther) && !leader)}
-            onClick={() => run("deferToAuthor", "")}
-          >
-            退回等待作者
-          </Button>
-        )}
-        {regular && !hasAnyPending && (!c.poll || c.mayEndPoll) && (
-          <Button
-            variant="soft"
-            color="gray"
-            size="1"
-            disabled={busy || (!text.trim() && !c.poll) || ((c.locked || claimedByOther) && !leader)}
-            onClick={() => run(c.poll ? "endPoll" : "poll", c.poll ? "" : text)}
-          >
-            {c.poll ? "结束公投" : "发起公投"}
-          </Button>
-        )}
-        {leader && (
-          <>
-            {claimedByOther && (
-              <Button
-                size="1"
-                variant="soft"
-                color="amber"
-                disabled={busy}
-                onClick={() => forceRelease.mutate()}
-              >
-                释放他人锁单
-              </Button>
-            )}
-            <Button
-              size="1"
-              variant="soft"
-              color="amber"
-              disabled={busy || hasAnyPending}
-              onClick={() => run(c.locked ? "unlock" : "lock", "")}
-            >
-              {c.locked ? "解除锁定" : "暂停审核"}
-            </Button>
-            <Select.Root
-              value={c.assigned || "none"}
-              disabled={busy || hasAnyPending}
-              onValueChange={(v) => run("assign", v === "none" ? "" : v)}
-            >
-              <Select.Trigger variant="soft" color="gray" />
-              <Select.Content>
-                <Select.Item value="none">不指定审核员</Select.Item>
-                {members.data
-                  ?.filter((m) => m.level !== "removed" && m.level !== "trial")
-                  .map((m) => (
-                    <Select.Item key={m.id} value={m.id}>
-                      <UserDisplayName username={m.name} />
-                    </Select.Item>
-                  ))}
-              </Select.Content>
-            </Select.Root>
-          </>
-        )}
-      </div>
+      {queuedChangesCount > 0 && c.allowed.includes("changes") && (
+        <p className="text-xs text-white/60">已有 {queuedChangesCount} 条修改意见排队中，可继续补充。</p>
+      )}
       {canDraft && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
-          <span className="mr-auto text-xs text-white/60">
-            {queuedChangesCount > 0 && c.allowed.includes("changes")
-              ? `已有 ${queuedChangesCount} 条修改意见排队中，可继续连续提交要求修改`
-              : "将公开审核理由及用户名 · 提交后可撤回"}
-          </span>
+        <div className="flex flex-wrap items-center gap-2 @max-[370px]:gap-1 @max-[370px]:[&_.rt-Button]:px-2! @max-[320px]:[&_.rt-Button]:text-xs! @max-[320px]:[&_.rt-Button]:px-1.5!">
           {c.allowed.map((k) => (
             <Button
               key={k}
@@ -523,10 +580,13 @@ export function ReviewerPanel({
             (c.claim?.mine && c.claim.sha === head.sha || pendingItems.some(item => item.mine && item.action === "changes")) && (
             <Button
               color="amber"
+              variant="soft"
+              aria-label="要求修改并领取下一单"
+              title="要求修改并领取下一单"
               disabled={busy || !text.trim()}
               onClick={() => send("changes", labels.changes, () => onClaimAfterChanges(number, head.sha))}
             >
-              要求修改并领取下一单
+              修改并下一单
             </Button>
           )}
           {missingChanges && (
@@ -544,6 +604,17 @@ export function ReviewerPanel({
               通过
             </Button>
           )}
+          <Popover.Root>
+            <Popover.Trigger>
+              <IconButton size="1" variant="ghost" color="gray" className="m-0! ml-auto! size-7!" aria-label="审核提交说明" title="审核提交说明">
+                <Info size={16} />
+              </IconButton>
+            </Popover.Trigger>
+            <Popover.Content size="1" align="end" maxWidth="260px" className="text-xs">
+              审核理由和用户名将公开。提交后可在等待期间撤回。
+              {onClaimAfterChanges && "「修改并下一单」会在收到提交回执后自动领取下一单。"}
+            </Popover.Content>
+          </Popover.Root>
         </div>
       )}
       <Dialog.Root open={confirm} onOpenChange={setConfirm}>

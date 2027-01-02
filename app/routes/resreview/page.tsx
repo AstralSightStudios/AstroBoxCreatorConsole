@@ -2386,7 +2386,7 @@ function ReviewPage() {
                                   info.locked && "已锁定",
                                   info.sha === pull.head.sha &&
                                     info.claim &&
-                                    (info.claim.mine ? "我已锁单" : `${info.claim.name} 审核中`),
+                                    (info.claim.mine ? "锁单" : `${info.claim.name} 审核中`),
                                   info.assigned === "mine" && "指派给我",
                                   info.sha === pull.head.sha && info.escalated && "待复核",
                                   info.sha === pull.head.sha && info.poll && "公投中",
