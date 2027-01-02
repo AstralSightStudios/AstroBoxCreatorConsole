@@ -1,7 +1,7 @@
 import { useCcI18n, ccT } from "~/i18n/core";
-import { Button, Dialog, IconButton, Spinner, Tooltip } from "~/components/ScaleAwareThemes";
+import { AlertDialog, Button, Dialog, IconButton, Spinner, Tooltip } from "~/components/ScaleAwareThemes";
 import { ScrollArea } from "~/components/scroll-area";
-import { CopyIcon } from "@phosphor-icons/react";
+import { CopyIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -343,6 +343,33 @@ function CommentContextSection({
   const [reportedNode, setReportedNode] = useState<AdminCommentView | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+
+  const handleDeleteComment = async () => {
+    if (!reportedNode || deleting) return;
+    setDeleting(true);
+    try {
+      await AdminApi.comments.delete(reportedNode.id, "report_moderation");
+      toast.success(t("已删除该评论/笔记"));
+      setConfirmDeleteOpen(false);
+      setDeleted(true);
+      setReportedNode(null);
+      if (comment?.id === reportedNode.id) {
+        setComment(null);
+      } else if (comment) {
+        setComment({
+          ...comment,
+          children: (comment.children ?? []).filter((c) => c.id !== reportedNode.id),
+        });
+      }
+    } catch (err) {
+      toast.error(ccT("删除失败：") + getErrorMessage(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -351,6 +378,8 @@ function CommentContextSection({
     setComment(null);
     setParentComment(null);
     setReportedNode(null);
+    setDeleted(false);
+    setConfirmDeleteOpen(false);
 
     (async () => {
       try {
@@ -383,7 +412,44 @@ function CommentContextSection({
 
   return (
     <div className="rounded-xl bg-black/20 p-3">
-      <h3 className="mb-2 text-sm font-semibold text-white">{t("被举报评论")}</h3>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-white">{t("被举报评论")}</h3>
+        {!loading && reportedNode && !deleted && (
+          <Button
+            size="1"
+            color="red"
+            variant="soft"
+            disabled={deleting}
+            onClick={() => setConfirmDeleteOpen(true)}
+          >
+            <TrashIcon size={13} />
+            {t("删除评论/笔记")}
+          </Button>
+        )}
+      </div>
+      <AlertDialog.Root
+        open={confirmDeleteOpen}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setConfirmDeleteOpen(false);
+        }}
+      >
+        <AlertDialog.Content maxWidth="440px">
+          <AlertDialog.Title>{t("确认永久删除这条评论/笔记？")}</AlertDialog.Title>
+          <AlertDialog.Description>
+            {t("删除后无法恢复，该评论/笔记及其子回复将被一并清除。")}
+          </AlertDialog.Description>
+          <div className="mt-4 flex justify-end gap-2">
+            <AlertDialog.Cancel>
+              <Button variant="soft" color="gray" disabled={deleting}>
+                {t("取消")}
+              </Button>
+            </AlertDialog.Cancel>
+            <Button color="red" disabled={deleting} onClick={() => void handleDeleteComment()}>
+              {t("确认删除")}
+            </Button>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
       {loading && (
         <div className="grid place-items-center py-6">
           <Spinner />

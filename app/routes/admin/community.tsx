@@ -5,6 +5,7 @@ import { useCcI18n, ccT } from "~/i18n/core";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertDialog,
   Avatar,
   Badge,
   Button,
@@ -17,13 +18,15 @@ import {
   Text,
   TextField,
 } from "~/components/ScaleAwareThemes";
-import { CheckIcon, ProhibitIcon, ShieldCheckIcon, StarIcon, XIcon } from "@phosphor-icons/react";
+import { CheckIcon, ProhibitIcon, ShieldCheckIcon, StarIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import PageHeader from "~/components/page-header";
 import Page from "~/layout/page";
 import { useAccountState } from "~/logic/account/store";
 import { listAdminEvents, reviewAdminEvent } from "~/api/astrobox/events";
 import {
+  type CommunityArticleItem,
+  deleteAdminArticle,
   listAdminArticleBoosts,
   listAdminArticles,
   reviewAdminArticle,
@@ -32,6 +35,8 @@ import {
   setAdminArticleRecommendBlocked,
 } from "~/api/astrobox/articles";
 import {
+  type AdminFeaturedNoteItem,
+  deleteAdminNote,
   listAdminFeaturedNotes,
   setAdminNoteRecommendBlocked,
 } from "~/api/astrobox/community-admin";
@@ -40,7 +45,9 @@ export default function AdminCommunityPage() {
   const { t } = useCcI18n();
   const queryClient = useQueryClient();
   const accountState = useAccountState();
-  const isAdmin = (accountState.astrobox?.roles ?? []).includes("admin");
+  const roles = accountState.astrobox?.roles ?? [];
+  const isAdmin = roles.includes("admin");
+  const canDeleteContent = isAdmin || roles.includes("moderator");
   const [eventStatus, setEventStatus] = useState("pending");
   const [articleStatus, setArticleStatus] = useState("all");
   const [articleFeaturedFilter, setArticleFeaturedFilter] = useState<"all" | "true" | "false">("all");
@@ -48,6 +55,10 @@ export default function AdminCommunityPage() {
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
   const [articleRejectReasons, setArticleRejectReasons] = useState<Record<string, string>>({});
   const [boostRejectReasons, setBoostRejectReasons] = useState<Record<string, string>>({});
+  const [pendingDeleteArticle, setPendingDeleteArticle] = useState<CommunityArticleItem | null>(null);
+  const [deleteArticleReason, setDeleteArticleReason] = useState("");
+  const [pendingDeleteNote, setPendingDeleteNote] = useState<AdminFeaturedNoteItem | null>(null);
+  const [deleteNoteReason, setDeleteNoteReason] = useState("");
   const [notesPage, setNotesPage] = useState(1);
   const [eventsPage, setEventsPage] = useState(1);
   const [articlesPage, setArticlesPage] = useState(1);
@@ -155,6 +166,19 @@ export default function AdminCommunityPage() {
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("操作失败")),
   });
 
+  const deleteArticleMutation = useMutation({
+    mutationFn: ({ articleId, reason }: { articleId: string; reason?: string }) =>
+      deleteAdminArticle(articleId, reason),
+    onSuccess: () => {
+      toast.success(t("已永久删除该专题文章"));
+      setPendingDeleteArticle(null);
+      setDeleteArticleReason("");
+      void queryClient.invalidateQueries({ queryKey: ["admin-articles"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin-article-boosts"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("删除失败")),
+  });
+
   const blockNoteMutation = useMutation({
     mutationFn: ({ commentId, blocked }: { commentId: string; blocked: boolean }) =>
       setAdminNoteRecommendBlocked({ commentId, blocked }),
@@ -163,6 +187,18 @@ export default function AdminCommunityPage() {
       void queryClient.invalidateQueries({ queryKey: ["admin-featured-notes"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : ccT("操作失败")),
+  });
+
+  const deleteNoteMutation = useMutation({
+    mutationFn: ({ commentId, reason }: { commentId: string; reason?: string }) =>
+      deleteAdminNote(commentId, reason),
+    onSuccess: () => {
+      toast.success(t("已永久删除该笔记"));
+      setPendingDeleteNote(null);
+      setDeleteNoteReason("");
+      void queryClient.invalidateQueries({ queryKey: ["admin-featured-notes"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : ccT("删除失败")),
   });
 
   const events = eventsQuery.data?.items ?? [];
@@ -452,7 +488,7 @@ export default function AdminCommunityPage() {
           <Flex direction="column" gap="3" mt="4">
             <Flex justify="between" align="center" gap="3" wrap="wrap">
               <Text size="2" color="gray">
-                {t("普通已发布文章会正常进入探索推荐流；经管理员精选的文章可与活动同权进入靠前推荐位。")}
+                {t("仅存在有效 Boost 的专题文章允许进入首页推荐；管理员可在此审核、治理或永久删除任意文章。")}
               </Text>
               <Flex gap="2" align="center">
                 <Select.Root
@@ -610,6 +646,20 @@ export default function AdminCommunityPage() {
                           {article.recommendBlocked ? t("恢复推流") : t("移出推荐池")}
                         </Button>
                       )}
+                      {canDeleteContent && (
+                        <Button
+                          color="red"
+                          variant="solid"
+                          disabled={deleteArticleMutation.isPending}
+                          onClick={() => {
+                            setPendingDeleteArticle(article);
+                            setDeleteArticleReason(articleRejectReasons[article.id] ?? "");
+                          }}
+                        >
+                          <TrashIcon size={14} />
+                          {t("删除文章")}
+                        </Button>
+                      )}
                     </Flex>
                   </Flex>
                 </Card>
@@ -672,21 +722,38 @@ export default function AdminCommunityPage() {
                         {note.images.map((src, index) => <NoteImage key={index} src={src} />)}
                       </div>}
                     </Flex>
-                    <Button
-                      size="2"
-                      variant={note.recommendBlocked ? "soft" : "solid"}
-                      color={note.recommendBlocked ? "green" : "red"}
-                      disabled={blockNoteMutation.isPending}
-                      onClick={() =>
-                        blockNoteMutation.mutate({
-                          commentId: note.commentId,
-                          blocked: !note.recommendBlocked,
-                        })
-                      }
-                    >
-                      <ProhibitIcon size={14} />
-                      {note.recommendBlocked ? t("恢复推荐") : t("标记不被推荐")}
-                    </Button>
+                    <Flex gap="2" align="center" wrap="wrap">
+                      <Button
+                        size="2"
+                        variant={note.recommendBlocked ? "soft" : "solid"}
+                        color={note.recommendBlocked ? "green" : "amber"}
+                        disabled={blockNoteMutation.isPending}
+                        onClick={() =>
+                          blockNoteMutation.mutate({
+                            commentId: note.commentId,
+                            blocked: !note.recommendBlocked,
+                          })
+                        }
+                      >
+                        <ProhibitIcon size={14} />
+                        {note.recommendBlocked ? t("恢复推荐") : t("标记不被推荐")}
+                      </Button>
+                      {canDeleteContent && (
+                        <Button
+                          size="2"
+                          variant="solid"
+                          color="red"
+                          disabled={deleteNoteMutation.isPending}
+                          onClick={() => {
+                            setPendingDeleteNote(note);
+                            setDeleteNoteReason("");
+                          }}
+                        >
+                          <TrashIcon size={14} />
+                          {t("删除笔记")}
+                        </Button>
+                      )}
+                    </Flex>
                   </Flex>
                 </Card>
               ))
@@ -699,6 +766,119 @@ export default function AdminCommunityPage() {
           </Flex>
         </Tabs.Content>
       </Tabs.Root>
+
+      <AlertDialog.Root
+        open={pendingDeleteArticle !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleteArticleMutation.isPending) {
+            setPendingDeleteArticle(null);
+            setDeleteArticleReason("");
+          }
+        }}
+      >
+        <AlertDialog.Content maxWidth="480px">
+          <AlertDialog.Title>{t("确认永久删除这篇文章？")}</AlertDialog.Title>
+          <AlertDialog.Description>
+            {t("删除后无法恢复，文章正文及其关联评论、运营加权将被一并清除。")}
+          </AlertDialog.Description>
+          {pendingDeleteArticle && (
+            <div className="mt-3 flex min-w-0 flex-col gap-2 rounded-xl border border-white/10 bg-black/25 px-3 py-2.5">
+              <p className="break-words text-sm font-medium text-white">
+                {pendingDeleteArticle.title}
+              </p>
+              <p className="line-clamp-3 break-words text-[13px] leading-relaxed text-white/60">
+                {pendingDeleteArticle.introduction}
+              </p>
+              <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-white/45">
+                <span>{t("投稿人：")}{pendingDeleteArticle.author.displayName}</span>
+                <span>{pendingDeleteArticle.tag}</span>
+              </div>
+            </div>
+          )}
+          <div className="mt-3">
+            <TextField.Root
+              placeholder={t("删除原因（可选，记入审计日志）")}
+              value={deleteArticleReason}
+              onChange={(e) => setDeleteArticleReason(e.target.value)}
+            />
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <AlertDialog.Cancel>
+              <Button variant="soft" color="gray" disabled={deleteArticleMutation.isPending}>
+                {t("取消")}
+              </Button>
+            </AlertDialog.Cancel>
+            <Button
+              color="red"
+              disabled={deleteArticleMutation.isPending || !pendingDeleteArticle}
+              onClick={() => {
+                if (!pendingDeleteArticle) return;
+                deleteArticleMutation.mutate({
+                  articleId: pendingDeleteArticle.id,
+                  reason: deleteArticleReason,
+                });
+              }}
+            >
+              {t("确认删除")}
+            </Button>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
+
+      <AlertDialog.Root
+        open={pendingDeleteNote !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleteNoteMutation.isPending) {
+            setPendingDeleteNote(null);
+            setDeleteNoteReason("");
+          }
+        }}
+      >
+        <AlertDialog.Content maxWidth="480px">
+          <AlertDialog.Title>{t("确认永久删除这条笔记？")}</AlertDialog.Title>
+          <AlertDialog.Description>
+            {t("删除后无法恢复，该笔记及其全部回复将被一并清除。")}
+          </AlertDialog.Description>
+          {pendingDeleteNote && (
+            <div className="mt-3 flex min-w-0 flex-col gap-2 rounded-xl border border-white/10 bg-black/25 px-3 py-2.5">
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-white/55">
+                <span>{pendingDeleteNote.senderDisplayName}</span>
+                <span>{pendingDeleteNote.resourceName}</span>
+              </div>
+              <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words text-[13px] leading-relaxed text-white/75">
+                {pendingDeleteNote.content}
+              </p>
+            </div>
+          )}
+          <div className="mt-3">
+            <TextField.Root
+              placeholder={t("删除原因（可选，记入审计日志）")}
+              value={deleteNoteReason}
+              onChange={(e) => setDeleteNoteReason(e.target.value)}
+            />
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <AlertDialog.Cancel>
+              <Button variant="soft" color="gray" disabled={deleteNoteMutation.isPending}>
+                {t("取消")}
+              </Button>
+            </AlertDialog.Cancel>
+            <Button
+              color="red"
+              disabled={deleteNoteMutation.isPending || !pendingDeleteNote}
+              onClick={() => {
+                if (!pendingDeleteNote) return;
+                deleteNoteMutation.mutate({
+                  commentId: pendingDeleteNote.commentId,
+                  reason: deleteNoteReason,
+                });
+              }}
+            >
+              {t("确认删除")}
+            </Button>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
       </div>
     </Page>
   );

@@ -140,6 +140,16 @@ export function setAdminArticleFeatured(articleId: string, featured: boolean) {
     );
 }
 
+export function deleteAdminArticle(articleId: string, reason?: string) {
+    const trimmed = reason?.trim();
+    return sendApiRequest<{ ok: boolean }>(
+        `/admin/articles/${encodeURIComponent(articleId)}/delete`,
+        "POST",
+        undefined,
+        trimmed ? { reason: trimmed } : {},
+    );
+}
+
 export interface AdminArticleBoostItem {
     id: string;
     targetType: "article";

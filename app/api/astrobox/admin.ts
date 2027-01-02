@@ -413,6 +413,15 @@ export const AdminApi = {
         `/admin/comments/${encodeURIComponent(commentId)}`,
         "GET",
       ),
+    delete: (commentId: string, reason?: string) => {
+      const trimmed = reason?.trim();
+      return sendApiRequest<{ ok: boolean; deletedCount: number }>(
+        `/admin/comments/${encodeURIComponent(commentId)}/delete`,
+        "POST",
+        undefined,
+        trimmed ? { reason: trimmed } : {},
+      );
+    },
   },
   orders: {
     publicOrders: (query: {
