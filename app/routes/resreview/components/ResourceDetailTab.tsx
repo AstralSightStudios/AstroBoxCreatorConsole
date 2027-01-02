@@ -5,7 +5,7 @@ import { useAccountState } from "~/logic/account/store";
 import { getGithubReadToken } from "~/logic/account/github-tokens";
 import { AstroboxLinkIcon } from "~/components/phosphor-icon";
 import { formatResourceType } from "~/logic/publish/resource-type";
-import { TextWithLinkHighlights } from "~/components/TextWithLinkHighlights";
+import { ReviewDescription } from "./ReviewDescription";
 import {
   authorLabel,
   useReviewAuthors,
@@ -215,7 +215,7 @@ export function ResourceDetailTab({
   });
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container/resource flex min-w-0 flex-col gap-3">
       {/* Manifest Error Banner */}
       {resource.manifestError && (
         <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
@@ -259,16 +259,8 @@ export function ResourceDetailTab({
         </InfoCell>
       </div>
 
-      {/* Resource Info + Devices (2 columns on xl) */}
-      {/* grid 子项默认 min-width:auto，长 ID / 徽章会撑破列宽，必须显式 min-w-0 */}
-      <div
-        className={`grid min-w-0 gap-3 ${
-          (manifestItem?.restype || entry.restype) === "series" &&
-          resource.packages.length === 0
-            ? ""
-            : "xl:grid-cols-2"
-        }`}
-      >
+      {/* Use the available panel width, including in a split workbench. */}
+      <div className="grid min-w-0 items-start gap-3 @min-[980px]/resource:grid-cols-2">
         {/* Resource Info Section */}
         <div className="min-w-0 rounded-lg border border-white/10 bg-black/20 p-3">
           <div className="mb-2 text-xs font-semibold text-white/55">{t("资源信息")}</div>
@@ -276,12 +268,7 @@ export function ResourceDetailTab({
             <InfoRow label={t("资源名称")} value={manifestItem?.name || entry.name || "-"} />
             <InfoRow label={t("资源 ID")} value={manifestItem?.id || entry.id || "-"} />
             <InfoRow label={t("资源类型")} value={formatResourceType(manifestItem?.restype || entry.restype)} />
-            <InfoRow label={t("资源描述")}>
-              <TextWithLinkHighlights
-                text={manifestItem?.description || "-"}
-                className="min-w-0 break-all text-sm font-medium text-white"
-              />
-            </InfoRow>
+            <ReviewDescription key={`${entry.id}:${resource.ref}`} text={manifestItem?.description} />
             <InfoRow label={t("付费类型")} value={formatPaidType(entry.paid_type)} />
             {paidRatioStatus.state === "non-compliant" && (
               <div className="rounded-lg border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
@@ -487,20 +474,19 @@ export function ResourceDetailTab({
           </div>
         </div>
 
-        {((manifestItem?.restype || entry.restype) !== "series" ||
-          resource.packages.length > 0) && (
-          <ResourceDownloadsSection resource={resource} />
-        )}
+        <ResourceImagesSection
+          resource={resource}
+          highlightLabel={imageHighlight}
+          onHighlightHandled={onImageHighlightHandled}
+          enabled={imagesEnabled}
+        />
       </div>
 
       <ResourceI18nReview resource={resource} imagesEnabled={imagesEnabled} />
 
-      <ResourceImagesSection
-        resource={resource}
-        highlightLabel={imageHighlight}
-        onHighlightHandled={onImageHighlightHandled}
-        enabled={imagesEnabled}
-      />
+      {((manifestItem?.restype || entry.restype) !== "series" || resource.packages.length > 0) && (
+        <ResourceDownloadsSection resource={resource} />
+      )}
 
     </div>
   );

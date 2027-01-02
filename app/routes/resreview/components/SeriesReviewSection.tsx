@@ -285,8 +285,8 @@ function ChildQuickReviewDrawer({
             </div>
           </div>
 
-          <ResourceDownloadsSection resource={preview} />
           <ResourceImagesSection resource={preview} enabled />
+          <ResourceDownloadsSection resource={preview} />
         </div>
       ) : (
         <RuleCheckPanel

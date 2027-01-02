@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLineDown,
   CaretDownIcon,
+  CaretRightIcon,
+  NoteIcon,
   CaretUpIcon,
   Download,
 } from "@phosphor-icons/react";
@@ -313,77 +315,90 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
 
   const renderGroup = (group: DownloadGroup, groupIndex: number) => {
     const foldedLogs = foldedLogsByGroup[groupIndex] ?? [];
-    const isResPack =
-      (resource.manifest?.item?.restype || resource.entry.restype || "").trim() === "res_pack";
+    const devices = group.devices.map(device => {
+      const name = deviceNameMap.get(device);
+      return name ? `${device}（${name}）` : device;
+    });
+    const deviceLabel = devices.join(" / ") || "-";
+    const version = group.version || "-";
+    const downloadLabel = downloading === group ? t("下载中…") : t("下载包");
     return (
-    <div
-      key={`${group.kind}-${group.raw}-${group.file}-${group.version}`}
-      className="relative min-w-0 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2"
-    >
-      <div className="flex items-start gap-2">
-        <KindBadge kind={group.kind} />
-        <div className="min-w-0 flex-1 text-xs text-white/55">
-          {t("支持设备：")}{group.devices.map((device) => {
-            const name = deviceNameMap.get(device);
-            return name ? `${device}（${name}）` : device;
-          }).join(" / ") || "-"}
-        </div>
-      </div>
-      <div className="mt-1 text-xs text-white/55">{t("版本：")}{group.version || "-"}</div>
-      <div className="mt-1 text-xs text-white/55">
-        versionCode：
-        {group.versionCode !== undefined ? group.versionCode : t("未填写（无法检测更新）")}
-      </div>
-      {isResPack && (
-        <div className="mt-1 text-[11px] text-white/40">
-          {t("以上为 manifest 记录的版本；资源包的包内版本（corona.json）与 themeId 见「规则检查 · 包体内容校验」。")}</div>
-      )}
-      {foldedLogs.length > 0 && (
-        <div className="mt-2 flex min-w-0 flex-col gap-1.5">
-          <div className="text-xs font-medium text-white/55">{t("更新日志")}</div>
-          {foldedLogs.map((folded, logIndex) => {
-            const key = `${groupIndex}:${logIndex}`;
-            return (
-              <UpdateLogCard
-                key={`${folded.log.version}-${logIndex}`}
-                folded={folded}
-                expanded={expandedLogs.has(key)}
-                onToggle={() => toggleLog(key)}
-              />
-            );
-          })}
-        </div>
-      )}
-      <div className="mt-1 break-all text-xs text-white/55">
-        {t("文件：")}<a
-          href={`https://github.com/${resource.entry.repo_owner}/${resource.entry.repo_name}/blob/${resource.ref}/${group.file}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-blue-300 hover:underline"
-        >
-          {group.file || "-"}
-        </a>
-      </div>
-      <div className="mt-1 text-right">
-        {group.raw ? (
-          <button
-            disabled={downloadingAll || !!downloading}
-            onClick={() => void handleDownload(group)}
-            className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-xs text-white hover:bg-white/20 transition"
+      <div
+        key={`${group.kind}-${group.raw}-${group.file}-${group.version}`}
+        className="relative min-w-0 border-b border-white/10 text-xs"
+      >
+        <details className="group min-w-0">
+          <summary
+            className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 rounded-md py-1 pr-9 hover:bg-white/[0.04] [&::-webkit-details-marker]:hidden"
+            title={deviceLabel}
           >
-            <Download size={12} />
-            {downloading === group ? t("下载中…") : t("下载包")}</button>
-        ) : (
-          <span className="text-xs text-white/45">{t("下载包")}</span>
-        )}
+            <CaretRightIcon size={12} className="shrink-0 text-white/45 transition-transform group-open:rotate-90" />
+            <KindBadge kind={group.kind} />
+            <span className="min-w-0 flex-1 truncate font-medium text-white/90">
+              {devices[0] || "-"}
+            </span>
+            {devices.length > 1 && <span className="shrink-0 text-sky-300">+{devices.length - 1}</span>}
+            {foldedLogs.length > 0 && <NoteIcon size={14} className="shrink-0 text-white/55" aria-label={t("更新日志")} />}
+            <span className="max-w-[30%] truncate tabular-nums text-white/65" title={version}>
+              {version}
+            </span>
+            {group.versionCode !== undefined ? (
+              <span className="shrink-0 tabular-nums text-white/50" title="versionCode">#{group.versionCode}</span>
+            ) : (
+              <span className="shrink-0 text-amber-300" title={t("未填写（无法检测更新）")}>缺版本码</span>
+            )}
+          </summary>
+          <div className="space-y-1.5 rounded-md bg-white/[0.03] px-2.5 py-2 mb-2 break-all text-white/65">
+            <div>{t("支持设备：")}{deviceLabel}</div>
+            <div>
+              {t("版本：")}{version} · versionCode：
+              {group.versionCode ?? t("未填写（无法检测更新）")}
+            </div>
+            <div>
+              {t("文件：")}<a
+                href={`https://github.com/${resource.entry.repo_owner}/${resource.entry.repo_name}/blob/${resource.ref}/${group.file}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-300 hover:underline"
+              >
+                {group.file || "-"}
+              </a>
+            </div>
+            {foldedLogs.length > 0 && (
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <div className="font-medium">{t("更新日志")}</div>
+                {foldedLogs.map((folded, logIndex) => {
+                  const key = `${groupIndex}:${logIndex}`;
+                  return (
+                    <UpdateLogCard
+                      key={`${folded.log.version}-${logIndex}`}
+                      folded={folded}
+                      expanded={expandedLogs.has(key)}
+                      onToggle={() => toggleLog(key)}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </details>
+        <button
+          type="button"
+          disabled={!group.raw || downloadingAll || !!downloading}
+          aria-label={`${downloadLabel} · ${deviceLabel} · ${group.kind}`}
+          title={`${downloadLabel} · ${group.file}`}
+          onClick={() => void handleDownload(group)}
+          className="absolute right-0 top-1 grid size-8 cursor-pointer place-items-center rounded-md text-sky-300 transition hover:bg-sky-500/15 disabled:cursor-default disabled:opacity-45"
+        >
+          <Download size={16} className={downloading === group ? "animate-pulse" : undefined} />
+        </button>
       </div>
-    </div>
-  );
+    );
   };
 
   return (
-    <div className="relative min-w-0 rounded-lg border border-white/10 bg-black/20 p-3">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+    <div className="@container/downloads min-w-0 rounded-lg border border-white/10 bg-black/20 px-3 py-2">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold text-white/55">{t("支持设备")}</span>
         {downloadableGroups.length > 0 && (
           <button
@@ -396,7 +411,12 @@ export function ResourceDownloadsSection({ resource }: { resource: PrResourcePre
           </button>
         )}
       </div>
-      <div className="flex min-w-0 flex-col gap-2">
+      {groupedDownloads.length > 0 && (resource.manifest?.item?.restype || resource.entry.restype || "").trim() === "res_pack" && (
+        <p className="my-1 text-[11px] text-white/45">
+          {t("以下为 manifest 记录的版本；资源包的包内版本（corona.json）与 themeId 见「规则检查 · 包体内容校验」。")}
+        </p>
+      )}
+      <div className="grid min-w-0 items-start gap-x-5 @min-[800px]/downloads:grid-cols-2">
         {groupedDownloads.map(renderGroup)}
         {groupedDownloads.length === 0 && (
           <div className="text-sm text-white/45">{t("无包体配置")}</div>
