@@ -1,17 +1,19 @@
 import { Badge } from "@radix-ui/themes";
+import { useCcI18n } from "~/i18n/core";
 
 export function PullRequestTitle({ title }: { title: string }) {
-  const prefix = /^(\[ABCC\])(\s+)(Add|Update)\b/i.exec(title);
-  if (!prefix) return <>{title}</>;
-
-  const [matched, label, space, action] = prefix;
-  const color = action.toLowerCase() === "add" ? "green" : "blue";
+  const { t } = useCcI18n();
+  const match = /^\[ABCC\]\s*(Add(?: new)?|Update|Delete)\s+resource\s*[:：]\s*(.+)$/i.exec(title);
+  if (!match) return <>{title}</>;
+  const action = match[1].toLowerCase();
+  const add = action.startsWith("add");
+  const remove = action === "delete";
   return (
     <>
-      <Badge color={color} variant="solid" size="1" className="align-middle font-bold">
-        {label}
-      </Badge>
-      {space}<strong>{action}</strong>{title.slice(matched.length)}
+      <Badge color={add ? "green" : remove ? "red" : "blue"} variant="solid" size="1" className="align-middle font-bold">
+        {add ? t("新增") : remove ? t("删除") : t("更新")}
+      </Badge>{" "}
+      {match[2]}
     </>
   );
 }

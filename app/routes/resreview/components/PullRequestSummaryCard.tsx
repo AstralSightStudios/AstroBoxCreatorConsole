@@ -5,7 +5,7 @@ import { Button, Dialog, TextArea } from "~/components/ScaleAwareThemes";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { GithubPullRequest } from "~/api/github/pr-review";
 import { deriveReviewStatus } from "~/logic/publish/review-status";
-import { PrStatusBadge, StatusBadge } from "./StatusBadges";
+import { PrStatusBadge, StatusBadge, statusPill } from "./StatusBadges";
 import { PullRequestTitle } from "./PullRequestTitle";
 import { formatTime } from "../utils";
 import type { ReviewSource } from "../source";
@@ -16,6 +16,7 @@ import { PresetPickerDialog } from "./assist/PresetPicker";
 interface PullRequestSummaryCardProps {
   source?: ReviewSource;
   preloadStatus?: React.ReactNode;
+  creationHistory?: React.ReactNode;
   readOnly?: boolean;
   auditMode?: boolean;
   openPull: GithubPullRequest | null;
@@ -42,6 +43,7 @@ interface PullRequestSummaryCardProps {
 export function PullRequestSummaryCard({
   source = "resource",
   preloadStatus,
+  creationHistory,
   readOnly,
   auditMode,
   openPull,
@@ -95,8 +97,8 @@ export function PullRequestSummaryCard({
       : "open";
 
   return (
-    <div className="rounded-[14px] border border-white/10 bg-nav-item p-4">
-      <div className="flex flex-col gap-4">
+    <div className="@container rounded-[14px] border border-white/10 bg-nav-item p-3">
+      <div className="flex flex-col gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="min-w-0 text-lg font-semibold leading-tight text-white">
@@ -110,9 +112,18 @@ export function PullRequestSummaryCard({
             )}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-white/55">
-            <PrStatusBadge state={badgeState} />
-            <StatusBadge state={openStatus.state} />
-            <span className="inline-flex min-w-0 items-center gap-2">
+            <div className="flex max-w-full flex-wrap items-center gap-1.5 @max-[320px]:gap-1 @max-[320px]:[&>*]:px-2">
+              <PrStatusBadge state={badgeState} />
+              <StatusBadge state={openStatus.state} />
+              {openPull.updated_at && (
+                <time dateTime={openPull.updated_at} title={openPull.updated_at}
+                  className={`${statusPill} bg-white/[0.07] tabular-nums text-white/60`}>
+                  <span className="@max-[308px]:sr-only">{t("更新于")}</span>
+                  {formatTime(openPull.updated_at)}
+                </time>
+              )}
+            </div>
+            <div className="inline-flex min-w-0 max-w-full items-center gap-2">
               {openPull.user?.avatar_url ? (
                 <img
                   src={openPull.user.avatar_url}
@@ -124,8 +135,8 @@ export function PullRequestSummaryCard({
                 <UserCircle size={14} weight="duotone" className="shrink-0" />
               )}
               <span className="truncate font-medium text-white"><bdi title={openPull.user?.login}>{submitterLabel(openPull)}</bdi></span>
-              <span className="shrink-0">{t("· 更新于")} {formatTime(openPull.updated_at)}</span>
-            </span>
+              {creationHistory}
+            </div>
           </div>
         </div>
         <div className={preloadStatus

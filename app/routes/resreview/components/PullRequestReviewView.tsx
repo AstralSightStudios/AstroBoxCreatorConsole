@@ -40,9 +40,9 @@ import type { PrResourcePreview, RepoFileChangeInfo } from "../types";
 
 // 按审核内容区的实际宽度收紧 Radix 内外两层间距，侧栏展开时也能适配。
 const reviewTabClass = [
-  "px-4! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!",
-  "@max-[640px]:px-1! @max-[640px]:[--tab-inner-padding-x:2px] @max-[640px]:grow",
-  "@max-[440px]:text-[13px]! @max-[440px]:px-0.5! @max-[440px]:[&_svg]:size-3.5",
+  "flex-1! min-w-max justify-center px-0! py-2! text-sm! text-white/55! data-[state=active]:text-white! data-[state=active]:border-b-2! data-[state=active]:border-white! rounded-none! before:content-none! transition!",
+  "@max-[640px]:[--tab-inner-padding-x:2px] @max-[440px]:text-[13px]! @max-[440px]:[&_svg]:size-3.5",
+  "@max-[340px]:text-xs! @max-[296px]:[&_svg]:hidden",
 ].join(" ");
 
 export interface PullRequestReviewViewProps {
@@ -167,9 +167,9 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
   });
   const [tabValue, setTabValue] = useState("resources");
   const { resource, selector } = useReviewResourceSelection(resourcePreviews, focusResourceId);
-  // 打开 PR 就启动自动检查，并在解析出归属作者后后台加载创作历史。
+  // 打开 PR 就启动自动检查。创作历史由摘要卡片的抽屉独立加载。
   // 其余标签页仍在首次访问时才加载，之后保留结果避免切换时重置或重复加载。
-  const [visitedTabs, setVisitedTabs] = useState(() => new Set(["resources", "checks", "history"]));
+  const [visitedTabs, setVisitedTabs] = useState(() => new Set(["resources", "checks"]));
   const handleTabChange = useCallback((value: string) => {
     setTabValue(value);
     setVisitedTabs((previous) => previous.has(value) ? previous : new Set([...previous, value]));
@@ -240,6 +240,16 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
       <div ref={setRef}>
         <PullRequestSummaryCard
           preloadStatus={props.preloadStatus}
+          creationHistory={
+            <CreationHistoryTab
+              drawer
+              resources={resourcePreviews}
+              loadingDetail={loadingDetail}
+              reviewer={props.reviewer}
+              astroboxToken={accountState.astrobox?.token}
+              githubToken={githubReadToken}
+            />
+          }
           readOnly={loadingDetail || !props.detailReady || (auditMode ? !props.allowDirect : delegated)}
           auditMode={auditMode}
           openPull={openPull}
@@ -317,12 +327,6 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                 <SealCheck size={16} weight="duotone" className="mr-1 @min-[640px]:mr-2" />
                 {t("自动检查")}</Tabs.Trigger>
               <Tabs.Trigger
-                value="history"
-                className={reviewTabClass}
-              >
-                <ClockCounterClockwise size={16} weight="duotone" className="mr-1 @min-[640px]:mr-2" />
-                {t("创作历史")}</Tabs.Trigger>
-              <Tabs.Trigger
                 value="files"
                 className={reviewTabClass}
               >
@@ -375,16 +379,6 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
                   onJumpToResourceImage={handleJumpToResourceImage}
                 />
               )}
-            </Tabs.Content>
-
-            <Tabs.Content value="history" forceMount={visitedTabs.has("history") ? true : undefined} className="pt-3! outline-none! data-[state=inactive]:hidden">
-              <CreationHistoryTab
-                resources={resourcePreviews}
-                loadingDetail={loadingDetail}
-                reviewer={props.reviewer}
-                astroboxToken={accountState.astrobox?.token}
-                githubToken={githubReadToken}
-              />
             </Tabs.Content>
 
             <Tabs.Content value="files" forceMount={visitedTabs.has("files") ? true : undefined} className="pt-3! outline-none! data-[state=inactive]:hidden">

@@ -2,6 +2,8 @@ import { useCcI18n } from "~/i18n/core";
 import { Clock, X, Check } from "@phosphor-icons/react";
 import { type ReviewState, STATE_LABELS } from "../types";
 
+export const statusPill = "inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-medium";
+
 export function PrStatusBadge({ state }: { state: "open" | "closed" | "merged" }) {
   const config = {
     open: { label: "Open", color: "bg-[#1f883d]" },
@@ -9,7 +11,7 @@ export function PrStatusBadge({ state }: { state: "open" | "closed" | "merged" }
     merged: { label: "Merged", color: "bg-[#8957e5]" },
   }[state];
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-white ${config.color}`}>
+    <span className={`${statusPill} text-white ${config.color}`}>
       <PrStatusIcon state={state} />
       {config.label}
     </span>
@@ -80,7 +82,7 @@ export function StatusBadge({ state }: { state: ReviewState }) {
         ? "bg-blue-500/15 text-blue-100"
         : "bg-white/10 text-white/65";
   return (
-    <span className={`rounded-full px-2 py-0.5 text-xs ${className}`}>
+    <span className={`${statusPill} ${className}`}>
       {STATE_LABELS[state]}
     </span>
   );
