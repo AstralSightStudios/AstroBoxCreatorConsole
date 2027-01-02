@@ -95,9 +95,13 @@ export async function kernCheck(
     try {
       const list = await fetchList();
       for (const [pkg, names] of packages) {
-        const status = list.get(pkg);
-        if (status === "active") continue;
-        errors.push(pkg + (status === "revoked" ? " 已撤销授权" : " 未列入白名单") + "（" + names.join("、") + "）");
+        const entry = list.get(pkg);
+        if (entry?.status === "active" && entry.Astrobox === true) continue;
+        const reason = !entry ? "未列入白名单"
+          : entry.status === "revoked" ? "已撤销授权"
+          : entry.Astrobox === false ? "未登记 AstroBox 平台"
+          : "白名单缺少 Astrobox 字段，请核对平台登记信息";
+        errors.push(pkg + " " + reason + "（" + names.join("、") + "）");
       }
     } catch {
       errors.push("GitHub 白名单读取或解析失败，无法确认授权，请重新检查");
@@ -107,7 +111,7 @@ export async function kernCheck(
     return {
       title, status: "fail", anchor: "packages",
       detail: "Error： " + errors[0] + (errors.length > 1 ? "，共 " + errors.length + " 项异常" : ""),
-      describe: [...errors, "请核对 RPK 内的 package 与 KernGameStudio/KernSponsor 中 allowlist.json 的 active 记录。"].join("\n"),
+      describe: [...errors, "请核对 RPK 清单中的 package。KernGameStudio/KernSponsor 的 allowlist.json 中对应记录须满足 status 为 active 且 Astrobox 为 true。"].join("\n"),
     };
   }
   return {

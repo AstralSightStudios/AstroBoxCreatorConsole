@@ -1,23 +1,24 @@
 import { githubFetch } from "~/logic/publish/github-actions";
 
 const url = "https://api.github.com/repos/KernGameStudio/KernSponsor/contents/allowlist.json?ref=main";
-type Status = "active" | "revoked";
+type KernEntry = { status: "active" | "revoked"; Astrobox?: boolean };
 
-export function parseKernAllowlist(value: unknown): ReadonlyMap<string, Status> {
+export function parseKernAllowlist(value: unknown): ReadonlyMap<string, KernEntry> {
   const data = value as { schema?: unknown; updated_at?: unknown; apps?: unknown } | null;
   if (data?.schema !== 1 || typeof data.updated_at !== "string" ||
       !Number.isFinite(Date.parse(data.updated_at)) || !Array.isArray(data.apps)) {
     throw new Error("Kern 白名单格式无效");
   }
-  const entries = new Map<string, Status>();
+  const entries = new Map<string, KernEntry>();
   for (const item of data.apps) {
     const name = item?.package;
     if (typeof name !== "string" || name.length > 255 ||
         !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/.test(name) ||
-        entries.has(name) || (item.status !== "active" && item.status !== "revoked")) {
+        entries.has(name) || (item.status !== "active" && item.status !== "revoked") ||
+        (item.Astrobox !== undefined && typeof item.Astrobox !== "boolean")) {
       throw new Error("Kern 白名单存在无效或重复记录");
     }
-    entries.set(name, item.status);
+    entries.set(name, { status: item.status, Astrobox: item.Astrobox });
   }
   return entries;
 }
