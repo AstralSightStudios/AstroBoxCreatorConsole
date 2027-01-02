@@ -23,27 +23,21 @@ cd "$ASSETS_DIR"
 # 每种源文件名只允许匹配一个文件，避免误把多个平台的包改成同一个名字。
 rename_one() {
     local pattern="$1" target="$2"
-    local -a matches=() existing=()
-    shopt -s nullglob
-    matches=( $pattern )
-    shopt -u nullglob
-    # 字面量模式（无通配符）即使文件不存在也会被返回，这里按实际存在过滤。
-    for candidate in "${matches[@]}"; do
-        if [[ -e "$candidate" ]]; then
-            existing+=( "$candidate" )
+    # macOS 的 Bash 3.2 在 set -u 下不能展开空数组。直接遍历匹配项，
+    # 无匹配的通配符和不存在的固定文件名都由 -f 过滤。
+    local candidate src=""
+    for candidate in $pattern; do
+        [[ -f "$candidate" ]] || continue
+        if [[ -n "$src" ]]; then
+            printf '期望唯一匹配: %s\n  %s\n  %s\n' "$pattern" "$src" "$candidate" >&2
+            exit 1
         fi
+        src="$candidate"
     done
-    matches=( "${existing[@]}" )
-    if [[ ${#matches[@]} -eq 0 ]]; then
+    if [[ -z "$src" ]]; then
         echo "跳过（无匹配）: $pattern"
         return 0
     fi
-    if [[ ${#matches[@]} -ne 1 ]]; then
-        echo "期望唯一匹配，实际 ${#matches[@]} 个: $pattern" >&2
-        printf '  %s\n' "${matches[@]}" >&2
-        exit 1
-    fi
-    local src="${matches[0]}"
     if [[ "$src" == "$target" ]]; then
         return 0
     fi
