@@ -24,7 +24,7 @@ import type { GithubPullFile } from "~/api/github/pr-review";
 import type { PrResourcePreview, RuleCheckItem } from "../types";
 import {
   runResourceRuleChecks,
-  withKernReview,
+  needsLocalPackageReview,
   formatBytes,
   type ResourceRuleCheckResult,
   type PackageCheckResult,
@@ -149,7 +149,9 @@ function useResourceRuleChecks(
   },
 ): CheckState {
   const canUseServer = Boolean(
-    !serverOptions.auditMode &&
+    resource &&
+      !needsLocalPackageReview(resource) &&
+      !serverOptions.auditMode &&
       serverOptions.pullNumber &&
       serverOptions.headSha &&
       /^[a-f0-9]{40}$/.test(serverOptions.headSha) &&
@@ -188,7 +190,7 @@ function useResourceRuleChecks(
         setState((previous) => ({
           loading: false,
           result: cached,
-          serverMeta: previous.serverMeta,
+          serverMeta: canUseServer ? previous.serverMeta : undefined,
         }));
         return;
       }
@@ -198,8 +200,8 @@ function useResourceRuleChecks(
     // 重新检查时保留上一次结果，只把按钮切到「检查中」，避免面板瞬间闪空。
     setState((previous) => ({
       loading: true,
-      result: previous.result,
-      serverMeta: previous.serverMeta,
+      result: !canUseServer && previous.serverMeta ? undefined : previous.result,
+      serverMeta: canUseServer ? previous.serverMeta : undefined,
     }));
 
     const runLocal = () => {
@@ -233,7 +235,7 @@ function useResourceRuleChecks(
           const picked = pickServerResourceResult(response, resource);
           if (picked) {
             return {
-              result: await withKernReview(resource, picked),
+              result: picked,
               serverMeta: {
                 computedAt: response.computedAt,
                 cached: response.cached,

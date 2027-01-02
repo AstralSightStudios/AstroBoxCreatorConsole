@@ -57,6 +57,12 @@ export function buildRuleCheckCacheKey(
     filesKey,
     entry.paid_type ?? "",
     entry.restype ?? "",
+    // 包体清单加载完成后，不能让先前的服务端摘要覆盖本地 RPK 检查。
+    JSON.stringify([
+      resource.request?.mode,
+      resource.manifest?.item?.restype,
+      resource.packages.map(pkg => [pkg.kind, pkg.fileName]),
+    ]),
   ].join("\n");
 }
 

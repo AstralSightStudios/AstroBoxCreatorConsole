@@ -52,7 +52,7 @@ export function inspectKernFiles(files: Record<string, Uint8Array>): KernInspect
   return { kind: "kern", package: pkg };
 }
 
-/** 服务端预检只有摘要，补查时只展开根清单和代码，忽略图片、音频等资源。 */
+/** 本地检查复用已读取的包体，只展开根清单和代码。 */
 export async function inspectKernRpk(bytes: Uint8Array): Promise<KernInspection> {
   try {
     const { unzipSync } = await import("fflate");
