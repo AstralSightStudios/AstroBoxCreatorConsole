@@ -5,7 +5,6 @@ import {
   Callout,
   Select,
   Switch,
-  TextArea,
   TextField,
   SegmentedControl,
 } from "~/components/ScaleAwareThemes";
@@ -20,7 +19,8 @@ import {
   TextTIcon,
   WarningDiamondIcon,
 } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
+import { DescriptionEditor } from "./DescriptionEditor";
 import {
   Field,
   FieldHelpButton,
@@ -246,17 +246,10 @@ export function BasicInfoSection({
   const [helpOpen, setHelpOpen] = useState(false);
   const [idChangeConfirmOpen, setIdChangeConfirmOpen] = useState(false);
   const fieldHelp = useMemo(() => buildFieldHelp(resourceType), [resourceType]);
-  const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const hasDescriptionLink = useMemo(
     () => textContainsLink(description),
     [description],
   );
-  useEffect(() => {
-    const el = descriptionRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [description]);
   return (
     <SectionCard
       title={t("基本信息")}
@@ -467,14 +460,7 @@ export function BasicInfoSection({
         </div>
       )}
       <Field label={t("资源简介")} fieldKey="description" hint={t("参与算法与推流，必填")}>
-        <TextArea
-          ref={descriptionRef}
-          rows={3}
-          placeholder={t("用几句话介绍你的资源，方便审核与展示。支持 Markdown。")}
-          value={description}
-          onChange={(e) => onDescriptionChange(e.target.value)}
-          radius="large"
-        />
+        <DescriptionEditor value={description} onChange={onDescriptionChange} />
         {hasDescriptionLink && (
           <span className="text-xs text-amber-200/80">
             {t("简介中检测到疑似链接。审核自动检查会给出警告，请确认链接是否确有必要。")}</span>

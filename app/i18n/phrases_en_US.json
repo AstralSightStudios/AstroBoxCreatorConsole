@@ -1,4 +1,8 @@
 {
+  "二级标题": "Level 2 heading",
+  "行内代码": "Inline code",
+  "无序列表": "Bulleted list",
+  "有序列表": "Numbered list",
   "删除付费商品映射": "Remove paid product mapping",
   "仅删除映射会保留付费限制，未购买的用户可能无法购买或下载。转为免费会保留原商品和 SKU，关闭这条映射的「付费」和「启用」。两种操作都需点击「保存全部」才会生效。": "Removing the mapping keeps the payment requirement. New users may be unable to buy or download the resource. Making it free keeps the original product and SKU and turns off both Paid and Enabled for this mapping. Click Save all to apply either change.",
   "转为免费": "Make free",
