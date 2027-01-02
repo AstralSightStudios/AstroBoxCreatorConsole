@@ -24,6 +24,8 @@ const hash = new Bun.CryptoHasher("sha256").update(packetBytes).digest("hex");
 let enabled = true;
 let watchface = false;
 let chunkedPublish = false;
+let recommendedChunkSize: number | undefined;
+let proxyLimit = Infinity;
 let injectOffsetConflictOnce = false;
 let injectComplete429Once = false;
 let uploadedChunks: Uint8Array[] = [];
@@ -49,12 +51,15 @@ mock.module("~/api/astrobox/request", () => ({
     if (url.endsWith("/resource/v2/publish/init")) {
       uploadedChunks = [];
       receivedBytes = 0;
-      return { uploadId: "u1234567890abcdef1234567890abcde", chunkSize: 64 * 1024, maxChunkSize: 512 * 1024 };
+      return { uploadId: "u1234567890abcdef1234567890abcde", chunkSize: recommendedChunkSize, maxChunkSize: 512 * 1024 };
     }
     if (url.includes("/resource/v2/publish/chunk/")) {
       const u = new URL(url, "http://localhost");
       const offset = Number(u.searchParams.get("offset"));
       const chunk = body instanceof Uint8Array ? body : new Uint8Array(body);
+      if (chunk.byteLength > proxyLimit) {
+        throw new MockApiError("Payload Too Large", { status: 413 });
+      }
       options?.onUploadProgress?.({ loaded: Math.floor(chunk.byteLength / 2), total: chunk.byteLength });
       options?.onUploadProgress?.({ loaded: chunk.byteLength, total: chunk.byteLength });
       if (injectOffsetConflictOnce && offset > 0) {
@@ -137,6 +142,8 @@ beforeEach(() => {
   enabled = true;
   watchface = false;
   chunkedPublish = false;
+  recommendedChunkSize = undefined;
+  proxyLimit = Infinity;
   injectOffsetConflictOnce = false;
   injectComplete429Once = false;
   uploadedChunks = [];
@@ -236,6 +243,34 @@ test("chunked V2 upload emits continuous monotonic intermediate progress across 
     expect(events[i]!.overallProgress).toBeGreaterThanOrEqual(events[i - 1]!.overallProgress);
   }
   expect(events.at(-1)?.overallProgress).toBe(1);
+});
+
+test("V2 honors init chunkSize and retries 413 at the same offset with smaller chunks", async () => {
+  chunkedPublish = true;
+  recommendedChunkSize = 96 * 1024;
+  proxyLimit = 48 * 1024;
+  const payload = new Uint8Array(600 * 1024 + 17);
+  for (let i = 0; i < payload.length; i++) payload[i] = i % 251;
+  await prepareProtectedUploads(json, [asset("one", payload)]);
+
+  const chunks = calls.filter(c => c.url.includes("/publish/chunk/"));
+  expect(chunks[0]!.body.byteLength).toBe(recommendedChunkSize);
+  expect(chunks[1]!.url).toBe(chunks[0]!.url);
+  expect(chunks[1]!.body.byteLength).toBe(proxyLimit);
+  expect(chunks.slice(1).every(c => c.body.byteLength <= proxyLimit)).toBe(true);
+  expect(Buffer.compare(Buffer.concat(uploadedChunks), Buffer.from(payload))).toBe(0);
+  expect(calls.filter(c => c.url.endsWith("/publish/init"))).toHaveLength(1);
+});
+
+test("persistent 413 is bounded and cleans up the upload session", async () => {
+  chunkedPublish = true;
+  proxyLimit = 0;
+  await expect(prepareProtectedUploads(json, [asset("one", new Uint8Array(300 * 1024))]))
+    .rejects.toThrow("Payload Too Large");
+  expect(calls.filter(c => c.url.includes("/publish/chunk/")).map(c => c.body.byteLength / 1024))
+    .toEqual([128, 64, 32, 16]);
+  expect(calls.some(c => c.method === "DELETE" && c.url.includes("/publish/session/"))).toBe(true);
+  expect(calls.some(c => c.url.includes("/publish/complete/"))).toBe(false);
 });
 
 test("legacy V2 fallback still emits upload, encrypt, download and verify progress", async () => {

@@ -44,6 +44,7 @@ export async function requireProtectedUpload(kind: string): Promise<ProtectedUpl
 type Registration = { hash: string; receipt: string; devices: string[] };
 
 const MAX_CHUNK_RETRIES = 3;
+const MIN_RETRY_CHUNK_BYTES = 16 * 1024;
 const MAX_COMPLETE_429_RETRIES = 4;
 const MAX_DOWNLOAD_RETRIES = 3;
 
@@ -169,7 +170,10 @@ async function protectPackageChunked(params: {
     serverMaxChunkBytes ?? 512 * 1024,
     init.maxChunkSize ?? 512 * 1024,
   );
-  const chunkSize = resolveV2ChunkSize(totalBytes, maxChunk);
+  let chunkSize = resolveV2ChunkSize(totalBytes, maxChunk);
+  if (init.chunkSize && Number.isSafeInteger(init.chunkSize) && init.chunkSize > 0) {
+    chunkSize = Math.min(chunkSize, init.chunkSize);
+  }
   let offset = 0;
   let uploadCompleted = false;
 
@@ -210,6 +214,12 @@ async function protectPackageChunked(params: {
           emitUpload(offset);
           break;
         } catch (error) {
+          // 代理可能比应用层更早拒绝请求。保留会话和已确认的偏移，重新切片后再发。
+          if (error instanceof ApiError && error.status === 413 && chunkLen > MIN_RETRY_CHUNK_BYTES) {
+            chunkSize = Math.max(MIN_RETRY_CHUNK_BYTES, Math.floor(chunkLen / 2));
+            emitUpload(chunkStart, `${deviceLabel} · 分片过大，改用 ${formatTransferBytes(chunkSize)} 重试`);
+            break;
+          }
           const serverReceived = extractReceivedBytesFromConflict(error);
           if (serverReceived !== null) {
             offset = serverReceived;
