@@ -238,6 +238,7 @@ export interface ImageSizeInfo {
 
 export interface ResourceRuleCheckResult {
   checks: RuleCheckItem[];
+  kernReview?: "checked" | "not_required";
   cacheable?: boolean;
   packageChecks: PackageCheckResult[];
   imageSizes: ImageSizeInfo[];
@@ -993,27 +994,17 @@ function dedupePackages(preview: PrResourcePreview): UniquePackage[] {
   return Array.from(map.values());
 }
 
+const PAID_SKU_TITLE = "付费 SKU 与目录付费类型一致";
 const KERN_SIZE_ERROR = "包体超过 25 MiB 自动检查上限，无法核验 Kern 授权";
-
-function isQuickApp(preview: PrResourcePreview) {
-  return (preview.manifest?.item?.restype || preview.entry.restype || "").trim().toLowerCase() === "quick_app";
-}
-
-function isReleaseRpk(pkg: Pick<UniquePackage, "kind" | "fileName">) {
-  return pkg.kind === "正式包" && /\.rpk$/i.test(pkg.fileName);
-}
-
-/** 付费 SKU 在本地检查中才确定，不能只按目录的付费标记决定是否预检。 */
-export function needsLocalPackageReview(preview: PrResourcePreview) {
-  return preview.request?.mode !== "delete" && (isQuickApp(preview) || preview.packages.some(isReleaseRpk));
-}
 
 function kernTargets(preview: PrResourcePreview, packages: UniquePackage[], hasPaidSku: boolean) {
   if (preview.request?.mode === "delete" || !(hasPaidSku || isPaidEntry(preview.entry.paid_type))) return;
-  const quickApp = isQuickApp(preview);
-  const targets = packages.filter(pkg => quickApp ? pkg.kind === "正式包" : isReleaseRpk(pkg));
+  const restype = (preview.manifest?.item?.restype || preview.entry.restype || "").trim().toLowerCase();
+  const targets = packages.filter(pkg =>
+    pkg.kind === "正式包" && (restype === "quick_app" || /\.rpk$/i.test(pkg.fileName)),
+  );
   // 付费快应用缺少正式包时也需要明确报错，避免清单加载失败时漏检。
-  return targets.length || quickApp ? new Set(targets) : undefined;
+  return targets.length || restype === "quick_app" ? new Set(targets) : undefined;
 }
 
 async function appendKernResult(result: ResourceRuleCheckResult, files: KernFile[]) {
@@ -1027,6 +1018,42 @@ async function appendKernResult(result: ResourceRuleCheckResult, files: KernFile
     // 授权可在 PR 内容未变化时被撤销，不能复用旧的授权结论。
     cacheable: files.some(file => file.inspection.kind !== "other") ? false : result.cacheable,
   };
+}
+
+/** 保留服务端的授权结论，仅在缺少该项时补查付费正式包。 */
+export async function withKernReview(
+  preview: PrResourcePreview,
+  result: ResourceRuleCheckResult,
+): Promise<ResourceRuleCheckResult> {
+  if (result.kernReview === "not_required" ||
+      result.checks.some(item => item.title === "付费 Kern 快应用赞助白名单")) return result;
+  const skuMismatch = result.checks.some(item => item.title === PAID_SKU_TITLE && item.status === "fail");
+  const targets = kernTargets(preview, dedupePackages(preview), skuMismatch);
+  if (!targets) return result;
+  const resourceId = (preview.manifest?.item?.id || preview.entry.id || "").trim();
+  const files = await mapWithConcurrency([...targets], PACKAGE_CHECK_CONCURRENCY, async (pkg): Promise<KernFile> => {
+    const { fileName } = pkg;
+    const unknown = (reason: string): KernFile => ({ fileName, inspection: { kind: "unknown", reason } });
+    const hint = result.packageChecks?.find(item => item.fileName === fileName && item.kind === pkg.kind);
+    if ((hint?.sizeBytes ?? 0) > PACKAGE_FULL_FETCH_LIMIT) return unknown(KERN_SIZE_ERROR);
+    try {
+      const blob = await fetchRawMediaBlob(pkg.url, PACKAGE_FETCH_TIMEOUT_MS);
+      if (blob.size > PACKAGE_FULL_FETCH_LIMIT) return unknown(KERN_SIZE_ERROR);
+      let bytes: Uint8Array = new Uint8Array(await blob.arrayBuffer());
+      if (hint?.encrypted || hint?.decrypted || !bytesStartWith(bytes, ZIP_MAGIC)) {
+        if (!resourceId) return unknown("缺少资源 ID，无法申请审核解密");
+        const outcome = await requestReviewRpk(preview, pkg, resourceId, await computePackageHash(blob));
+        if (outcome.status !== "decrypted") {
+          return unknown(outcome.status === "failed" ? outcome.reason : "未取得审核解密包体");
+        }
+        bytes = outcome.bytes;
+      }
+      return { fileName, inspection: await inspectKernRpk(bytes) };
+    } catch {
+      return unknown("无法获取审核包体，请重新检查");
+    }
+  });
+  return appendKernResult(result, files);
 }
 
 function isDisplayNameRestype(restype: string): restype is DisplayNameKind {
@@ -1968,7 +1995,7 @@ async function checkResource(options: CheckOptions): Promise<ResourceRuleCheckRe
   // 目录若仍标注免费，商品页会把付费资源展示成免费。发布页只提示不拦截，
   // 审核侧直接判不通过，避免创作者用「标免费 + 配 SKU」绕开付费比例规则。
   checks.push({
-    title: "付费 SKU 与目录付费类型一致",
+    title: PAID_SKU_TITLE,
     status: (() => {
       if (!astroboxToken) return "manual";
       if (!cryptoResourceId) return "warn";

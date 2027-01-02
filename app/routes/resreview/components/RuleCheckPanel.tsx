@@ -24,7 +24,7 @@ import type { GithubPullFile } from "~/api/github/pr-review";
 import type { PrResourcePreview, RuleCheckItem } from "../types";
 import {
   runResourceRuleChecks,
-  needsLocalPackageReview,
+  withKernReview,
   formatBytes,
   type ResourceRuleCheckResult,
   type PackageCheckResult,
@@ -150,7 +150,6 @@ function useResourceRuleChecks(
 ): CheckState {
   const canUseServer = Boolean(
     resource &&
-      !needsLocalPackageReview(resource) &&
       !serverOptions.auditMode &&
       serverOptions.pullNumber &&
       serverOptions.headSha &&
@@ -235,7 +234,7 @@ function useResourceRuleChecks(
           const picked = pickServerResourceResult(response, resource);
           if (picked) {
             return {
-              result: picked,
+              result: await withKernReview(resource, picked),
               serverMeta: {
                 computedAt: response.computedAt,
                 cached: response.cached,

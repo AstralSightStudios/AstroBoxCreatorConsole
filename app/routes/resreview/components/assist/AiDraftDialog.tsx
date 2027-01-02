@@ -41,7 +41,7 @@ import {
   findRuleCheckResult,
   writeRuleCheckCache,
 } from "../../rule-check-cache";
-import { needsLocalPackageReview, runResourceRuleChecks, type ResourceRuleCheckResult } from "../../rule-checks";
+import { runResourceRuleChecks, withKernReview, type ResourceRuleCheckResult } from "../../rule-checks";
 import type { PrResourcePreview } from "../../types";
 import { renderCommentMarkdownHtml } from "../../utils/comment";
 import {
@@ -243,8 +243,7 @@ export function AiDraftDialog({
       if (includeChecks && !checks) {
         const token = getGithubReadToken() || "";
         const astroboxToken = accountState.astrobox?.token;
-        if (!needsLocalPackageReview(resource) && astroboxToken && pull.number &&
-            pull.head?.sha && /^[a-f0-9]{40}$/.test(pull.head.sha)) {
+        if (astroboxToken && pull.number && pull.head?.sha && /^[a-f0-9]{40}$/.test(pull.head.sha)) {
           step(t("正在获取服务端自动检查结果…"));
           try {
             const response = await ReviewAssistApi.checks(pull.number, pull.head.sha);
@@ -253,7 +252,7 @@ export function AiDraftDialog({
               response.resources.find((item) => item.resourceId === targetId) ??
               (response.resources.length === 1 ? response.resources[0] : undefined);
             if (picked?.result) {
-              checks = picked.result;
+              checks = await withKernReview(resource, picked.result);
               writeRuleCheckCache(
                 buildRuleCheckCacheKey(resource, prFiles, token, astroboxToken),
                 checks,
