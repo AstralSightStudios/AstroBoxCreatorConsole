@@ -335,8 +335,10 @@ function ReviewPage() {
   const actor = env.id === "official" && accountState.astrobox?.token && !delegated.error
     ? delegated.data?.actor : null;
   const dispatchBanner = useRef<DispatchBannerHandle>(null);
+  const packageAccess = actor && !auditMode && !accountState.astrobox?.roles?.some(r => r === "admin" || r === "moderator")
+    ? actor.level === "regular" || actor.level === "leader" : undefined;
   const dispatchCache = useMemo(() => new DispatchCache(), [
-    accountKey, env.owner, env.repoName, actor?.id, actor?.level, publishMode,
+    accountKey, env.owner, env.repoName, actor?.id, actor?.level, publishMode, packageAccess,
     accountState.github?.token, accountState.astrobox?.token,
   ]);
   const direct = resourceAccess.allowed;
@@ -865,10 +867,9 @@ function ReviewPage() {
         const baseline = await baselinePromise;
         if (callId !== loadDetailRef.current) return;
         // 资源行解析完成一个就先展示一个，不必等全部 manifest 都返回。
-        const reviewScope = source === "resource" && env.id === "official" && actor && !auditMode &&
-          !accountState.astrobox?.roles?.some(r => r === "admin" || r === "moderator")
-            ? { pr: number, sha: pull.head.sha, canReadPackage: actor.level === "regular" || actor.level === "leader" }
-            : undefined;
+        const reviewScope = source === "resource" && packageAccess !== undefined
+          ? { pr: number, sha: pull.head.sha, canReadPackage: packageAccess }
+          : undefined;
         const scoped = (preview: PrResourcePreview) => reviewScope ? { ...preview, reviewScope } : preview;
         if (hit?.previews) {
           setResourcePreviews(hit.previews.map(scoped));
@@ -2050,6 +2051,8 @@ function ReviewPage() {
                       <DispatchPreloadBar
                         key={`${actor.id}:${openNumber}:${openPull.head.sha}`}
                         cache={dispatchCache}
+                        astroboxToken={accountState.astrobox?.token}
+                        packageAccess={packageAccess}
                         actor={actor}
                         pr={openPull.number}
                         sha={openPull.head.sha}

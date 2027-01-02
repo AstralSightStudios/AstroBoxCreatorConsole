@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button, Dialog } from "~/components/ScaleAwareThemes";
-import { ReviewerApi, type AuthorIdentity, type Reviewer, type ServerReviewCheckResponse } from "~/api/astrobox/reviewer";
-import { ReviewAssistApi } from "~/api/astrobox/review";
+import { ReviewerApi, type AuthorIdentity, type Reviewer } from "~/api/astrobox/reviewer";
+import { findPreloadedCheck, readServerChecks, resolveRuleCheck, type ServerCheckMeta } from "../rule-check-loader";
 import { loadRepoEnv } from "~/config/repoEnv";
 import { reviewerCaseKey, useReviewerCase } from "../useReviewerCase";
 import { authorQueryKey } from "../owner-pro";
@@ -23,8 +23,6 @@ import { scrollAndFlash } from "~/logic/publish/scroll-highlight";
 import type { GithubPullFile } from "~/api/github/pr-review";
 import type { PrResourcePreview, RuleCheckItem } from "../types";
 import {
-  runResourceRuleChecks,
-  withKernReview,
   formatBytes,
   type ResourceRuleCheckResult,
   type PackageCheckResult,
@@ -57,34 +55,11 @@ interface RuleCheckPanelProps {
   onJumpToResourceImage?: (label: string) => void;
 }
 
-interface ServerCheckMeta {
-  computedAt: string;
-  cached: boolean;
-  trigger: ServerReviewCheckResponse["trigger"];
-}
-
 interface CheckState {
   loading: boolean;
   result?: ResourceRuleCheckResult;
   serverMeta?: ServerCheckMeta;
   error?: string;
-}
-
-function pickServerResourceResult(
-  response: ServerReviewCheckResponse,
-  resource: PrResourcePreview,
-): ResourceRuleCheckResult | undefined {
-  const targetId = (resource.manifest?.item?.id || resource.entry.id || "").trim();
-  const matched =
-    response.resources.find((item) => item.resourceId === targetId) ??
-    (response.resources.length === 1 ? response.resources[0] : undefined);
-  return matched?.result;
-}
-
-function shouldFallbackToLocalCheck(error: unknown): boolean {
-  const status = (error as { status?: number } | null)?.status;
-  // 404/422/501 表示 PR 结构不走服务端或接口未开启；回退本地保证审核不中断。
-  return status === 404 || status === 422 || status === 501;
 }
 
 /** 服务端的身份核验结果 -> 自动检查项。人工「忽略」只记录判断，不等于验证身份。 */
@@ -141,6 +116,7 @@ function useResourceRuleChecks(
   token: string,
   astroboxToken: string | undefined,
   reloadTick: number,
+  preloaded: ReturnType<typeof findPreloadedCheck>,
   serverOptions: {
     reviewer?: Reviewer;
     pullNumber?: number;
@@ -181,7 +157,7 @@ function useResourceRuleChecks(
     const cacheKey = buildRuleCheckCacheKey(resource, prFiles, token, astroboxToken);
     const forced = reloadTick !== appliedReloadTickRef.current;
     appliedReloadTickRef.current = reloadTick;
-    if (!forced) {
+    if (!forced && !preloaded) {
       const cached = readRuleCheckCache(cacheKey);
       if (cached) {
         // 评论、刷新时间线等动作会重建 resource / prFiles 引用，但检查输入没变，
@@ -203,57 +179,21 @@ function useResourceRuleChecks(
       serverMeta: canUseServer ? previous.serverMeta : undefined,
     }));
 
-    const runLocal = () => {
-      if (!token) {
-        return Promise.reject(new Error(ccT("未登录 GitHub")));
-      }
-      return runResourceRuleChecks({
-        preview: resource,
-        prFiles,
-        token,
-        astroboxToken,
-        forceFresh: forced,
-      }).then((result) => ({
-        result,
-        serverMeta: undefined as ServerCheckMeta | undefined,
-      }));
-    };
-
     const runTask = async () => {
-      if (canUseServer) {
-        try {
-          const pullNumber = serverOptions.pullNumber!;
-          const headSha = serverOptions.headSha!;
-          const response = serverOptions.reviewer
-            ? forced
-              ? await ReviewerApi.refreshChecks(pullNumber, headSha)
-              : await ReviewerApi.checks(pullNumber, headSha)
-            : forced
-              ? await ReviewAssistApi.refreshChecks(pullNumber, headSha)
-              : await ReviewAssistApi.checks(pullNumber, headSha);
-          const picked = pickServerResourceResult(response, resource);
-          if (picked) {
-            return {
-              result: await withKernReview(resource, picked),
-              serverMeta: {
-                computedAt: response.computedAt,
-                cached: response.cached,
-                trigger: response.trigger,
-              } satisfies ServerCheckMeta,
-            };
-          }
-        } catch (err) {
-          if (!shouldFallbackToLocalCheck(err) || !token) {
-            throw err;
-          }
-        }
+      if (!forced && preloaded) {
+        const outcome = await preloaded.task;
+        if (outcome && outcome.result.cacheable !== false) return outcome;
       }
-      return runLocal();
+      const response = canUseServer
+        ? await readServerChecks(serverOptions.pullNumber!, serverOptions.headSha!, !!serverOptions.reviewer, forced)
+        : undefined;
+      return resolveRuleCheck(resource, { prFiles, token, astroboxToken }, response, forced);
     };
 
     runTask()
       .then(({ result, serverMeta }) => {
         // 先写缓存再判断取消：即使组件因切换 PR 被卸载，结果也能在切回时复用。
+        if (cancelled && preloaded) return;
         writeRuleCheckCache(cacheKey, result);
         if (!cancelled) setState({ loading: false, result, serverMeta });
       })
@@ -276,6 +216,7 @@ function useResourceRuleChecks(
     token,
     astroboxToken,
     reloadTick,
+    preloaded,
     canUseServer,
     serverOptions.reviewer?.id,
     serverOptions.pullNumber,
@@ -313,12 +254,20 @@ export function RuleCheckPanel({ resources, prFiles, reviewer, pullNumber, headS
   const astroboxToken = accountState.astrobox?.token;
   const safeActiveIdx = Math.min(activeIdx, Math.max(0, resources.length - 1));
   const resource = resources[safeActiveIdx];
+  const preloaded = useMemo(() => {
+    if (!reviewer || auditMode || !pullNumber || !headSha || !resource || effectiveReloadTick) return;
+    // 读取账号会轮换。只复用仍在当前账号池中的原读取身份，显式刷新始终绕过。
+    const readers = accountState.githubReaders?.map(reader => reader.token) ?? [];
+    return findPreloadedCheck(pullNumber, headSha, resource, prFiles,
+      [accountState.github?.token ?? "", ...readers, ""], astroboxToken);
+  }, [reviewer?.id, auditMode, pullNumber, headSha, resource, prFiles, effectiveReloadTick, accountState, astroboxToken]);
   const { loading, result, serverMeta, error } = useResourceRuleChecks(
     resource,
     prFiles,
-    token,
+    preloaded?.token ?? token,
     astroboxToken,
     effectiveReloadTick,
+    preloaded,
     { reviewer, pullNumber, headSha, auditMode },
   );
 

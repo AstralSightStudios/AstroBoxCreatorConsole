@@ -9,6 +9,7 @@ import { fetchProxiedMediaUrl } from "~/logic/media-proxy";
 import { extractSubmissionPathFromFilePath, hasSubmissionFiles } from "~/logic/publish/submission-protocol";
 import type { ReviewQueueEntry } from "~/logic/review-assist/queue";
 import { nextCandidate, previewImages, SNAPSHOT_TTL, type DispatchCache, type DispatchSnapshot } from "../dispatch-preload";
+import { preloadRuleChecks } from "../rule-check-loader";
 import { reviewRepoRef } from "../source";
 import { useReviewerCase } from "../useReviewerCase";
 import { extractCatalogEntriesFromFiles, loadPrResourcePreviews, loadStagingPrResourcePreviews } from "../utils";
@@ -18,6 +19,8 @@ type Progress = { step: number; note: string; partial?: boolean };
 
 interface Props {
   cache: DispatchCache;
+  astroboxToken?: string;
+  packageAccess?: boolean;
   actor: Reviewer;
   pr: number;
   sha: string;
@@ -29,14 +32,14 @@ interface Props {
   unavailable: number[];
 }
 
-export function DispatchPreloadBar({ cache, actor, pr, sha, desktop, staging, ready, login, items, unavailable }: Props) {
+export function DispatchPreloadBar({ cache, astroboxToken, packageAccess, actor, pr, sha, desktop, staging, ready, login, items, unavailable }: Props) {
   const [enabled, setEnabled] = useState(() => {
     try {
       const value = localStorage.getItem(preference);
       return value === null ? desktop : value === "true";
     } catch { return desktop; }
   });
-  const completed = useRef<{ number: number; head: string; expires: number } | null>(null);
+  const completed = useRef<{ number: number; head: string; expires: number; cache: DispatchCache } | null>(null);
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
   useEffect(() => {
     const changed = () => setVisible(document.visibilityState !== "hidden");
@@ -54,7 +57,7 @@ export function DispatchPreloadBar({ cache, actor, pr, sha, desktop, staging, re
   useEffect(() => {
     if (!visible || !enabled || !ready || !active || !number || !head) return;
     const last = completed.current;
-    if (last?.number === number && last.head === head && last.expires > Date.now()) {
+    if (last?.cache === cache && last.number === number && last.head === head && last.expires > Date.now()) {
       const timer = window.setTimeout(() => setProgress({ step: 0, partial: true, note: "已过期" }), last.expires - Date.now());
       return () => window.clearTimeout(timer);
     }
@@ -99,21 +102,46 @@ export function DispatchPreloadBar({ cache, actor, pr, sha, desktop, staging, re
       }
       snapshot.previews = rows;
       update(2, "加载评论与提交");
-      const [timeline, commits] = await Promise.all([
-        listPullRequestTimeline(number, repo), listPullRequestCommits(number, repo),
-      ]);
-      if (!current()) return;
-      snapshot.history = { timeline, commits, fetchedAt: Date.now() };
+      let partial = false;
+      try {
+        const [timeline, commits] = await Promise.all([
+          listPullRequestTimeline(number, repo), listPullRequestCommits(number, repo),
+        ]);
+        if (!current()) return;
+        snapshot.history = { timeline, commits, fetchedAt: Date.now() };
+      } catch {
+        partial = true;
+      }
       const images = previewImages(rows);
       for (const [index, url] of images.entries()) {
         if (!current()) return;
         update(3, `加载图片 ${index + 1}/${images.length}`);
-        await fetchProxiedMediaUrl(url);
+        try {
+          await fetchProxiedMediaUrl(url);
+        } catch {
+          partial = true;
+        }
       }
       if (!current()) return;
-      completed.current = { number, head, expires: fetchedAt + SNAPSHOT_TTL };
+      const expires = fetchedAt + SNAPSHOT_TTL;
+      const fresh = () => current() && Date.now() < expires;
+      if (rows.length && fresh()) {
+        update(4, "拉取自动检查");
+        const resources = packageAccess === undefined ? rows : rows.map(row => ({
+          ...row, reviewScope: { pr: number, sha: head, canReadPackage: packageAccess },
+        }));
+        const checked = await preloadRuleChecks(number, head, resources, { prFiles: files, token, astroboxToken },
+          expires, fresh, () => update(4, "本地自动检查"));
+        if (!checked) partial = true;
+      }
+      if (!current()) return;
+      if (!fresh()) {
+        update(0, "已过期", true);
+        return;
+      }
+      completed.current = { number, head, expires, cache };
       expiry = window.setTimeout(() => update(0, "已过期", true), completed.current.expires - Date.now());
-      update(4, "已就绪");
+      update(5, partial ? "部分就绪" : "已就绪", partial);
     };
     update(0, "等待空闲");
     const timer = window.setTimeout(() => {
@@ -126,12 +154,12 @@ export function DispatchPreloadBar({ cache, actor, pr, sha, desktop, staging, re
       window.clearTimeout(timer);
       window.clearTimeout(expiry);
     };
-  }, [visible, active, enabled, ready, number, head, cache, staging, pr, sha]);
+  }, [visible, active, enabled, ready, number, head, cache, staging, pr, sha, astroboxToken, packageAccess]);
 
   const idle = !ready ? "等待当前单" : !items ? "队列不可用"
     : !number ? "暂无候选" : !active ? "等待派单" : "";
   const tone = idle ? "text-white/50" : progress.partial ? "text-amber-300"
-    : progress.step === 4 ? "text-emerald-300" : "text-sky-300";
+    : progress.step === 5 ? "text-emerald-300" : "text-sky-300";
   const status = idle || `候选 #${number} · ${progress.note}`;
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap text-xs">
