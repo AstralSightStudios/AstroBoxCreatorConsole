@@ -240,7 +240,7 @@ function extractOldCatalogEntriesFromFiles(files: GithubPullFile[]) {
   return Array.from(byId.values());
 }
 
-function extractCatalogEntriesFromFiles(files: GithubPullFile[]) {
+export function extractCatalogEntriesFromFiles(files: GithubPullFile[]) {
   const oldById = new Map<string, CatalogEntry>();
   const newById = new Map<string, CatalogEntry>();
   for (const file of files) {

@@ -24,7 +24,9 @@ interface PullRequestReviewWorkspaceProps {
   detailRefreshTick?: number;
   onRefreshDetail?: () => void;
   topBanner?: React.ReactNode;
+  preloadStatus?: React.ReactNode;
   onCaseActionDone?: (action: string) => void;
+  onClaimAfterChanges?: (pr: number, sha: string) => void;
   onChildPrClosed?: (prNumber: number, meta?: { createMode?: boolean }) => void;
   isDesktop: boolean;
   auditMode?: boolean;
@@ -134,6 +136,7 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
             />
           ) : (
             <PullRequestReviewView
+              preloadStatus={props.preloadStatus}
               reviewer={props.reviewer}
               allowDirect={props.allowDirect}
               detailReady={props.detailReady}
@@ -185,6 +188,7 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
               detailRefreshTick={props.detailRefreshTick}
               onRefreshDetail={props.onRefreshDetail}
               onCaseActionDone={props.onCaseActionDone}
+              onClaimAfterChanges={props.onClaimAfterChanges}
             />
           )}
         </div>

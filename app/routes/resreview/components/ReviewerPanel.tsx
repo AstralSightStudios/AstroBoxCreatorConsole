@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, useIsMutating } from "@tanstack/react-query";
 import { Badge, Select } from "@radix-ui/themes";
 import { Button, Dialog, TextArea } from "~/components/ScaleAwareThemes";
 import { toast } from "sonner";
@@ -95,18 +95,21 @@ export function ReviewerPanel({
   refreshingDetail,
   onRefreshDetail,
   onCaseActionDone,
+  onClaimAfterChanges,
 }: {
   actor: Reviewer;
   context: ReviewAssistContext;
   refreshingDetail?: boolean;
   onRefreshDetail?: () => void;
   onCaseActionDone?: (action: string) => void;
+  onClaimAfterChanges?: (pr: number, sha: string) => void;
 }) {
   const { number, head } = context.pull;
   const queryClient = useQueryClient();
   const leader = actor.level === "leader",
     regular = leader || actor.level === "regular";
   const { text, setText, previousVersion, send, withdraw, pending } = useReviewDecision(actor, number, head.sha);
+  const dispatching = useIsMutating({ mutationKey: ["review-dispatch", actor.id, number] }) > 0;
   const [confirm, setConfirm] = useState(false);
   const [voteReason, setVoteReason] = useState("");
   const voteReasonSyncedKeyRef = useRef("");
@@ -216,7 +219,7 @@ export function ReviewerPanel({
   }
   // 后台轮询刷新不应禁用决定按钮：服务端在 act 时会重新核验版本与权限，
   // 否则未核验身份时的 30 秒轮询会让「要求修改 / 拒绝」周期性变灰。
-  const updating = pending || act.isPending || forceRelease.isPending || !!refreshingDetail;
+  const updating = pending || dispatching || act.isPending || forceRelease.isPending || !!refreshingDetail;
   const busy = updating || !!query.error;
   const reason = query.error
     ? `审核状态未能更新，请刷新后再提交。${query.error.message}`
@@ -516,6 +519,16 @@ export function ReviewerPanel({
               {labels[k]}
             </Button>
           ))}
+          {onClaimAfterChanges && actor.level !== "trial" && c.allowed.includes("changes") &&
+            (c.claim?.mine && c.claim.sha === head.sha || pendingItems.some(item => item.mine && item.action === "changes")) && (
+            <Button
+              color="amber"
+              disabled={busy || !text.trim()}
+              onClick={() => send("changes", labels.changes, () => onClaimAfterChanges(number, head.sha))}
+            >
+              要求修改并领取下一单
+            </Button>
+          )}
           {missingChanges && (
             <Button variant="soft" color="gray" disabled title={reason || "尚未取得审核权限"}>
               要求修改

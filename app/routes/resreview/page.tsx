@@ -103,7 +103,9 @@ import { currentQueueEntry, missingQueuePulls, sortReviewQueue, withSubmitterNam
 import ReviewFilterDrawer from "./components/ReviewFilterDrawer";
 import BatchNoticeFailuresDrawer from "./components/BatchNoticeFailuresDrawer";
 import { AuditLookupDialog } from "./components/AuditLookupDialog";
-import { DispatchBanner } from "./components/DispatchBanner";
+import { DispatchBanner, type DispatchBannerHandle } from "./components/DispatchBanner";
+import { DispatchPreloadBar } from "./components/DispatchPreloadBar";
+import { DispatchCache, readDispatchFiles } from "./dispatch-preload";
 import { PullRequestReviewWorkspace } from "./components/PullRequestReviewWorkspace";
 import { BackToTopButton } from "./components/BackToTopButton";
 import { ReviewDispatchHub } from "./components/ReviewDispatchHub";
@@ -332,6 +334,11 @@ function ReviewPage() {
   });
   const actor = env.id === "official" && accountState.astrobox?.token && !delegated.error
     ? delegated.data?.actor : null;
+  const dispatchBanner = useRef<DispatchBannerHandle>(null);
+  const dispatchCache = useMemo(() => new DispatchCache(), [
+    accountKey, env.owner, env.repoName, actor?.id, actor?.level, publishMode,
+    accountState.github?.token, accountState.astrobox?.token,
+  ]);
   const direct = resourceAccess.allowed;
   const canReviewResource = signedIn && (direct || !!actor);
   const canReviewPlugin = pluginAccess.allowed;
@@ -768,10 +775,13 @@ function ReviewPage() {
     try {
       // Revalidate the open PR even when the list has a snapshot. Start independent
       // reads together, but never use the list SHA to enable review actions.
-      const [pull, nextFiles] = await Promise.all([
-        getPullRequest(number, repo).then((fetched) => ({ ...fetched, source })),
-        listPullRequestFiles(number, repo),
-      ]);
+      const snapshot = dispatchMode && !auditMode && source === "resource" && actor
+        ? dispatchCache.take(number) : undefined;
+      const { pull, nextFiles, hit } = await readDispatchFiles(
+        snapshot,
+        () => getPullRequest(number, repo).then((fetched) => ({ ...fetched, source })),
+        () => listPullRequestFiles(number, repo),
+      );
       if (callId !== loadDetailRef.current) return;
       setDetailPull(pull);
       setFiles(nextFiles);
@@ -791,6 +801,12 @@ function ReviewPage() {
             })
           : Promise.resolve(null);
       const updatedAt = pull?.updated_at || "";
+      if (hit?.history && updatedAt && hit.pull.updated_at === updatedAt) {
+        timelineCacheRef.current.set(key, {
+          updatedAt, sha: pull.head.sha, comments: hit.history.timeline, reviews: [],
+          commits: hit.history.commits, fetchedAt: hit.history.fetchedAt,
+        });
+      }
       const cachedTimeline = timelineCacheRef.current.get(key);
       // 列表里的 updated_at 可能已经过时；详情打开时超过 30 秒就重新拉取。
       const timelineFresh =
@@ -854,6 +870,10 @@ function ReviewPage() {
             ? { pr: number, sha: pull.head.sha, canReadPackage: actor.level === "regular" || actor.level === "leader" }
             : undefined;
         const scoped = (preview: PrResourcePreview) => reviewScope ? { ...preview, reviewScope } : preview;
+        if (hit?.previews) {
+          setResourcePreviews(hit.previews.map(scoped));
+          return;
+        }
         const previewSlots: Array<PrResourcePreview | undefined> = [];
         const publishPreview = (preview: PrResourcePreview, index: number) => {
           if (callId !== loadDetailRef.current) return;
@@ -1933,6 +1953,7 @@ function ReviewPage() {
 
   const handleOpenDispatchedPr = (pr: number, sha: string) => {
     // Start the server check before mounting the detail route and loading GitHub files.
+    dispatchCache.claim(pr, sha);
     prefetchCase(pr, sha);
     setCompletedDispatchAction(null);
     navigate(`/resreview/detail?pr=${pr}&dispatch=1`);
@@ -2009,6 +2030,8 @@ function ReviewPage() {
                   topBanner={
                     showDispatchBanner && actor && openPull ? (
                       <DispatchBanner
+                        key={`${actor.id}:${openNumber}:${openPull.head.sha}`}
+                        ref={dispatchBanner}
                         actor={actor}
                         pr={openNumber!}
                         sha={openPull.head.sha}
@@ -2018,6 +2041,29 @@ function ReviewPage() {
                         onExitHub={() => navigate("/resreview", { replace: true })}
                       />
                     ) : undefined
+                  }
+                  onClaimAfterChanges={dispatchMode && showDispatchBanner
+                    ? (pr, sha) => dispatchBanner.current?.afterChanges(pr, sha) : undefined}
+                  preloadStatus={
+                    dispatchMode && showDispatchBanner && actor && actor.level !== "trial" && openPull &&
+                    detailPull?.number === openNumber && (
+                      <DispatchPreloadBar
+                        key={`${actor.id}:${openNumber}:${openPull.head.sha}`}
+                        cache={dispatchCache}
+                        actor={actor}
+                        pr={openPull.number}
+                        sha={openPull.head.sha}
+                        desktop={isDesktop}
+                        staging={publishMode === "staging"}
+                        ready={!loadingDetail && !detailError}
+                        login={accountState.github?.username}
+                        items={reviewQueue.available ? reviewQueue.data?.items : undefined}
+                        unavailable={[
+                          ...(dispatchHub.data?.activeReviews ?? []).map(item => item.pr),
+                          ...(dispatchHub.data?.polls ?? []).map(item => item.pr),
+                        ]}
+                      />
+                    )
                   }
                   onCaseActionDone={(action) => {
                     if (dispatchMode || openSource === "resource") {

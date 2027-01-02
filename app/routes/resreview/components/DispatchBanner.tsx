@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "~/components/ScaleAwareThemes";
 import { toast } from "sonner";
 import {
@@ -24,7 +24,12 @@ function formatCountdown(ms: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+export interface DispatchBannerHandle {
+  afterChanges: (pr: number, sha: string) => void;
+}
+
 export interface DispatchBannerProps {
+  ref?: Ref<DispatchBannerHandle>;
   actor: Reviewer;
   pr: number;
   sha: string;
@@ -39,6 +44,7 @@ const ACTIVITY_WINDOW_MS = 10 * 60_000;
 const RENEW_THRESHOLD_MS = 5 * 60_000;
 
 export function DispatchBanner({
+  ref,
   actor,
   pr,
   sha,
@@ -142,27 +148,26 @@ export function DispatchBanner({
     return () => window.clearInterval(timer);
   }, [isMyClaim, expiresAtMs, maxExpiresAtMs, completedAction, pr, sha, actor.id, queryClient]);
 
+  const mutationKey = ["review-dispatch", actor.id, pr];
+  const sending = useIsMutating({ mutationKey: ["review-decision", actor.id, pr, "send"] }) > 0;
   const nextMutation = useMutation({
+    mutationKey,
+    retry: false,
     mutationFn: (skipCurrent: boolean) =>
       ReviewerApi.claimNext(skipCurrent ? pr : undefined),
-    onSuccess: (res) => {
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["reviewer-hub"] });
       void queryClient.invalidateQueries({ queryKey: ["reviewer-overview"] });
       void queryClient.invalidateQueries({
         queryKey: reviewerCaseKey(actor.id, pr, sha),
         refetchType: "none",
       });
-      if (!res.task) {
-        toast.message(res.reason || t("当前暂无其他可领取的审核单"));
-        onExitHub();
-        return;
-      }
-      onClaimNext(res.task.pr, res.task.sha);
     },
     onError: (err: Error) => toast.error(err.message),
   });
 
   const releaseMutation = useMutation({
+    mutationKey,
     mutationFn: () => ReviewerApi.releaseClaim(pr, false),
     onSuccess: () => {
       toast.success(t("已释放此单"));
@@ -176,12 +181,32 @@ export function DispatchBanner({
     onError: (err: Error) => toast.error(err.message),
   });
 
+  const claimTask = (skip: boolean) => {
+    if (queryClient.isMutating({ mutationKey })) return;
+    // Only navigate while this PR's banner is still mounted.
+    nextMutation.mutate(skip, {
+      onSuccess: ({ task, reason }) => {
+        if (!task) {
+          toast.message(reason || t("当前暂无其他可领取的审核单"));
+          onExitHub();
+          return;
+        }
+        onClaimNext(task.pr, task.sha);
+      },
+    });
+  };
+  useImperativeHandle(ref, () => ({
+    afterChanges: (number, head) => {
+      if (dispatchMode && actor.level !== "trial" && number === pr && head === sha) claimTask(false);
+    },
+  }));
+
   const shouldRender = dispatchMode || isMyClaim;
   if (!shouldRender) return null;
 
   const remainingMs = expiresAtMs ? expiresAtMs - now : 0;
   const expired = isMyClaim && expiresAtMs !== null && remainingMs <= 0;
-  const busy = nextMutation.isPending || releaseMutation.isPending;
+  const busy = sending || nextMutation.isPending || releaseMutation.isPending;
 
   const myPendingItems = getPendingItems(caseQuery.data).filter((item) => item.mine);
   const myChangesCount = myPendingItems.filter((item) => item.action === "changes").length;
@@ -208,7 +233,7 @@ export function DispatchBanner({
             <Button
               size="2"
               disabled={busy}
-              onClick={() => nextMutation.mutate(false)}
+              onClick={() => claimTask(false)}
             >
               {nextMutation.isPending ? t("派单中…") : t("领取下一单")}
               <ArrowRight size={14} />
@@ -249,7 +274,7 @@ export function DispatchBanner({
             variant="soft"
             color="gray"
             disabled={busy}
-            onClick={() => nextMutation.mutate(true)}
+            onClick={() => claimTask(true)}
           >
             <SkipForward size={14} />
             {nextMutation.isPending ? t("切换中…") : t("跳过换一单")}
@@ -285,13 +310,13 @@ export function DispatchBanner({
             <Button
               size="1"
               disabled={busy}
-              onClick={() => nextMutation.mutate(false)}
+              onClick={() => claimTask(false)}
             >
               {t("领取下一单")}
               <ArrowRight size={14} />
             </Button>
           )}
-          <Button size="1" variant="soft" color="gray" onClick={onExitHub}>
+          <Button size="1" variant="soft" color="gray" disabled={busy} onClick={onExitHub}>
             <ArrowLeft size={14} />
             {t("返回派单大厅")}
           </Button>

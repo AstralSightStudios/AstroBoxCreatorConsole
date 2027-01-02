@@ -15,6 +15,7 @@ import { PresetPickerDialog } from "./assist/PresetPicker";
 
 interface PullRequestSummaryCardProps {
   source?: ReviewSource;
+  preloadStatus?: React.ReactNode;
   readOnly?: boolean;
   auditMode?: boolean;
   openPull: GithubPullRequest | null;
@@ -40,6 +41,7 @@ interface PullRequestSummaryCardProps {
 
 export function PullRequestSummaryCard({
   source = "resource",
+  preloadStatus,
   readOnly,
   auditMode,
   openPull,
@@ -126,12 +128,15 @@ export function PullRequestSummaryCard({
             </span>
           </div>
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div className={preloadStatus
+          ? "flex min-w-0 items-center gap-3"
+          : "ml-auto flex flex-wrap items-center justify-end gap-2"}>
+          {preloadStatus}
           <Button
             variant="soft"
             aria-label={t("在 GitHub 打开")}
             title={t("在 GitHub 打开")}
-            className="px-2!"
+            className="shrink-0 px-2!"
             onClick={async () => {
               try {
                 await openUrl(openPull.html_url);

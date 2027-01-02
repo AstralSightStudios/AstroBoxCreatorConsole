@@ -99,7 +99,7 @@ export function useReviewDecision(actor: Reviewer, pr: number, sha: string) {
         clearDraft(sentDraft);
         if (undoRequested) {
           withdraw(receipt.id);
-          return;
+          return false;
         }
         const entry: ReviewPendingItem = {
           id: receipt.id,
@@ -137,6 +137,8 @@ export function useReviewDecision(actor: Reviewer, pr: number, sha: string) {
           duration: Math.min(30_000, Math.max(1000, receipt.due - receipt.serverNow)),
           action: { label: "撤回", onClick: () => withdraw(receipt.id) },
         });
+        // A reviewer may have started another comment while waiting for the receipt.
+        return !client.getQueryData<ReviewDraft>(draftKey)?.text.trim();
       } finally {
         toast.dismiss(sending);
       }
@@ -144,8 +146,15 @@ export function useReviewDecision(actor: Reviewer, pr: number, sha: string) {
     onError: (error) => toast.error(`#${pr} 未确认提交结果，请检查审核记录`, { description: error.message }),
     onSettled: refresh,
   });
-  const send = (action: Decision, label: string) => {
-    if (!client.isMutating({ mutationKey: [...mutationKey, "send"] })) submit.mutate({ action, label });
+  const send = (action: Decision, label: string, onConfirmed?: () => void) => {
+    if (client.isMutating({ mutationKey: [...mutationKey, "send"] })) return;
+    // Per-call callbacks detach with the keyed reviewer panel. A late receipt
+    // still updates the original draft and undo toast, but cannot navigate.
+    submit.mutate({ action, label }, {
+      onSuccess: (advance) => {
+        if (advance && action === "changes") onConfirmed?.();
+      },
+    });
   };
   return { text, setText, previousVersion, pending, send, withdraw };
 }

@@ -96,6 +96,8 @@ export interface PullRequestReviewViewProps {
   detailRefreshTick?: number;
   onRefreshDetail?: () => void;
   onCaseActionDone?: (action: string) => void;
+  onClaimAfterChanges?: (pr: number, sha: string) => void;
+  preloadStatus?: React.ReactNode;
   summaryCardRef?: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -237,6 +239,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
       )}
       <div ref={setRef}>
         <PullRequestSummaryCard
+          preloadStatus={props.preloadStatus}
           readOnly={loadingDetail || !props.detailReady || (auditMode ? !props.allowDirect : delegated)}
           auditMode={auditMode}
           openPull={openPull}
@@ -294,6 +297,7 @@ export function PullRequestReviewView(props: PullRequestReviewViewProps) {
           refreshingDetail={loadingDetail}
           onRefreshDetail={props.onRefreshDetail}
           onCaseActionDone={props.onCaseActionDone}
+          onClaimAfterChanges={props.onClaimAfterChanges}
         />
       )}
       <div className="flex min-w-0 flex-col gap-4">
