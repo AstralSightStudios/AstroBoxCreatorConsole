@@ -73,10 +73,7 @@ export function isBetaFeedbackMetadata(
   );
 }
 
-/**
- * CC 信箱只展示创作者相关的通知：资源审核（cc-notice）与作为作者收到的测试反馈。
- * 评论回复、测试邀请等由 AstroBox 端负责。
- */
+/** 创作者组收录资源审核和作者侧测试反馈，其他通知归入 AstroBox 组。 */
 export function isCreatorInboxMessage(message: InboxNotification) {
   if (message.kind === "cc-notice") return true;
   return (

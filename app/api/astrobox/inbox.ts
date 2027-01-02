@@ -11,7 +11,7 @@ function buildQuery(params: Record<string, unknown>) {
   return text ? `?${text}` : "";
 }
 
-/** 用户侧信箱 API（与 NG 共用同一份 inbox 数据，CC 侧仅展示 cc-notice）。 */
+/** 用户侧信箱 API（与 AstroBox 共用同一份信箱数据）。 */
 export const InboxApi = {
   list: (query: { limit?: number; cursor?: string; onlyUnread?: boolean } = {}) =>
     sendApiRequest<InboxListResponse>(`/inbox${buildQuery(query)}`, "GET"),

@@ -18,6 +18,7 @@ import {
   CC_NOTICE_BADGES,
   isBetaFeedbackMetadata,
   isCcNoticeMetadata,
+  isCreatorInboxMessage,
   type InboxNotification,
 } from "~/logic/inbox/types";
 
@@ -51,8 +52,9 @@ export default function InboxMessageCard({
   const { t } = useCcI18n();
   const busy = !!pendingAction;
   const unread = !message.readAt;
-  const meta = isCcNoticeMetadata(message.metadata) ? message.metadata : null;
-  const betaFeedback = isBetaFeedbackMetadata(message.metadata);
+  const creator = isCreatorInboxMessage(message);
+  const meta = message.kind === "cc-notice" && isCcNoticeMetadata(message.metadata) ? message.metadata : null;
+  const betaFeedback = message.kind === "beta-feedback" && isBetaFeedbackMetadata(message.metadata);
   const badge = meta
     ? CC_NOTICE_BADGES[meta.subtype]
     : betaFeedback
@@ -101,7 +103,7 @@ export default function InboxMessageCard({
       onClick={() => onToggleMessage(message.id)}
     >
       <span className="mt-0.5 flex size-[22px] shrink-0 items-center justify-center self-start">
-        <InboxIcon read={!unread} />
+        <InboxIcon read={!unread} creator={creator} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -123,7 +125,7 @@ export default function InboxMessageCard({
   const expandedContent = (
     <div className="flex items-start gap-3">
       <span className="mt-0.5 flex size-[22px] shrink-0 items-center justify-center self-start">
-        <InboxIcon read={!unread} />
+        <InboxIcon read={!unread} creator={creator} />
       </span>
       <div className="min-w-0 flex-1">
         <button
@@ -215,7 +217,7 @@ export default function InboxMessageCard({
           >
             {expandedContent}
             <div className="mt-3 flex flex-col gap-2">
-              {onOpenResource && (meta || betaFeedback) && (
+              {creator && onOpenResource && (meta || betaFeedback) && (
                 <PanelButton
                   fullWidth
                   disabled={busy}

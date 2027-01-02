@@ -1,12 +1,9 @@
-import { PackageIcon } from "@phosphor-icons/react";
+import { EnvelopeSimpleIcon, PackageIcon } from "@phosphor-icons/react";
 
-/**
- * 信箱消息图标。当前信箱只展示 cc-notice（资源审核通知），
- * 因此统一使用资源包图标，已读时降透明度。
- */
-export default function InboxIcon({ read }: { read: boolean }) {
+export default function InboxIcon({ read, creator }: { read: boolean; creator: boolean }) {
+  const Icon = creator ? PackageIcon : EnvelopeSimpleIcon;
   return (
-    <PackageIcon
+    <Icon
       size={22}
       weight="fill"
       className={read ? "opacity-40" : "opacity-80"}

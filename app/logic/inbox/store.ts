@@ -1,66 +1,21 @@
-import { contentKey } from "~/config/sandbox";
-import { useSyncExternalStore } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { InboxApi } from "~/api/astrobox/inbox";
+import { useAccountState } from "~/logic/account/store";
+import { loadInboxUnread } from "./creator-messages";
 
-const STORAGE_KEY = contentKey("INBOX_UNREAD_COUNT_V1");
-
-type Subscriber = () => void;
-const subscribers = new Set<Subscriber>();
-let storageListenerAttached = false;
-let cachedCount: number | undefined;
-
-function isBrowser() {
-  return typeof window !== "undefined" && typeof localStorage !== "undefined";
+// 角标和抽屉共用同一份账号级缓存，只有导航栏负责定时刷新。
+export function useInboxUnread(mode: "poll" | "open" | "passive") {
+  const account = useAccountState().astrobox;
+  return useQuery({
+    queryKey: ["astrobox-inbox-unread", account?.token],
+    queryFn: ({ signal }) => loadInboxUnread(InboxApi.list, signal),
+    enabled: Boolean(account?.token) && mode !== "passive",
+    refetchInterval: mode === "poll" ? 60_000 : false,
+    refetchOnWindowFocus: mode === "poll",
+    retry: 1,
+  });
 }
 
-function notifySubscribers() {
-  subscribers.forEach((listener) => listener());
-}
-
-function attachStorageListener() {
-  if (!isBrowser() || storageListenerAttached) return;
-
-  const handler = (event: StorageEvent) => {
-    if (!event.key || event.key === STORAGE_KEY) {
-      cachedCount = readCountFromStorage();
-      notifySubscribers();
-    }
-  };
-
-  window.addEventListener("storage", handler);
-  storageListenerAttached = true;
-}
-
-function readCountFromStorage(): number {
-  if (!isBrowser()) return 0;
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw) return 0;
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-}
-
-export function getInboxUnreadCount(): number {
-  if (cachedCount === undefined) {
-    cachedCount = readCountFromStorage();
-  }
-  return cachedCount;
-}
-
-export function setInboxUnreadCount(count: number) {
-  cachedCount = Math.max(0, Math.floor(count));
-  if (isBrowser()) {
-    localStorage.setItem(STORAGE_KEY, String(cachedCount));
-  }
-  notifySubscribers();
-}
-
-export function useInboxUnreadCount(): number {
-  attachStorageListener();
-  return useSyncExternalStore(
-    (listener) => {
-      subscribers.add(listener);
-      return () => subscribers.delete(listener);
-    },
-    getInboxUnreadCount,
-    () => 0,
-  );
+export function useInboxUnreadCount() {
+  return useInboxUnread("passive").data?.length ?? 0;
 }

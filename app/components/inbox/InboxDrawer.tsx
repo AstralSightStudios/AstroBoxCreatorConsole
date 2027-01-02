@@ -1,19 +1,26 @@
 import { useCcI18n } from "~/i18n/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
-import { ScrollArea, Skeleton } from "@radix-ui/themes";
+import { ScrollArea, SegmentedControl, Skeleton } from "@radix-ui/themes";
 import { toast } from "sonner";
 import { InboxApi } from "~/api/astrobox/inbox";
 import {
   isBetaFeedbackMetadata,
   isCcNoticeMetadata,
-  isCreatorInboxMessage,
   type InboxNotification,
 } from "~/logic/inbox/types";
-import { useInbox } from "~/logic/inbox/use-inbox";
+import { useInboxUnread } from "~/logic/inbox/store";
+import {
+  groupInboxMessages,
+  inboxReadHistory,
+  initialInboxGroup,
+  type InboxGroup,
+  INBOX_PAGE_SIZE,
+  markInboxGroupRead,
+} from "~/logic/inbox/creator-messages";
 import { useAccountState } from "~/logic/account/store";
 import FloatingDrawer from "~/components/drawer/FloatingDrawer";
 import InboxMessageCard from "./InboxMessageCard";
@@ -32,8 +39,7 @@ interface InboxDrawerProps {
   replaceHistoryEntry?: boolean;
 }
 
-/** 与 AstroBox 端一致：一次拉满 60 条，不做分页。 */
-const PAGE_SIZE = 60;
+const EMPTY_MESSAGES: InboxNotification[] = [];
 const INBOX_QUERY_KEY = "astrobox-inbox";
 /** 打开抽屉时写入的临时历史记录标记，用于接管 Android 返回键/返回手势。 */
 const INBOX_HISTORY_STATE = "__inboxDrawerOpen";
@@ -48,27 +54,55 @@ export default function InboxDrawer({
   replaceHistoryEntry = false,
 }: InboxDrawerProps) {
   const { t } = useCcI18n();
-  const { count, markRead, markAllRead, remove, refreshUnread } = useInbox();
+  const { markRead, remove } = InboxApi;
   const navigate = useNavigate();
   const token = useAccountState().astrobox?.token;
-  // 首次打开前不请求，之后由 React Query 缓存；抽屉常驻挂载，开合不再打接口。
-  const [hasOpenedOnce, setHasOpenedOnce] = useState(false);
   const {
-    data: inboxData,
-    error: inboxError,
-    isLoading,
+    data: unreadData,
+    error: unreadError,
+    isFetching: fetchingUnread,
+    refetch: refreshUnread,
+  } = useInboxUnread(open ? "open" : "passive");
+  const {
+    data: history,
+    error: historyError,
+    isFetching: fetchingHistory,
     refetch,
-  } = useQuery({
+    hasNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
     queryKey: [INBOX_QUERY_KEY, token],
-    queryFn: () => InboxApi.list({ limit: PAGE_SIZE }),
-    enabled: hasOpenedOnce && Boolean(token),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => InboxApi.list({ limit: INBOX_PAGE_SIZE, cursor: pageParam }),
+    getNextPageParam: (page, _pages, _param, params) =>
+      page.hasMore && page.nextCursor && !params.includes(page.nextCursor)
+        ? page.nextCursor
+        : undefined,
+    enabled: open && Boolean(token),
     refetchOnWindowFocus: false,
+    retry: 1,
   });
-  // 信箱只展示资源审核通知与测试反馈，其余类型（评论回复等）由 AstroBox 端负责。
-  const items = useMemo(
-    () => (inboxData?.items ?? []).filter(isCreatorInboxMessage),
-    [inboxData],
+  const allUnread = unreadData ?? EMPTY_MESSAGES;
+  const unreadGroups = useMemo(() => groupInboxMessages(allUnread), [allUnread]);
+  const readGroups = useMemo(
+    () => groupInboxMessages(inboxReadHistory(history?.pages ?? [], allUnread)),
+    [history, allUnread],
   );
+  const [selectedGroup, setSelectedGroup] = useState<InboxGroup | null>(null);
+  const group = selectedGroup ?? initialInboxGroup(unreadGroups);
+  const unreadMessages = unreadGroups[group];
+  const readMessages = readGroups[group];
+  const count = unreadMessages.length;
+
+  // 每次打开时优先显示有未读的组，读完当前组后保留当前位置。
+  useEffect(() => {
+    if (!open) setSelectedGroup(null);
+    else if (unreadData && !fetchingUnread && !selectedGroup) setSelectedGroup(group);
+  }, [open, unreadData, fetchingUnread, selectedGroup, group]);
+
+  const items = useMemo(() => [...unreadMessages, ...readMessages], [unreadMessages, readMessages]);
+  const isLoading = fetchingUnread || fetchingHistory;
+  const inboxError = unreadError ?? historyError;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [readStackExpanded, setReadStackExpanded] = useState(false);
   const [bulkPending, setBulkPending] = useState(false);
@@ -78,10 +112,6 @@ export default function InboxDrawer({
   >(new Map());
   // 抽屉当前是否持有一条临时历史记录（打开时写入，关闭时消费）。
   const historyEntryActiveRef = useRef(false);
-
-  useEffect(() => {
-    if (open) setHasOpenedOnce(true);
-  }, [open]);
 
   // Android 系统返回手势/返回键：打开抽屉时压入一条临时历史记录，返回时
   // 消费它并关闭抽屉，而不是让 WebView 退到上一层页面。窄屏下信箱由导航
@@ -128,13 +158,6 @@ export default function InboxDrawer({
     return () => window.removeEventListener("popstate", handlePopState);
   }, [onClose]);
 
-  useEffect(() => {
-    if (inboxError) toast.error(errorText(inboxError));
-  }, [inboxError]);
-
-
-  const unreadMessages = items.filter((message) => !message.readAt);
-  const readMessages = items.filter((message) => !!message.readAt);
   const canCollapseReadMessages = readMessages.length > 1;
 
   useEffect(() => {
@@ -156,8 +179,7 @@ export default function InboxDrawer({
       setPendingActions(new Map(pendingActionsRef.current));
       try {
         await markRead(message.id);
-        await refetch();
-        await refreshUnread();
+        await Promise.all([refetch(), refreshUnread()]);
       } catch (err) {
         toast.error(errorText(err));
       } finally {
@@ -185,19 +207,18 @@ export default function InboxDrawer({
   }, [expandedId, handleMarkRead, items, open]);
 
   const handleMarkAllRead = useCallback(async () => {
-    if (bulkPending) return;
+    if (bulkPending || pendingActionsRef.current.size || !count) return;
     setBulkPending(true);
     try {
-      await markAllRead();
-      await refetch();
-      await refreshUnread();
-      toast.success(t("已全部标记为已读"));
+      await markInboxGroupRead(allUnread, group, markRead);
+      toast.success(t("本组已全部标记为已读"));
     } catch (err) {
       toast.error(errorText(err));
     } finally {
+      await Promise.all([refetch(), refreshUnread()]);
       setBulkPending(false);
     }
-  }, [bulkPending, markAllRead, refetch, refreshUnread]);
+  }, [bulkPending, count, markRead, allUnread, group, refetch, refreshUnread, t]);
 
   const handleDeleteMessage = useCallback(
     async (id: string) => {
@@ -206,8 +227,7 @@ export default function InboxDrawer({
       setPendingActions(new Map(pendingActionsRef.current));
       try {
         await remove(id);
-        await refetch();
-        await refreshUnread();
+        await Promise.all([refetch(), refreshUnread()]);
       } catch (err) {
         toast.error(errorText(err));
       } finally {
@@ -280,27 +300,55 @@ export default function InboxDrawer({
         <div className="min-w-0 flex-1">
           <h1 className="text-[17px] font-[700] leading-none text-[color:var(--text-color)]">
             {t("信箱")}</h1>
-          <p className="mt-1 text-[12px] opacity-50">{count} {t("条未读")}</p>
+          <p className="mt-1 text-[12px] opacity-50">{allUnread.length} {t("条未读")}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <PanelButton
             onClick={() => void handleMarkAllRead()}
-            disabled={count === 0}
+            disabled={count === 0 || pendingActions.size > 0}
             loading={bulkPending}
           >
-            {t("全部已读")}</PanelButton>
+            {t("本组全部已读")}</PanelButton>
         </div>
       </header>
+      <div className="px-3.5">
+        <SegmentedControl.Root
+          className="w-full"
+          size="2"
+          radius="large"
+          value={group}
+          disabled={bulkPending}
+          onValueChange={(value) => {
+            if (value !== "creator" && value !== "astrobox") return;
+            setExpandedId(null);
+            setReadStackExpanded(false);
+            setSelectedGroup(value);
+          }}
+        >
+          {(["creator", "astrobox"] as const).map((key) => (
+            <SegmentedControl.Item key={key} value={key}>
+              <span className="inline-flex items-center gap-1.5">
+                {key === "creator" ? t("创作者控制台") : "AstroBox"}
+                <span className="text-xs tabular-nums opacity-75">
+                  {unreadGroups[key].length}
+                  <span className="sr-only">{t("条未读")}</span>
+                </span>
+              </span>
+            </SegmentedControl.Item>
+          ))}
+        </SegmentedControl.Root>
+      </div>
 
       {/* scrollbars="vertical"：不挂载 Radix 的横向滚动条，viewport 的
           overflow-x 会恒为 hidden，即使内容意外超宽也不会出现 x 轴滑动。
           宽度锁定靠 app.css 的 .inbox-scroll-area 规则（见那里的说明）。 */}
       <ScrollArea
+        key={group}
         scrollbars="vertical"
         data-vaul-no-drag
         className="inbox-scroll-area min-h-0 flex-1 overscroll-y-contain touch-pan-y"
       >
-        <div className="flex w-full min-w-0 flex-col gap-2 px-3.5 pb-3.5">
+        <div inert={bulkPending} className="flex w-full min-w-0 flex-col gap-2 px-3.5 pb-3.5">
           {isLoading && items.length === 0 ? (
             <div
               className="flex flex-col gap-2"
@@ -324,9 +372,9 @@ export default function InboxDrawer({
                 </div>
               ))}
             </div>
-          ) : items.length === 0 ? (
+          ) : items.length === 0 && !inboxError && !hasNextPage ? (
             <div className="py-16 text-center text-sm opacity-45">
-              {t("暂无审核或测试反馈通知")}</div>
+              {t("暂无通知")}</div>
           ) : (
             <>
               {unreadMessages.map((message) => (
@@ -396,6 +444,23 @@ export default function InboxDrawer({
               )}
             </>
           )}
+          {inboxError ? (
+            <PanelButton
+              fullWidth
+              loading={isLoading}
+              onClick={() => void Promise.all([refetch(), refreshUnread()])}
+            >
+              {t("加载失败，点击重试")}
+            </PanelButton>
+          ) : hasNextPage ? (
+            <PanelButton
+              fullWidth
+              loading={fetchingHistory}
+              onClick={() => void fetchNextPage()}
+            >
+              {t("加载更多")}
+            </PanelButton>
+          ) : null}
         </div>
       </ScrollArea>
     </>
@@ -406,7 +471,7 @@ export default function InboxDrawer({
       open={open}
       onClose={onClose}
       title={t("信箱")}
-      description={t("查看资源审核通知")}
+      description={t("查看创作者和 AstroBox 通知")}
       handleLabel={t("收起信箱")}
       sideOnDesktop
       historyDismiss={false}
