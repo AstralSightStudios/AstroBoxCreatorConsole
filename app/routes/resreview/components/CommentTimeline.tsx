@@ -208,8 +208,8 @@ export function CommentTimeline({
 
   const showNavigation = !!renderCommitChanges && allEntries.length > 0;
   return (
-    <div className={showNavigation ? "flex min-w-0 items-start gap-1 sm:gap-2" : "contents"}>
-    <div ref={timelineRef} className={`relative space-y-4 ${showNavigation ? "min-w-0 flex-1" : ""}`}>
+    <div className={showNavigation ? "relative min-w-0" : "contents"}>
+    <div ref={timelineRef} className="relative min-w-0 space-y-4">
       {timelineEntries.length ? (
         <div className="pointer-events-none absolute bottom-5 top-5 hidden w-px bg-white/10 sm:block" style={{ left: "19px" }} />
       ) : (
@@ -461,8 +461,10 @@ export function CommentTimeline({
     </div>
 
       {showNavigation && (
-        <HistoryNavigation timelineRef={timelineRef} entries={timelineEntries} allEntries={allEntries}
-          filters={filters} onFilterChange={setFilters} />
+        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6">
+          <HistoryNavigation timelineRef={timelineRef} entries={timelineEntries} allEntries={allEntries}
+            filters={filters} onFilterChange={setFilters} />
+        </div>
       )}
       <AlertDialog.Root open={deleteTarget !== null} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
         <AlertDialog.Content className="max-w-[400px]">

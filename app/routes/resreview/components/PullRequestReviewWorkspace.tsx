@@ -103,7 +103,9 @@ export function PullRequestReviewWorkspace(props: PullRequestReviewWorkspaceProp
             onRefresh={props.onRefreshList}
           />
         )}
-        <div ref={detailRef} data-review-scroll className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden no-scrollbar">
+        {/* 把右侧 8px 页边距纳入滚动区，给浮动导览留出位置，正文宽度不变。 */}
+        {/* 只在内容末尾留出回顶按钮高度、8px 间隔和底部安全区。 */}
+        <div ref={detailRef} data-review-scroll className="-mr-2 flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden pr-2 pb-[calc(3.25rem+max(1rem,var(--ui-safe-area-bottom,0px)))] no-scrollbar">
           {props.topBanner}
           {isPlugin ? (
             <PluginPullRequestReviewView

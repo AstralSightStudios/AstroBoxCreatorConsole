@@ -50,6 +50,12 @@ export function HistoryNavigation({ timelineRef, entries, ...menu }: {
     const positionRail = () => {
       if (!area.clientHeight || !list.clientHeight) return;
       // sticky 的参照物是详情或抽屉的滚动区。上下对称留白，避开右下角回顶按钮。
+      // 按界面缩放比例把导览移入右侧留白，限制在当前滚动区内。
+      const bounds = area.getBoundingClientRect();
+      const scale = bounds.width / area.offsetWidth || 1;
+      const right = bounds.left + (area.clientLeft + area.clientWidth) * scale;
+      const gutter = (right - list.getBoundingClientRect().right) / scale;
+      nav.style.transform = `translateX(${Math.max(0, Math.min(nav.offsetWidth, gutter - 2))}px)`;
       const height = area.clientHeight;
       nav.style.maxHeight = Math.max(96, Math.min(height - 2 * 76, list.clientHeight)) + "px";
       nav.style.top = Math.max(0, (height - nav.offsetHeight) / 2) + "px";
@@ -125,7 +131,7 @@ export function HistoryNavigation({ timelineRef, entries, ...menu }: {
 
   return (
     <nav ref={rail} aria-label={t("历史导览")} data-vaul-no-drag
-      className="sticky z-10 flex w-[30px] shrink-0 flex-col items-center rounded-full border border-white/10 bg-black/25 py-1 select-none">
+      className="pointer-events-auto sticky flex w-full flex-col items-center rounded-full border border-white/10 bg-zinc-950/75 py-1 shadow-md backdrop-blur-md select-none">
       <HistoryNavigationMenu {...menu} entries={entries} active={active} onJump={jump} />
       <div ref={dots} className="relative min-h-0 touch-none overflow-hidden"
       onPointerDown={(event) => {
@@ -170,7 +176,7 @@ export function HistoryNavigation({ timelineRef, entries, ...menu }: {
           const summary = label.filter(Boolean).join(" · ").split("\n")[0].slice(0, 96);
           return (
             <Tooltip key={entry.key} side="left" content={<span className="block max-w-60 break-words">{summary}</span>}>
-              <button type="button" data-node-index={index} className="group grid size-7 cursor-pointer place-items-center rounded-full hover:bg-white/10"
+              <button type="button" data-node-index={index} className="group grid h-7 w-6 cursor-pointer place-items-center rounded-full hover:bg-white/10"
                 aria-current={active === index ? "step" : undefined} aria-label={summary} onClick={() => jump(index)}>
                 <span className={`rounded-full ${color} ${active === index
                   ? "size-2.5 ring-2 ring-white/90 ring-offset-2 ring-offset-zinc-900"

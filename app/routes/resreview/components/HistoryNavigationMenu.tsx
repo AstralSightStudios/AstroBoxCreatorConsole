@@ -49,7 +49,7 @@ export function HistoryNavigationMenu({
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger ref={trigger}>
         <button type="button" aria-label={t("历史导览")} title={t("历史导览")}
-          className={`relative grid size-7 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-white/10 ${filters.length ? "bg-sky-400/15 text-sky-300" : "text-white/75"}`}>
+          className={`relative grid size-6 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-white/10 ${filters.length ? "bg-sky-400/15 text-sky-300" : "text-white/75"}`}>
           <DotsThreeIcon weight="bold" size={20} />
           {!!filters.length && <span className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-sky-400" />}
         </button>
